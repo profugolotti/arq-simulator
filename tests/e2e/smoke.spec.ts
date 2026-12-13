@@ -105,6 +105,7 @@ test('lo stato si legge dal link', async ({ page }) => {
   await page.goto('/#p=sr&k=2&n=3&lang=it');
   await expect(page.getByLabel('Protocollo')).toHaveValue('sr');
   await expect(page.locator('#warning')).toContainText('Finestra non sicura');
+  await expect(page.locator('#warning')).toHaveAttribute('title', /con k = 2 bit .* 0…3/);
 });
 
 for (const pal of ['rame', 'indaco', 'notte', 'contrasto']) {

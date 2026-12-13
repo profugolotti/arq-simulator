@@ -93,6 +93,10 @@ export const en: Messages = {
   'params.copyLink': 'Copy scenario link',
   'params.linkCopied': 'Link copied',
   'warn.safe': 'Safe window: with k = {k} the limit is N = {safe}.',
+  'warn.tip.gbn':
+    'Why a limit? Sequence numbers repeat: with k = {k} bits only the numbers 0…{max} exist, so frame #{m} carries the same number as #0. A Go-Back-N receiver waits for a single number. If all ACKs of a window are lost, the sender retransmits the old frames while the receiver waits for new ones. With N ≤ {safe} the expected number is never among the retransmitted ones, and duplicates are discarded. With N = {m} an old frame can be delivered as new data (red slot). In TCP numbers are 32 bits and count bytes: they repeat only after 4 GB of data.',
+  'warn.tip.sr':
+    'Why a limit? Sequence numbers repeat: with k = {k} bits only the numbers 0…{max} exist, so frame #{m} carries the same number as #0. If ACKs are lost, the receiver has already moved its window forward while the sender retransmits the old frames. With N ≤ {safe} the receiver’s new window and the old one never contain the same number: a duplicate is always recognised and discarded. Beyond the limit an old frame can be delivered as new data (red slot). In TCP numbers are 32 bits and count bytes: they repeat only after 4 GB of data.',
   'warn.unsafe':
     'Unsafe window: with k = {k} the limit is N = {safe}. The receiver may mistake old frames for new ones.',
   'trace.sender.send': 'sends DATA #{abs} (seq {seq})',

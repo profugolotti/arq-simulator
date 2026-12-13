@@ -92,6 +92,10 @@ export const it = {
   'params.copyLink': 'Copia link scenario',
   'params.linkCopied': 'Link copiato',
   'warn.safe': 'Finestra sicura: con k = {k} il limite è N = {safe}.',
+  'warn.tip.gbn':
+    'Perché c’è un limite? I numeri di sequenza si ripetono: con k = {k} bit esistono solo i numeri 0…{max}, quindi il frame #{m} porta lo stesso numero del #0. Il receiver Go-Back-N aspetta un solo numero. Se si perdono tutti gli ACK di una finestra, il sender ritrasmette i vecchi frame mentre il receiver aspetta quelli nuovi. Con N ≤ {safe} il numero atteso non è mai tra quelli ritrasmessi, e i duplicati vengono scartati. Con N = {m} un vecchio frame può essere consegnato come dato nuovo (casella rossa). In TCP i numeri sono a 32 bit e contano byte: si ripetono solo dopo 4 GB di dati.',
+  'warn.tip.sr':
+    'Perché c’è un limite? I numeri di sequenza si ripetono: con k = {k} bit esistono solo i numeri 0…{max}, quindi il frame #{m} porta lo stesso numero del #0. Se si perdono degli ACK, il receiver ha già spostato la finestra in avanti mentre il sender ritrasmette i vecchi frame. Con N ≤ {safe} la finestra nuova del receiver e quella vecchia non contengono mai lo stesso numero: un duplicato viene sempre riconosciuto e scartato. Superando il limite un vecchio frame può essere consegnato come dato nuovo (casella rossa). In TCP i numeri sono a 32 bit e contano byte: si ripetono solo dopo 4 GB di dati.',
   'warn.unsafe':
     'Finestra non sicura: con k = {k} il limite è N = {safe}. Il receiver può scambiare frame vecchi per nuovi.',
   'trace.sender.send': 'invia DATA #{abs} (seq {seq})',

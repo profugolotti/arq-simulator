@@ -536,10 +536,15 @@ export class App {
     box.hidden = false;
     const unsafe = isWindowUnsafe(c);
     box.classList.toggle('unsafe', unsafe);
-    box.textContent = this.t(unsafe ? 'warn.unsafe' : 'warn.safe', {
+    const params = {
       k: c.seqBits,
       safe: d.safeWindow(c.seqBits),
-    });
+      m: 2 ** c.seqBits,
+      max: 2 ** c.seqBits - 1,
+    };
+    box.textContent = this.t(unsafe ? 'warn.unsafe' : 'warn.safe', params);
+    // spiegazione del limite al passaggio del mouse
+    box.title = this.t(c.protocol === 'sr' ? 'warn.tip.sr' : 'warn.tip.gbn', params);
   }
 
   private applyPalette(): void {
