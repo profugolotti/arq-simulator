@@ -87,3 +87,16 @@ export function flightY(f: Flight, anchor: Anchor, now: Time): number {
 export function reanchor(before: Flight, anchor: Anchor, now: Time): Anchor {
   return { t0: now, y0: flightY(before, anchor, now) };
 }
+
+/**
+ * Tempi del canale usati dall'interfaccia: non sono parametri modificabili.
+ * La propagazione è fissa (il ritmo si regola con la velocità di simulazione) e il tempo di
+ * trasmissione è quello che serve a far partire ogni frame appena il precedente è uscito,
+ * con uno spazio minimo fra i due.
+ */
+export const PROPAGATION_DELAY = 1500;
+const FRAME_GAP = 4;
+export const TRANSMISSION_TIME = Math.round(
+  (PROPAGATION_DELAY * (G.frameH + FRAME_GAP)) /
+    (flightEnds('sender').y1 - flightEnds('sender').y0),
+);

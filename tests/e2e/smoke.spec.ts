@@ -18,7 +18,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => {
-  await page.goto('/#p=gbn&d=1000');
+  await page.goto('/#p=gbn');
   await expect(page.getByRole('heading', { name: 'Simulatore ARQ' })).toBeVisible();
   await expect(page.locator('#time')).toHaveText('t = 0,00 s');
   await page.getByRole('button', { name: 'Avvia' }).click();
@@ -31,10 +31,12 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
 });
 
 test('clic sinistro elimina un frame, clic destro lo accelera', async ({ page }) => {
-  // sorgente sempre pronta: all'apertura la finestra (N = 2) è già caricata, simulazione ferma
-  await page.goto('/#p=gbn&k=3&n=2&d=3000&tx=0');
+  // sorgente sempre pronta: con N = 2 i due frame partono uno dopo l'altro; poi si mette in pausa
+  await page.goto('/#p=gbn&k=3&n=2&v=0.25');
+  await page.getByRole('button', { name: 'Avvia' }).click();
   const frames = page.locator('.flight[role=button]');
   await expect(frames).toHaveCount(2);
+  await page.getByRole('button', { name: 'Pausa' }).click();
 
   await frames.first().click();
   await expect(stat(page, 'Eliminati')).toHaveText('1');
@@ -58,7 +60,7 @@ test('passare da Stop-and-Wait a Go-Back-N ripristina k e N scelti', async ({ pa
 });
 
 test('muovere un cursore durante la simulazione non invia frame extra', async ({ page }) => {
-  await page.goto('/#p=gbn&k=3&n=2&d=5000&tx=0');
+  await page.goto('/#p=gbn&k=3&n=2&v=0.25');
   await page.getByRole('button', { name: 'Avvia' }).click();
   await expect(page.locator('.flight[role=button]')).toHaveCount(2);
   const timeout = page.locator('#param-timeout');
@@ -68,7 +70,7 @@ test('muovere un cursore durante la simulazione non invia frame extra', async ({
 });
 
 test('i frame si gestiscono da tastiera', async ({ page }) => {
-  await page.goto('/#p=sr&d=3000');
+  await page.goto('/#p=sr');
   const frame = page.locator('.flight[role=button]').first();
   await frame.focus();
   await page.keyboard.press('Delete');
@@ -86,6 +88,17 @@ test('cambio di lingua e di palette', async ({ page }) => {
   );
   expect(bg.toLowerCase()).toBe('#0f1318');
   await expect(page).toHaveURL(/pal=notte/);
+});
+
+test('il seme: casuale all’apertura, dal link se c’è, nuovo con Ricomincia', async ({ page }) => {
+  await page.goto('/#p=gbn&s=1234');
+  await expect(page).toHaveURL(/s=1234/);
+  await page.getByRole('button', { name: 'Ricomincia' }).click();
+  await expect(page).not.toHaveURL(/s=1234/);
+  await expect(page).toHaveURL(/s=\d+/);
+  await page.goto('about:blank');
+  await page.goto('/#p=gbn');
+  await expect(page).toHaveURL(/s=\d+/);
 });
 
 test('lo stato si legge dal link', async ({ page }) => {

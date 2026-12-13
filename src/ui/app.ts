@@ -76,30 +76,6 @@ const PARAMS: ParamDef[] = [
     helpParams: (c) => ({ safe: protocols[c.protocol].safeWindow(c.seqBits) }),
   },
   {
-    id: 'delay',
-    label: 'params.delay',
-    help: 'params.delay.help',
-    min: 200,
-    max: () => 10_000,
-    step: 100,
-    get: (c) => c.channel.propagationDelay,
-    set: (c, v) => (c.channel.propagationDelay = v),
-    show: sec,
-    restart: false,
-  },
-  {
-    id: 'tx',
-    label: 'params.tx',
-    help: 'params.tx.help',
-    min: 0,
-    max: () => 2000,
-    step: 50,
-    get: (c) => c.channel.transmissionTime,
-    set: (c, v) => (c.channel.transmissionTime = v),
-    show: sec,
-    restart: false,
-  },
-  {
     id: 'timeout',
     label: 'params.timeout',
     help: 'params.timeout.help',
@@ -135,19 +111,6 @@ const PARAMS: ParamDef[] = [
     show: pct,
     restart: false,
   },
-  {
-    id: 'seed',
-    label: 'params.seed',
-    help: 'params.seed.help',
-    min: 0,
-    max: () => 999_999,
-    step: 1,
-    get: (c) => c.seed,
-    set: (c, v) => (c.seed = v),
-    show: (v) => String(v),
-    restart: true,
-    kind: 'number',
-  },
 ];
 
 /** Controller dell'interfaccia: possiede la simulazione, il ciclo di animazione e il DOM. */
@@ -181,6 +144,9 @@ export class App {
     this.applyPalette();
     this.applyLesson();
     this.applyLang();
+    // Il seme non è un parametro visibile: casuale all'apertura, salvo che arrivi da un link
+    // (così uno scenario condiviso si ripete identico).
+    if (!new URLSearchParams(location.hash.replace(/^#/, '')).has('s')) this.newSeed();
     this.restart();
     requestAnimationFrame((ts) => this.frame(ts));
   }
@@ -190,6 +156,10 @@ export class App {
   }
 
   // ---- simulazione ---------------------------------------------------------------
+
+  private newSeed(): void {
+    this.ui.config.seed = Math.floor(Math.random() * 1_000_000);
+  }
 
   private restart(): void {
     this.unsubscribe?.();
@@ -391,6 +361,8 @@ export class App {
     });
     $('reset').addEventListener('click', () => {
       this.setPlaying(false);
+      // nuovo seme: perdite diverse a ogni ripartenza; il link registra quello in uso
+      this.newSeed();
       this.restart();
     });
 

@@ -1,3 +1,4 @@
+import { PROPAGATION_DELAY, TRANSMISSION_TIME } from './geometry';
 import { defaultConfig, type ProtocolId, type SimConfig } from '../core';
 import { paletteIds, type PaletteId } from './palettes';
 import type { Lang } from './i18n';
@@ -15,7 +16,13 @@ export const defaultUiState: UiState = {
   config: {
     ...defaultConfig,
     // L/R > 0: i frame della finestra escono uno dopo l'altro (raffica), non in parallelo
-    channel: { ...defaultConfig.channel, propagationDelay: 1500, transmissionTime: 300 },
+    channel: {
+      ...defaultConfig.channel,
+      propagationDelay: PROPAGATION_DELAY,
+      transmissionTime: TRANSMISSION_TIME,
+    },
+    // poco più del tempo di andata e ritorno (circa 3,5 s): dopo una perdita si aspetta poco
+    timeout: 4000,
     // sorgente satura: la finestra si riempie subito, frame dopo frame (non modificabile)
     ratePerMinute: Infinity,
   },
@@ -33,8 +40,6 @@ export function encodeState(s: UiState): string {
     p: c.protocol,
     k: String(c.seqBits),
     n: String(c.window),
-    d: String(c.channel.propagationDelay),
-    tx: String(c.channel.transmissionTime),
     to: String(c.timeout),
     ld: String(c.channel.lossData),
     la: String(c.channel.lossAck),
@@ -69,8 +74,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       timeout: num('to', c.timeout, 100, 120_000),
       seed: num('s', c.seed, 0, 2 ** 31),
       channel: {
-        propagationDelay: num('d', c.channel.propagationDelay, 0, 60_000),
-        transmissionTime: num('tx', c.channel.transmissionTime, 0, 60_000),
+        ...c.channel,
         lossData: num('ld', c.channel.lossData, 0, 1),
         lossAck: num('la', c.channel.lossAck, 0, 1),
       },

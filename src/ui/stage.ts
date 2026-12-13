@@ -5,6 +5,8 @@ import { colX, flightY, G, receiverSlotState, senderSlotState, type Anchor } fro
 const NS = 'http://www.w3.org/2000/svg';
 /** Spazio fra la colonna delle etichette e la prima casella visibile. */
 const VIEW_PAD = 10;
+/** Durata dello scorrimento della vista (ms reali). */
+const SLIDE_MS = 1400;
 
 function el<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -64,6 +66,7 @@ export class Stage {
   private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'timer', Keyed>;
   private viewX = -VIEW_PAD;
   private viewTarget = -VIEW_PAD;
+  private slide: { from: number; start: number } | null = null;
   private winX = { s: 0, r: 0 };
   private width = 800;
   scale = 1;
@@ -104,6 +107,7 @@ export class Stage {
   resetView(): void {
     this.viewX = -VIEW_PAD;
     this.viewTarget = -VIEW_PAD;
+    this.slide = null;
     this.winX = { s: 0, r: 0 };
   }
 
@@ -115,14 +119,18 @@ export class Stage {
     const visibleCols = Math.floor(worldW / G.pitch);
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
-    // Le code restano ferme e si muove solo la finestra. Quando la finestra supera la metà
-    // dell'area visibile, la vista scorre per riportarla a sinistra (due caselle di storia).
-    // VIEW_PAD evita che il bordo della finestra venga tagliato.
+    // Le code restano ferme e si muove solo la finestra. Quando la finestra supera i 3/4
+    // dell'area visibile, la vista scorre con un movimento morbido per riportarla a sinistra
+    // (due caselle di storia). VIEW_PAD evita che il bordo della finestra venga tagliato.
     const winRight = colX(s.base + s.window);
-    if (winRight - this.viewTarget > worldW / 2 || colX(s.base) < this.viewTarget) {
-      this.viewTarget = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
+    if (winRight - this.viewTarget > (worldW * 3) / 4 || colX(s.base) < this.viewTarget) {
+      const target = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
+      if (target !== this.viewTarget) {
+        this.slide = { from: this.viewX, start: performance.now() };
+        this.viewTarget = target;
+      }
     }
-    this.viewX = this.ease(this.viewX, this.viewTarget, 0.12);
+    this.viewX = this.slideX();
     this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
     this.svg.setAttribute('height', String(G.height * this.scale));
 
@@ -167,6 +175,15 @@ export class Stage {
 
     this.renderTimers(snap.timers, snap.now, input);
     this.renderFlights(input);
+  }
+
+  /** Posizione della vista durante lo scorrimento: accelera e frena (ease-in-out). */
+  private slideX(): number {
+    if (!this.slide || this.reducedMotion) return this.viewTarget;
+    const p = Math.min(1, (performance.now() - this.slide.start) / SLIDE_MS);
+    if (p >= 1) this.slide = null;
+    const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+    return this.slide ? this.slide.from + (this.viewTarget - this.slide.from) * e : this.viewTarget;
   }
 
   private ease(current: number, target: number, k: number): number {
