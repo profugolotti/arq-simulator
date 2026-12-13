@@ -22,8 +22,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const MAX_LOG = 300;
-/** Tempo simulato per ms reale a velocità ×1: 0.7 rallenta l'animazione del 30%. */
-const TIME_SCALE = 0.7;
+/** Tempo simulato per ms reale a velocità ×1: 0.56 = 0.7 × 0.8 (due rallentamenti, −30% e −20%). */
+const TIME_SCALE = 0.56;
 
 /** Descrizione di un controllo numerico del pannello parametri. */
 interface ParamDef {
