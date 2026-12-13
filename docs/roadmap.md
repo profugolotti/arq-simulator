@@ -81,8 +81,22 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
 - I link condivisi prima di F3a2 non si ripetono identici (L/R 272,7 ms invece di 269, ACK
   istantaneo, timer e perdite con i nuovi tempi).
 - **Diagramma spazio-tempo** come seconda vista dell'area centrale, con un selettore
-  "Finestre | Diagramma"; tempo verso il basso; finestre di sender e receiver attivabili a parte;
-  esportazione in SVG autonomo (colori risolti, font generico).
+  "Finestre | Diagramma"; tempo verso il basso; esportazione in SVG autonomo (colori risolti, font generico).
+  Dettagli decisi per F3b: solo lettura (le azioni sui frame restano nella vista Finestre, nel
+  diagramma un suggerimento al passaggio del mouse), scala del tempo fissa con zoom −/+ (20…200
+  px/s, iniziale 60), la vista segue l'istante corrente finché l'utente non scorre da sé
+  ("Torna ad adesso"), esportazione solo SVG (tutto da t = 0, intestazione con protocollo,
+  parametri e seme). Etichette che si sovrapporrebbero vengono omesse (restano nel suggerimento).
+  Revisione dopo la prima prova: comandi (−/+, esporta) sulla riga delle schede, niente caselle
+  per le finestre; etichette in numeri di sequenza ("seq 6", finestra "[6 7 0 1]", "atteso 7"),
+  l'indice assoluto solo nel suggerimento; esito al receiver come simbolo sull'asse (✓ ✕ ▢);
+  di più spostamenti di finestra ravvicinati resta l'ultimo; colonne "Finestra" nell'intestazione
+  e una breve spiegazione al passaggio del mouse su ogni etichetta, al posto di una legenda.
+  Timer: si disegnano solo quelli scaduti; gli altri passando con il mouse sull'etichetta "seq n"
+  (in Selective Repeat quattro o più timer insieme erano illeggibili).
+  Vista "Entrambe" sulla LIM: rimandata. F3b completata il 13/12/2026.
+- **Velocità** fino a ×16 (aggiunti ×8 e ×16; `v=` nel link fino a 16): con a grande e molti frame
+  serve per arrivare in fretta al punto interessante.
 - **Scenari**: file JSON separato dal registro eventi; azioni dell'utente registrate con istante
   virtuale e frame identificato da tipo + indice + n-esima trasmissione, così lo stesso scenario
   gira in GBN e in SR; "Ricomincia" invariato, nuovo comando "Ripeti scenario". Menu **Esempi**
@@ -102,6 +116,19 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
 - **Modalità lezione tolta**: lo zoom del browser (Ctrl +) ingrandisce testi e animazione allo
   stesso modo; `lez=1` nei link vecchi viene ignorato. Il nome resta libero per le domande
   "cosa succede adesso?" di F6. Con una finestra aperta le scorciatoie da tastiera non agiscono.
+
+## Prossimo passo: F3c (scenari ed Esempi)
+
+Da proporre e discutere prima di implementare:
+
+- formato del file JSON dello scenario (protocollo, parametri, seme, azioni dell'utente con
+  istante virtuale e frame identificato da tipo + indice + n-esima trasmissione) e comandi
+  "Salva scenario", "Apri scenario", "Ripeti scenario";
+- menu **Esempi** con scenari pronti; i "Prova tu" della spiegazione delle tecniche diventano
+  cliccabili e aprono l'esempio corrispondente;
+- domande ancora aperte: le azioni dell'utente vanno anche nel link condiviso? La vista scelta
+  (Finestre / Diagramma) va nel link?
+- possibile esempio dedicato alle finestre sfasate di SR con finestra troppo grande (vedi spunti).
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

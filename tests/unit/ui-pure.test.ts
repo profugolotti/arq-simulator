@@ -67,6 +67,10 @@ describe('stato nell’URL', () => {
     expect(decodeState('#p=sr&lez=1')).toEqual(decodeState('#p=sr'));
     expect(encodeState(decodeState('#lez=1'))).not.toContain('lez');
   });
+  it('velocità fino a ×16', () => {
+    expect(decodeState('#v=16').speed).toBe(16);
+    expect(decodeState('#v=64').speed).toBe(16);
+  });
 });
 
 describe('geometria', () => {

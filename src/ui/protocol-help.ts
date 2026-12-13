@@ -1,5 +1,5 @@
 import type { ProtocolId } from '../core';
-import { html, list, NS, section, svgEl, svgText, type Tr } from './help-dom';
+import { html, list, NS, section, setupTabs, svgEl, svgText, type Tr } from './help-dom';
 import type { MessageKey } from './i18n';
 
 /**
@@ -252,34 +252,7 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
     panels.push(pane);
   }
 
-  const select = (i: number, focus: boolean) => {
-    tabs.forEach((tab, j) => {
-      tab.setAttribute('aria-selected', String(i === j));
-      tab.tabIndex = i === j ? 0 : -1;
-      panels[j]!.hidden = i !== j;
-    });
-    if (focus) tabs[i]!.focus();
-  };
-  tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => select(i, false));
-    tab.addEventListener('keydown', (e) => {
-      const last = tabs.length - 1;
-      const next =
-        e.key === 'ArrowRight'
-          ? (i + 1) % tabs.length
-          : e.key === 'ArrowLeft'
-            ? (i + last) % tabs.length
-            : e.key === 'Home'
-              ? 0
-              : e.key === 'End'
-                ? last
-                : -1;
-      if (next < 0) return;
-      e.preventDefault();
-      select(next, true);
-    });
-  });
   tablist.append(...tabs);
-  select(ORDER.indexOf(input.current), false);
+  setupTabs(tabs, panels, ORDER.indexOf(input.current));
   return [tablist, ...panels];
 }

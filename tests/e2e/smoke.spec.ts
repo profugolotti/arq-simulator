@@ -246,3 +246,79 @@ test('un duplicato al receiver viene segnalato sopra la casella', async ({ page 
   });
   await expect(page.locator('#log')).toContainText('scartato, ripete l’ACK');
 });
+
+test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esportazione', async ({
+  page,
+}) => {
+  await page.goto('/#p=gbn&k=3&n=4&v=4&s=1');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await page.waitForTimeout(1500);
+  const before = await page.locator('#time').textContent();
+
+  await page.getByRole('tab', { name: 'Diagramma' }).click();
+  await expect(page.getByRole('tab', { name: 'Diagramma' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.locator('#view-windows')).toBeHidden();
+  const svg = page.getByRole('img', { name: /Diagramma spazio-tempo/ });
+  await expect(svg).toBeVisible();
+  // cambiare vista non fa ripartire: il tempo continua da dov'era
+  await expect(page.locator('#time')).not.toHaveText(before ?? '');
+  await expect(svg.locator('polygon').first()).toBeVisible();
+  await expect(svg).toContainText('seq 0');
+  // finestra del sender scritta in numeri di sequenza
+  await expect(svg).toContainText('[0 1 2 3]');
+  // spiegazioni al passaggio del mouse, anche nell'intestazione
+  await expect(svg.locator('title', { hasText: 'Finestra del sender' }).first()).toBeAttached();
+  await expect(page.locator('#diagram-head')).toContainText('Finestra');
+  // il timer di un frame non scaduto compare solo passando sulla sua etichetta
+  await expect(svg.locator('.dg-hover')).toHaveCount(0);
+  // il disegno si rifà a ogni fotogramma: la posizione si legge in un colpo solo nella pagina
+  const box = await svg.evaluate((el) => {
+    const label = [...el.querySelectorAll('[data-frame] > text')].find(
+      (x) => x.textContent === 'seq 0',
+    );
+    const r = label!.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.move(box.x, box.y);
+  await expect(svg.locator('.dg-hover')).toHaveCount(1);
+  // il suggerimento del frame riporta anche l'esito al receiver
+  await expect(svg.locator('title', { hasText: /Frame dati #0, seq 0 .*0 ✓/ })).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).include('#view-diagram').analyze()).violations).toEqual(
+    [],
+  );
+
+  // i comandi del diagramma stanno sulla riga delle schede e solo in questa vista
+  await expect(page.getByRole('button', { name: 'Esporta SVG' })).toBeVisible();
+
+  // scorrendo all'indietro la vista smette di seguire; "Torna ad adesso" la riattiva
+  await page.waitForTimeout(2500);
+  await page.getByRole('button', { name: 'Pausa' }).click();
+  const follow = page.getByRole('button', { name: 'Torna ad adesso' });
+  await expect(follow).toBeHidden();
+  await page.locator('#diagram-scroll').evaluate((e) => (e.scrollTop = 0));
+  await page.getByRole('button', { name: 'Ingrandisci la scala del tempo' }).click();
+  await expect(follow).toBeVisible();
+  await follow.click();
+  await expect(follow).toBeHidden();
+
+  // esportazione: SVG autonomo con i colori della palette scritti nel file
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Esporta SVG' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('arq-gbn-seed1.svg');
+  const path = await download.path();
+  const { readFile } = await import('node:fs/promises');
+  const text = await readFile(path, 'utf-8');
+  expect(text).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+  expect(text).not.toContain('var(--');
+  expect(text).toContain('#F4F1EA');
+  expect(text).toContain('Go-Back-N · k = 3 · N = 4');
+
+  await page.getByRole('tab', { name: 'Finestre' }).click();
+  await expect(page.locator('#stage-host svg')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Esporta SVG' })).toBeHidden();
+});

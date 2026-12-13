@@ -1,6 +1,7 @@
 import {
   isWindowUnsafe,
   MetricsMeter,
+  modulus,
   propagationRatio,
   protocols,
   Simulation,
@@ -19,6 +20,15 @@ import { PalettePicker } from './palette-picker';
 import { buildLegend } from './legend';
 import { buildDistanceHelp } from './distance-help';
 import { buildProtocolHelp } from './protocol-help';
+import { DiagramModel } from './diagram-model';
+import {
+  DiagramView,
+  exportDiagram,
+  ZOOM_INITIAL,
+  ZOOM_LEVELS,
+  type DiagramContext,
+} from './diagram';
+import { setupTabs } from './help-dom';
 import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
@@ -165,6 +175,10 @@ export class App {
   private lastTs = 0;
   private unsubscribe: (() => void) | null = null;
   private palettePicker!: PalettePicker;
+  private diagram!: DiagramModel;
+  private diagramView!: DiagramView;
+  private view: 'windows' | 'diagram' = 'windows';
+  private dg = { zoom: ZOOM_INITIAL };
   private paramInputs = new Map<
     string,
     { input: HTMLInputElement; out: HTMLOutputElement | null; help: HTMLElement; box: HTMLElement }
@@ -179,6 +193,7 @@ export class App {
     this.stage.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.buildParams();
     this.bindControls();
+    this.bindDiagram();
     this.applyPalette();
     this.placeRowLabels();
     this.applyLang();
@@ -207,6 +222,8 @@ export class App {
     c.window = Math.min(c.window, 2 ** c.seqBits);
     this.sim = new Simulation(structuredClone(c));
     this.meter = new MetricsMeter(this.sim.config.channel.transmissionTime);
+    this.diagram = new DiagramModel(this.sim.config.channel.propagationDelay);
+    this.diagramView.reset();
     this.unsubscribe = this.sim.bus.subscribe((e) => this.onEvent(e));
     this.anchors.clear();
     this.lastFlight.clear();
@@ -225,6 +242,7 @@ export class App {
 
   private onEvent(e: SimEvent): void {
     this.meter.push(e);
+    this.diagram.push(e);
     switch (e.type) {
       case 'frame-sent':
         this.anchors.set(e.flight.id, initialAnchor(e.flight));
@@ -322,6 +340,21 @@ export class App {
     const now = snap.now;
     this.ghosts = this.ghosts.filter((g) => g.until > now);
     this.notes = this.notes.filter((n) => n.until > now);
+    if (this.view === 'diagram') {
+      this.diagramView.render(this.diagram, now, this.diagramContext(), this.diagramOptions());
+    } else {
+      this.renderStage(snap);
+    }
+    $('time').textContent = this.t('stage.time', { t: formatSeconds(now, this.ui.lang) });
+    $('sender-info').textContent = this.t('stage.senderInfo', {
+      base: snap.sender.base,
+      next: snap.sender.nextSeq,
+    });
+    $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
+    this.renderStats(snap);
+  }
+
+  private renderStage(snap: Snapshot): void {
     const c = this.sim.config;
     this.stage.render({
       snap,
@@ -339,13 +372,84 @@ export class App {
             (f.frame.duplicate ? this.t('frame.dup') : ''),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
     });
-    $('time').textContent = this.t('stage.time', { t: formatSeconds(now, this.ui.lang) });
-    $('sender-info').textContent = this.t('stage.senderInfo', {
-      base: snap.sender.base,
-      next: snap.sender.nextSeq,
+  }
+
+  private diagramContext(): DiagramContext {
+    return {
+      t: (k, p) => this.t(k, p),
+      lang: this.ui.lang,
+      window: this.sim.config.window,
+      receiverWindow: this.sim.snapshot().receiver.window,
+      modulus: modulus(this.sim.config.seqBits),
+    };
+  }
+
+  private diagramOptions() {
+    return {
+      pxPerMs: ZOOM_LEVELS[this.dg.zoom]! / 1000,
+    };
+  }
+
+  /** Selettore Finestre | Diagramma e comandi della vista diagramma. */
+  private bindDiagram(): void {
+    const scroller = $('diagram-scroll');
+    scroller.style.height = `${G.height}px`;
+    this.diagramView = new DiagramView(scroller, $('diagram-head'), (follow) => {
+      $('dg-follow').hidden = follow;
     });
-    $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
-    this.renderStats(snap);
+    const tabs = [
+      $<HTMLButtonElement>('view-tab-windows'),
+      $<HTMLButtonElement>('view-tab-diagram'),
+    ];
+    setupTabs(tabs, [$('view-windows'), $('view-diagram')], 0, (i) => {
+      this.view = i === 0 ? 'windows' : 'diagram';
+      $('view-tools').hidden = i === 0;
+    });
+    const zoom = (delta: number) => {
+      const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, this.dg.zoom + delta));
+      if (next === this.dg.zoom) return;
+      this.diagramView.zoomTo(ZOOM_LEVELS[this.dg.zoom]! / 1000, ZOOM_LEVELS[next]! / 1000);
+      this.dg.zoom = next;
+      $<HTMLButtonElement>('dg-zoom-in').disabled = next === ZOOM_LEVELS.length - 1;
+      $<HTMLButtonElement>('dg-zoom-out').disabled = next === 0;
+    };
+    $('dg-zoom-in').addEventListener('click', () => zoom(1));
+    $('dg-zoom-out').addEventListener('click', () => zoom(-1));
+    $('dg-follow').addEventListener('click', () => this.diagramView.setFollow(true));
+    $('dg-export').addEventListener('click', () => this.exportSvg());
+  }
+
+  private exportSvg(): void {
+    const c = this.sim.config;
+    const lang = this.ui.lang;
+    const now = this.sim.now;
+    const header = [
+      this.t('dg.headerTime', { t: formatSeconds(now, lang) }),
+      this.t('dg.header', {
+        protocol: this.t(`protocol.${c.protocol}`),
+        k: c.seqBits,
+        n: c.window,
+        a: oneDecimal(distanceOf(c.channel), lang),
+        to: formatSeconds(c.timeout, lang, 1),
+        ld: formatPercent(c.channel.lossData, lang),
+        la: formatPercent(c.channel.lossAck, lang),
+        seed: c.seed,
+      }),
+    ];
+    const text = exportDiagram(
+      this.diagram,
+      now,
+      this.diagramContext(),
+      this.diagramOptions(),
+      palettes[this.ui.palette],
+      header,
+    );
+    const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `arq-${c.protocol}-seed${c.seed}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   private renderStats(snap: Snapshot): void {

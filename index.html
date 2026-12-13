@@ -79,6 +79,8 @@
             <option value="1">×1</option>
             <option value="2">×2</option>
             <option value="4">×4</option>
+            <option value="8">×8</option>
+            <option value="16">×16</option>
           </select>
         </label>
 
@@ -163,18 +165,101 @@
       <div class="layout">
         <main class="main">
           <section class="card stage" data-i18n-aria="stage.label" aria-label="Animazione">
-            <div class="stage-labels" aria-hidden="true">
-              <div class="row-label sender-label">
-                <strong data-i18n="stage.sender">SENDER</strong>
-                <span id="sender-info"></span>
+            <div class="view-header">
+              <div class="tabs view-tabs" role="tablist" data-i18n-aria="view.tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  id="view-tab-windows"
+                  class="tab"
+                  aria-controls="view-windows"
+                  data-i18n="view.windows"
+                >
+                  Finestre
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="view-tab-diagram"
+                  class="tab"
+                  aria-controls="view-diagram"
+                  data-i18n="view.diagram"
+                >
+                  Diagramma
+                </button>
               </div>
-              <div class="row-label receiver-label">
-                <strong data-i18n="stage.receiver">RECEIVER</strong>
-                <span id="receiver-info"></span>
+              <div id="view-tools" class="view-tools" hidden>
+                <div class="btn-row">
+                  <button
+                    id="dg-zoom-out"
+                    type="button"
+                    class="btn-small btn-square"
+                    data-i18n-aria="dg.zoomOut"
+                    data-i18n-title="dg.zoomOut"
+                  >
+                    −
+                  </button>
+                  <button
+                    id="dg-zoom-in"
+                    type="button"
+                    class="btn-small btn-square"
+                    data-i18n-aria="dg.zoomIn"
+                    data-i18n-title="dg.zoomIn"
+                  >
+                    +
+                  </button>
+                </div>
+                <button
+                  id="dg-follow"
+                  type="button"
+                  class="btn-small"
+                  data-i18n="dg.follow"
+                  data-i18n-title="dg.follow.tip"
+                  hidden
+                ></button>
+                <button
+                  id="dg-export"
+                  type="button"
+                  class="btn-small"
+                  data-i18n="dg.export"
+                  data-i18n-title="dg.export.tip"
+                ></button>
               </div>
             </div>
-            <div id="stage-host" class="stage-host"></div>
-            <p class="hint" data-i18n="stage.hint"></p>
+            <div
+              id="view-windows"
+              class="view-panel"
+              role="tabpanel"
+              aria-labelledby="view-tab-windows"
+            >
+              <div class="stage-labels" aria-hidden="true">
+                <div class="row-label sender-label">
+                  <strong data-i18n="stage.sender">SENDER</strong>
+                  <span id="sender-info"></span>
+                </div>
+                <div class="row-label receiver-label">
+                  <strong data-i18n="stage.receiver">RECEIVER</strong>
+                  <span id="receiver-info"></span>
+                </div>
+              </div>
+              <div id="stage-host" class="stage-host"></div>
+              <p class="hint" data-i18n="stage.hint"></p>
+            </div>
+            <div
+              id="view-diagram"
+              class="view-panel"
+              role="tabpanel"
+              aria-labelledby="view-tab-diagram"
+              hidden
+            >
+              <div id="diagram-head" class="diagram-head"></div>
+              <div
+                id="diagram-scroll"
+                class="diagram-scroll"
+                tabindex="0"
+                data-i18n-aria="dg.label"
+              ></div>
+            </div>
           </section>
 
           <dl class="stats" id="stats"></dl>

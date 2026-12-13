@@ -91,6 +91,6 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     palette: pal && paletteIds.includes(pal) ? pal : base.palette,
     lang: lang === 'en' || lang === 'it' ? lang : base.lang,
     // `lez=1` (modalità lezione, rimossa) nei link vecchi viene ignorato
-    speed: num('v', base.speed, 0.25, 4),
+    speed: num('v', base.speed, 0.25, 16),
   };
 }

@@ -278,6 +278,57 @@ export const it = {
     'Imposta la perdita dei frame dati al 20 %, lascia correre e confronta Ritrasmessi ed Efficienza utile con Go-Back-N.',
   'ph.sr.try3':
     'Con k = 3 prova N = 5: la finestra non è sicura e un vecchio frame può essere consegnato come nuovo.',
+  'view.tabs': 'Vista',
+  'view.windows': 'Finestre',
+  'view.diagram': 'Diagramma',
+  'dg.label':
+    'Diagramma spazio-tempo della simulazione; il registro eventi riporta gli stessi fatti come testo',
+  'dg.zoomIn': 'Ingrandisci la scala del tempo',
+  'dg.zoomOut': 'Riduci la scala del tempo',
+  'dg.follow': 'Torna ad adesso',
+  'dg.follow.tip': 'Riprende a seguire l’istante corrente',
+  'dg.export': 'Esporta SVG',
+  'dg.export.tip': 'Salva tutto il diagramma, da t = 0 ad adesso, come immagine SVG',
+  'dg.data': 'seq {seq}',
+  'dg.ack': 'ACK {seq}',
+  'dg.ackDup': 'ACK {seq} dup',
+  'dg.timeout': 'timeout',
+  'dg.note.receiver.accept': '{seq} ✓',
+  'dg.note.receiver.buffer': '{seq} nel buffer',
+  'dg.note.receiver.duplicate': '{seq} duplicato',
+  'dg.note.receiver.outOfOrder': '{seq} scartato',
+  'dg.note.receiver.outOfWindow': '{seq} fuori finestra',
+  'dg.note.receiver.deliver': 'consegna #{from}…#{last}',
+  'dg.note.wrongDelivery': 'CONSEGNA ERRATA: {payload} al posto di {expected}',
+  'dg.tip.sent': 'partito a t = {t} s',
+  'dg.tip.arrived': 'arrivato a t = {t} s',
+  'dg.tip.lost': 'perso a t = {t} s',
+  'dg.tip.dropped': 'eliminato a t = {t} s',
+  'dg.tip.timer': 'Timer del frame #{abs}',
+  'dg.tip.timerRunning': 'Timer: avviato a t = {start} s, ancora in corsa',
+  'dg.tip.timerStopped': 'Timer: avviato a t = {start} s, fermato a t = {stop} s dall’ACK',
+  'dg.tip.timerRestarted': 'Timer: avviato a t = {start} s, riavviato a t = {stop} s',
+  'dg.win.expected': 'atteso {seq}',
+  'dg.head.sWin': 'Finestra',
+  'dg.head.rWin': 'Finestra',
+  'dg.explain.seq': 'Numero di sequenza del frame dati: va da 0 a {max} e poi ricomincia.',
+  'dg.explain.retx': 'Bordo tratteggiato: è una ritrasmissione.',
+  'dg.explain.accept': '✓ accettato: era il frame atteso, il receiver lo consegna.',
+  'dg.explain.buffer': '▢ nel buffer: fuori ordine ma dentro la finestra, il receiver lo conserva.',
+  'dg.explain.discard':
+    '✕ scartato: il receiver non lo accetta (fuori ordine, duplicato o fuori finestra).',
+  'dg.explain.ack': 'ACK n: il riscontro che il receiver invia al sender.',
+  'dg.explain.ackDup':
+    'dup: ripete un ACK già inviato, perché il frame arrivato non fa avanzare il receiver.',
+  'dg.explain.sWin':
+    'Finestra del sender: i numeri di sequenza che può inviare senza aspettare un ACK. Si sposta in avanti a ogni ACK nuovo.',
+  'dg.explain.rWin':
+    'Finestra del receiver: i numeri di sequenza che accetta, anche fuori ordine. Si sposta in avanti a ogni consegna.',
+  'dg.explain.expected':
+    'Il numero di sequenza che il receiver attende: accetta solo quello, gli altri li scarta.',
+  'dg.header':
+    '{protocol} · k = {k} · N = {n} · a = {a} · timeout {to} s · perdita dati {ld} · perdita ACK {la} · seme {seed}',
+  'dg.headerTime': 'Simulatore ARQ · diagramma spazio-tempo da t = 0 a t = {t} s',
 };
 
 export type MessageKey = keyof typeof it;

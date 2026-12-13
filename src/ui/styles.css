@@ -1050,3 +1050,71 @@ input[type='checkbox'] {
 .palette-list li[aria-selected='true'] {
   border-color: var(--accent);
 }
+
+/* ---- selettore Finestre | Diagramma e vista diagramma ------------------- */
+
+.view-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.view-tabs {
+  margin: 0;
+  border-bottom: 0;
+}
+
+.view-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 6px 0;
+  font-size: 0.8125rem;
+}
+
+.view-tools[hidden] {
+  display: none;
+}
+
+.btn-square {
+  width: 36px;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.view-panel {
+  position: relative;
+}
+
+.btn-small:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* etichette dei frame con un timer: passandoci sopra se ne vede la barra */
+.diagram-svg [data-frame] {
+  cursor: default;
+}
+
+.diagram-head {
+  height: 26px;
+  border-bottom: 1px solid var(--border);
+}
+
+.diagram-head-svg {
+  display: block;
+}
+
+.diagram-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.diagram-svg {
+  display: block;
+}

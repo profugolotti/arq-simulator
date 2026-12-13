@@ -48,3 +48,23 @@ un evento `delivered` con `correct: false`.
 `SimEvent` (vedi `src/core/simulation.ts`): `frame-sent`, `frame-arrived`, `frame-lost`,
 `frame-dropped`, `frame-retimed`, `timer-started`, `timer-stopped`, `timeout`, `delivered`,
 `trace`. Tutti finiscono anche in `sim.log`, il registro strutturato esportabile.
+
+## Diagramma spazio-tempo (F3b)
+
+La vista "Diagramma" non legge lo stato dei protocolli: `DiagramModel` (`src/ui/diagram-model.ts`,
+senza DOM) riceve gli stessi `SimEvent` del registro, uno alla volta come `MetricsMeter`, e ne
+ricava frame, timer, note del receiver e posizioni delle finestre.
+
+- Frame rigido come nello stage: la testa precede la coda di T_tx; un `frame-retimed` cambia la
+  velocità da `max(t, txEnd)`, come `Channel.retime`.
+- Nulla oltre `now`: perdita e arrivo sono decisi dal canale all'invio, ma compaiono solo con il
+  loro evento; un timer si disegna dal suo avvio vero (`timer.start`, fine di L/R).
+- Un nuovo `timer-started` con lo stesso id chiude il precedente (il motore non emette uno stop).
+  Si disegnano solo i timer scaduti (in corsie che non si sovrappongono); gli altri compaiono
+  passando con il mouse sull'etichetta del loro frame. Il disegno si rifà a ogni fotogramma,
+  quindi l'etichetta sotto il mouse è uno stato di `DiagramView` e non un `:hover` del CSS.
+- Finestra del sender da `sender.windowSlide`; atteso del receiver = numero di consegne fatte.
+  Le etichette le scrivono in numeri di sequenza (modulo 2^k), come le vede il protocollo.
+
+`DiagramView` (`src/ui/diagram.ts`) disegna solo l'intervallo visibile; `exportDiagram` usa le
+stesse funzioni su tutto l'intervallo 0…now, con i colori della palette scritti nel file.

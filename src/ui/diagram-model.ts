@@ -1,0 +1,262 @@
+/**
+ * Modello del diagramma spazio-tempo: dagli eventi della simulazione ricava frame, timer, note e
+ * finestre. Funzioni pure, senza DOM: il disegno sta in diagram.ts.
+ *
+ * Distanza normalizzata: 0 = stazione di partenza, 1 = stazione di arrivo. Il frame è rigido
+ * (modello "testa e coda" dello stage): la testa precede la coda di T_tx alla velocità di base.
+ * Nulla viene mostrato oltre `now`: perdite e arrivi sono decisi in anticipo dal canale, ma nel
+ * diagramma compaiono solo quando accadono.
+ */
+import type { Side, SimEvent, Time, TraceCode, TraceParams } from '../core';
+
+export type FrameEnd = 'arrived' | 'lost' | 'dropped';
+
+export interface DiagramFrame {
+  id: number;
+  kind: 'data' | 'ack';
+  from: Side;
+  seq: number;
+  column: number;
+  retx: boolean;
+  dup: boolean;
+  /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
+  sentAt: Time;
+  txStart: Time;
+  txEnd: Time;
+  /** Cambi di velocità: da `at` (≥ txEnd) la velocità viene moltiplicata per `factor`. */
+  breaks: { at: Time; factor: number }[];
+  end?: { t: Time; reason: FrameEnd };
+}
+
+export interface DiagramTimer {
+  id: string;
+  lane: number;
+  column: number;
+  start: Time;
+  /** Fine: fermato da un ACK, scaduto, o sostituito da un nuovo avvio con lo stesso id. */
+  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' };
+}
+
+export interface DiagramNote {
+  t: Time;
+  side: Side;
+  code: TraceCode | 'wrongDelivery';
+  params: TraceParams & { payload?: number; expected?: number };
+}
+
+export interface WindowMark {
+  t: Time;
+  side: Side;
+  /** Primo indice assoluto della finestra. */
+  base: number;
+}
+
+export class DiagramModel {
+  readonly frames: DiagramFrame[] = [];
+  readonly timers: DiagramTimer[] = [];
+  readonly notes: DiagramNote[] = [];
+  readonly windows: WindowMark[] = [
+    { t: 0, side: 'sender', base: 0 },
+    { t: 0, side: 'receiver', base: 0 },
+  ];
+  /** Cresce a ogni evento che cambia il disegno: chi disegna ridisegna solo se cambia. */
+  version = 0;
+
+  private byId = new Map<number, DiagramFrame>();
+  private openTimers = new Map<string, DiagramTimer>();
+  private delivered = 0;
+
+  constructor(readonly propagationDelay: Time) {}
+
+  push(e: SimEvent): void {
+    switch (e.type) {
+      case 'frame-sent': {
+        const f = e.flight;
+        const frame: DiagramFrame = {
+          id: f.id,
+          kind: f.frame.kind,
+          from: f.from,
+          seq: f.frame.seq,
+          column: f.column,
+          retx: f.frame.retransmission === true,
+          dup: f.frame.duplicate === true,
+          sentAt: e.t,
+          txStart: f.txStart,
+          txEnd: f.txEnd,
+          breaks: [],
+        };
+        this.frames.push(frame);
+        this.byId.set(f.id, frame);
+        break;
+      }
+      case 'frame-retimed': {
+        const frame = this.byId.get(e.flight.id);
+        // come Channel.retime: si cambia solo il viaggio, mai la trasmissione
+        if (frame) frame.breaks.push({ at: Math.max(e.t, frame.txEnd), factor: e.factor ?? 1 });
+        break;
+      }
+      case 'frame-arrived':
+      case 'frame-lost':
+      case 'frame-dropped': {
+        const frame = this.byId.get(e.flight.id);
+        if (frame) {
+          const reason: FrameEnd =
+            e.type === 'frame-arrived' ? 'arrived' : e.type === 'frame-lost' ? 'lost' : 'dropped';
+          frame.end = { t: e.t, reason };
+          this.byId.delete(e.flight.id);
+        }
+        break;
+      }
+      case 'timer-started': {
+        // un nuovo avvio con lo stesso id sostituisce il precedente senza evento di stop
+        this.close(e.timer.id, e.t, 'restarted');
+        const busy = new Set([...this.openTimers.values()].map((t) => t.lane));
+        let lane = 0;
+        while (busy.has(lane)) lane++;
+        const timer: DiagramTimer = {
+          id: e.timer.id,
+          lane,
+          column: e.timer.column,
+          start: e.timer.start,
+        };
+        this.timers.push(timer);
+        this.openTimers.set(timer.id, timer);
+        break;
+      }
+      case 'timer-stopped':
+        this.close(e.id, e.t, 'stopped');
+        break;
+      case 'timeout':
+        this.close(e.id, e.t, 'timeout');
+        break;
+      case 'trace':
+        if (e.code === 'sender.windowSlide' && e.params.to !== undefined) {
+          this.windows.push({ t: e.t, side: 'sender', base: e.params.to });
+        } else if (e.side === 'receiver') {
+          this.notes.push({ t: e.t, side: 'receiver', code: e.code, params: e.params });
+        } else return;
+        break;
+      case 'delivered':
+        // le consegne sono sempre in ordine: il prossimo atteso è il numero di consegne fatte
+        this.delivered++;
+        this.windows.push({ t: e.t, side: 'receiver', base: this.delivered });
+        if (!e.correct) {
+          this.notes.push({
+            t: e.t,
+            side: 'receiver',
+            code: 'wrongDelivery',
+            params: { payload: e.payload, expected: e.expected },
+          });
+        }
+        break;
+      default:
+        return;
+    }
+    this.version++;
+  }
+
+  private close(id: string, t: Time, reason: NonNullable<DiagramTimer['end']>['reason']): void {
+    const timer = this.openTimers.get(id);
+    if (!timer) return;
+    timer.end = { t, reason };
+    this.openTimers.delete(id);
+  }
+}
+
+/** Punto del diagramma: istante e distanza dalla stazione di partenza (0…1). */
+export type Point = [t: Time, s: number];
+
+export interface FrameShape {
+  /** Bordo anteriore (testa) dall'uscita del primo bit fino a `until`. */
+  head: Point[];
+  /** Bordo posteriore (coda), nello stesso verso. Per un ACK di lunghezza zero coincide. */
+  tail: Point[];
+  /** Ultimo istante disegnato: fine del frame o `now`. */
+  until: Time;
+  /** Come finisce, se è già finito entro `now`. */
+  end?: FrameEnd;
+}
+
+/** Posizione della coda a `t` (t ≥ txEnd), con i cambi di velocità fino a quel momento. */
+export function tailAt(f: DiagramFrame, prop: Time, t: Time): number {
+  let s = 0;
+  let from = f.txEnd;
+  let speed = 1 / prop;
+  for (const b of f.breaks) {
+    if (b.at >= t) break;
+    s += (b.at - from) * speed;
+    from = b.at;
+    speed *= b.factor;
+  }
+  return s + Math.max(0, t - from) * speed;
+}
+
+/** Istante in cui la coda raggiunge la distanza `s`. */
+function timeAtTail(f: DiagramFrame, prop: Time, target: number): Time {
+  let s = 0;
+  let from = f.txEnd;
+  let speed = 1 / prop;
+  for (const b of f.breaks) {
+    const reach = s + (b.at - from) * speed;
+    if (reach >= target) break;
+    s = reach;
+    from = b.at;
+    speed *= b.factor;
+  }
+  return from + (target - s) / speed;
+}
+
+/**
+ * Contorno del frame fino a `now`, o `null` se il primo bit non è ancora partito.
+ * La testa parte a txStart; la coda resta sulla stazione fino a txEnd.
+ */
+export function frameShape(f: DiagramFrame, prop: Time, now: Time): FrameShape | null {
+  const until = Math.min(now, f.end?.t ?? Infinity);
+  if (until < f.txStart) return null;
+  const len = (f.txEnd - f.txStart) / prop;
+  const clamp = (s: number) => Math.min(1, s);
+
+  const tail: Point[] = [[f.txStart, 0]];
+  if (until > f.txEnd) {
+    tail.push([f.txEnd, 0]);
+    for (const b of f.breaks)
+      if (b.at > f.txEnd && b.at < until) tail.push([b.at, tailAt(f, prop, b.at)]);
+    tail.push([until, clamp(tailAt(f, prop, until))]);
+  } else tail.push([until, 0]);
+
+  const head: Point[] = [[f.txStart, 0]];
+  if (until <= f.txEnd) {
+    head.push([until, clamp((until - f.txStart) / prop)]);
+  } else {
+    head.push([f.txEnd, clamp(len)]);
+    // la testa arriva quando la coda è a 1 − len: da lì resta sulla stazione di arrivo
+    const headIn = len >= 1 ? f.txEnd : timeAtTail(f, prop, 1 - len);
+    const bends = f.breaks.map((b) => b.at).filter((at) => at > f.txEnd && at < until);
+    if (headIn > f.txEnd && headIn < until) bends.push(headIn);
+    bends.sort((x, y) => x - y);
+    for (const at of bends) head.push([at, clamp(tailAt(f, prop, at) + len)]);
+    head.push([until, clamp(tailAt(f, prop, until) + len)]);
+  }
+  return { head, tail, until, ...(f.end && f.end.t <= now && { end: f.end.reason }) };
+}
+
+/**
+ * Colloca etichette lungo una colonna: ognuna vorrebbe stare a `y`, ma deve distare almeno
+ * `gap` dalla precedente. Se dovrebbe scendere più di `maxShift` viene omessa (resta nel
+ * suggerimento della forma). In ingresso devono essere ordinate per y.
+ */
+export function layoutLabels<T extends { y: number }>(
+  items: T[],
+  gap: number,
+  maxShift: number,
+): (T & { at: number })[] {
+  const out: (T & { at: number })[] = [];
+  let last = -Infinity;
+  for (const it of items) {
+    const at = Math.max(it.y, last + gap);
+    if (at - it.y > maxShift) continue;
+    out.push({ ...it, at });
+    last = at;
+  }
+  return out;
+}

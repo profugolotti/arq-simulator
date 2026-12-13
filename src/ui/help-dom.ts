@@ -102,3 +102,48 @@ export function dimension(
     side === 'l' ? 'end' : 'start',
   );
 }
+
+/**
+ * Schema ARIA "tabs": un clic o le frecce, Home e Fine scelgono la scheda; solo la scheda attiva
+ * è raggiungibile con Tab. `onChange` riceve l'indice scelto.
+ */
+export function setupTabs(
+  tabs: HTMLButtonElement[],
+  panels: HTMLElement[],
+  initial: number,
+  onChange?: (index: number) => void,
+): (index: number) => void {
+  const select = (i: number, focus = false) => {
+    tabs.forEach((tab, j) => {
+      tab.setAttribute('aria-selected', String(i === j));
+      tab.tabIndex = i === j ? 0 : -1;
+      panels[j]!.hidden = i !== j;
+    });
+    if (focus) tabs[i]!.focus();
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => {
+      select(i);
+      onChange?.(i);
+    });
+    tab.addEventListener('keydown', (e) => {
+      const last = tabs.length - 1;
+      const next =
+        e.key === 'ArrowRight'
+          ? (i + 1) % tabs.length
+          : e.key === 'ArrowLeft'
+            ? (i + last) % tabs.length
+            : e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? last
+                : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      select(next, true);
+      onChange?.(next);
+    });
+  });
+  select(initial);
+  return (i) => select(i);
+}

@@ -27,7 +27,7 @@ npm run build        # sito statico in dist/
 
 ## Uso in classe
 
-- **Avvia / Pausa** (o barra spaziatrice), **Avanza di un evento** (o freccia destra), velocità da ×0.25 a ×4.
+- **Avvia / Pausa** (o barra spaziatrice), **Avanza di un evento** (o freccia destra), velocità da ×0.25 a ×16.
 - Sui frame in volo: clic **sinistro** elimina, **destro** accelera ×2, **centrale** rallenta ÷2.
   Sulla LIM un tocco elimina. Da tastiera: Tab sul frame, poi Canc, + o −.
 - Il **"?" accanto al protocollo** spiega le tre tecniche, con un diagramma spazio-tempo e
