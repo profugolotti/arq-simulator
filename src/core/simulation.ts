@@ -1,4 +1,12 @@
-import { Channel, type ChannelConfig, type FaultRule, type Flight } from '../channel/channel';
+import {
+  Channel,
+  type ChannelConfig,
+  type FaultRule,
+  type Flight,
+  maxExtraDelay,
+  REORDER_EXTRA,
+  reorderUnit,
+} from '../channel/channel';
 import { EventBus } from './events';
 import { protocols } from './protocols';
 import { createRng } from './rng';
@@ -50,6 +58,16 @@ export interface Stats {
   timeouts: number;
   delivered: number;
   deliveryErrors: number;
+  /** Copie create dal canale (duplicazione). */
+  copies: number;
+  /**
+   * "Ritrasmessi già arrivati": ritrasmissioni di un frame dati di cui una trasmissione precedente
+   * è arrivata al receiver (prima o dopo). Conteggio a posteriori sul canale, per colonna,
+   * indipendente dal protocollo: in Go-Back-N comprende i frame arrivati e scartati fuori ordine.
+   */
+  retransmittedArrived: number;
+  /** "Arrivati più volte": frame dati arrivati al receiver per una colonna già arrivata. */
+  multipleArrivals: number;
 }
 
 /** Evento della simulazione: alimenta la UI, il registro eventi e i test. */
@@ -99,6 +117,36 @@ export function isWindowUnsafe(cfg: SimConfig): boolean {
   return n.window > protocols[n.protocol].safeWindow(n.seqBits);
 }
 
+/** Durata massima di andata e ritorno di un frame con il canale avanzato (timer escluso). */
+export function maxRoundTrip(cfg: SimConfig): Time {
+  const c = cfg.channel;
+  return (
+    c.transmissionTime +
+    (c.ackTransmissionTime ?? c.transmissionTime) +
+    2 * c.propagationDelay * (1 + (c.jitter ?? 0)) +
+    2 * ((c.reorder ?? 0) > 0 ? REORDER_EXTRA.max * reorderUnit(c) : 0)
+  );
+}
+
+/**
+ * true se un frame (o un ACK) può arrivare così in ritardo che i numeri di sequenza hanno già
+ * fatto il giro: il protocollo lo scambierebbe per uno nuovo anche con una finestra "sicura".
+ * Il frame in ritardo può essere superato dai frame trasmessi dopo di lui; il pericolo c'è quando
+ * possono superarlo n = 2^k − W_s − W_r + 1 frame, il minimo che il sender deve trasmettere dopo
+ * una ritrasmissione perché il receiver torni ad aspettare lo stesso numero di sequenza.
+ * Con il solo jitter l'ordine resta e il pericolo non c'è.
+ */
+export function isWrapRisk(cfg: SimConfig): boolean {
+  const n = normalizeConfig(cfg);
+  const c = n.channel;
+  const outOfOrder = maxExtraDelay(c) - (c.jitter ?? 0) * c.propagationDelay;
+  if (outOfOrder <= 0) return false;
+  const receiverWindow = n.protocol === 'sr' ? n.window : 1;
+  const frames = 2 ** n.seqBits - n.window - receiverWindow + 1;
+  // il frame in ritardo arriva al più tardi di (jitter + extra), gli altri al più presto di jitter
+  return 2 * (c.jitter ?? 0) * c.propagationDelay + outOfOrder > frames * c.transmissionTime;
+}
+
 /**
  * Una simulazione completa: livello applicativo, sender, canale, receiver.
  * Avanza solo quando glielo si chiede (advanceTo / step): la UI decide velocità e pausa.
@@ -132,7 +180,12 @@ export class Simulation {
     timeouts: 0,
     delivered: 0,
     deliveryErrors: 0,
+    copies: 0,
+    retransmittedArrived: 0,
+    multipleArrivals: 0,
   };
+  /** Per colonna dati: ultima trasmissione inviata, prima arrivata, ritrasmissioni già arrivate. */
+  private readonly columns = new Map<number, { sent: number; arrived?: number; useless: number }>();
 
   constructor(config: Partial<SimConfig> = {}) {
     this.config = normalizeConfig({
@@ -152,21 +205,26 @@ export class Simulation {
       { ...this.config.channel },
       {
         onSent: (f) => {
-          if (f.frame.kind === 'data') {
+          // la copia non è una trasmissione della stazione: nessun contatore di invio
+          if (f.copy) this.stats.copies++;
+          else if (f.frame.kind === 'data') {
             this.stats.framesSent++;
             if (f.frame.retransmission) this.stats.retransmissions++;
+            this.countSent(f);
           } else this.stats.acksSent++;
           this.emit({ type: 'frame-sent', t: this.now, flight: { ...f } });
           this.runScript(f);
         },
         onArrive: (f) => {
           this.emit({ type: 'frame-arrived', t: this.now, flight: { ...f } });
+          if (f.from === 'sender') this.countArrived(f);
           if (f.from === 'sender') this.receiver.onFrame(f.frame);
           else this.sender.onFrame(f.frame);
           this.pump();
         },
         onLost: (f) => {
-          this.stats.lost++;
+          // una copia persa non toglie nulla: i frame persi restano quelli trasmessi
+          if (!f.copy) this.stats.lost++;
           this.emit({ type: 'frame-lost', t: this.now, flight: { ...f } });
         },
         onDropped: (f) => {
@@ -282,7 +340,11 @@ export class Simulation {
   /** Le azioni dello scenario per il volo appena partito, una dopo l'altra. */
   private runScript(f: Flight): void {
     const todo = this.script.filter(
-      (a) => a.kind === f.frame.kind && a.column === f.column && a.attempt === f.attempt,
+      (a) =>
+        a.kind === f.frame.kind &&
+        a.column === f.column &&
+        a.attempt === f.attempt &&
+        !!a.copy === !!f.copy,
     );
     const next = (i: number): void => {
       const a = todo[i];
@@ -350,6 +412,31 @@ export class Simulation {
   }
 
   // ---- interno -------------------------------------------------------------------
+
+  /** Una ritrasmissione è "già arrivata" se una trasmissione precedente della stessa colonna arriva. */
+  private countSent(f: Flight): void {
+    const c = this.columns.get(f.column) ?? { sent: 0, useless: 0 };
+    c.sent = f.attempt;
+    this.columns.set(f.column, c);
+    if (c.arrived !== undefined) this.setUseless(c, c.sent - c.arrived);
+  }
+
+  private countArrived(f: Flight): void {
+    if (f.frame.kind !== 'data') return;
+    const c = this.columns.get(f.column) ?? { sent: f.attempt, useless: 0 };
+    this.columns.set(f.column, c);
+    if (c.arrived !== undefined) this.stats.multipleArrivals++;
+    if (c.arrived === undefined || f.attempt < c.arrived) {
+      c.arrived = f.attempt;
+      // le trasmissioni partite dopo questa erano superflue, anche se sono arrivate prima
+      this.setUseless(c, c.sent - c.arrived);
+    }
+  }
+
+  private setUseless(c: { useless: number }, value: number): void {
+    this.stats.retransmittedArrived += value - c.useless;
+    c.useless = value;
+  }
 
   private scheduleAuto(delay: Time): void {
     this.autoHandle = this.scheduler.after(delay, () => {

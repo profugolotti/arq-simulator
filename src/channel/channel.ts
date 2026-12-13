@@ -13,6 +13,46 @@ export interface ChannelConfig {
   lossData: number;
   /** Probabilità di perdita di un ACK [0, 1]. */
   lossAck: number;
+  /**
+   * Jitter [0, JITTER_MAX]: il viaggio dura T_prop·(1 ± jitter), a caso, ma un frame non arriva
+   * mai prima di quello partito subito prima nella stessa direzione (l'ordine resta).
+   */
+  jitter?: number;
+  /** Probabilità che un frame (dati o ACK) subisca un ritardo extra e venga superato [0, 1]. */
+  reorder?: number;
+  /** Probabilità che il canale consegni anche una copia del frame (dati o ACK) [0, 1]. */
+  duplicate?: number;
+}
+
+/** Jitter massimo (frazione del ritardo di propagazione). */
+export const JITTER_MAX = 0.5;
+/** Ritardo extra di un frame riordinato, in tempi di trasmissione di un frame dati. */
+export const REORDER_EXTRA = { min: 2, max: 4 } as const;
+/** Ritardo della copia rispetto all'originale, in ritardi di propagazione. */
+export const COPY_DELAY = { min: 0.2, max: 1 } as const;
+
+/**
+ * Unità del ritardo extra di riordino: il tempo di trasmissione di un frame dati, anche per gli
+ * ACK (che partono al ritmo dei frame dati). Con frame "puntiformi" (L/R = 0) vale T_prop/4.
+ */
+export function reorderUnit(c: ChannelConfig): Time {
+  return c.transmissionTime > 0 ? c.transmissionTime : c.propagationDelay / 4;
+}
+
+/** true se almeno uno dei fenomeni del canale avanzato è attivo. */
+export function isAdvancedChannel(c: ChannelConfig): boolean {
+  return (c.jitter ?? 0) > 0 || (c.reorder ?? 0) > 0 || (c.duplicate ?? 0) > 0;
+}
+
+/** Ritardo massimo che un frame può accumulare oltre T_prop (jitter, riordino o copia). */
+export function maxExtraDelay(c: ChannelConfig): Time {
+  return (
+    (c.jitter ?? 0) * c.propagationDelay +
+    Math.max(
+      (c.reorder ?? 0) > 0 ? REORDER_EXTRA.max * reorderUnit(c) : 0,
+      (c.duplicate ?? 0) > 0 ? COPY_DELAY.max * c.propagationDelay : 0,
+    )
+  );
 }
 
 export type FlightStatus = 'flying' | 'arrived' | 'lost' | 'dropped';
@@ -30,6 +70,10 @@ export interface Flight {
    * indipendentemente dal protocollo: serve a perdite casuali e scenari ripetibili.
    */
   readonly attempt: number;
+  /** true per la copia creata dal canale (duplicazione): stessa identità dell'originale. */
+  readonly copy?: boolean;
+  /** true se il canale ha ritardato il frame (riordino). */
+  readonly reordered?: boolean;
   /** Istante in cui il primo bit entra nel canale. */
   readonly txStart: Time;
   /** Istante in cui l'ultimo bit entra nel canale. */
@@ -67,6 +111,8 @@ export class Channel {
   private busyUntil: Record<Side, Time> = { sender: 0, receiver: 0 };
   private rules: FaultRule[] = [];
   private attempts = new Map<string, number>();
+  /** Arrivo dell'ultimo frame "normale" per direzione: con il jitter nessuno arriva prima. */
+  private floor: Record<Side, Time> = { sender: 0, receiver: 0 };
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -88,40 +134,77 @@ export class Channel {
     const key = `${from}|${frame.kind}|${column}`;
     const attempt = (this.attempts.get(key) ?? 0) + 1;
     this.attempts.set(key, attempt);
+    const c = this.config;
+    // identità del frame: la sua sorte dipende solo dal seme e da questa, non dall'ordine degli
+    // invii, così con lo stesso seme Go-Back-N e Selective Repeat subiscono gli stessi guasti
+    const identity = [from === 'sender' ? 0 : 1, frame.kind === 'data' ? 0 : 1, column, attempt];
+
+    let travel = propagationDelay;
+    const jitter = Math.min(JITTER_MAX, c.jitter ?? 0);
+    if (jitter > 0) travel *= 1 + this.rng.fork([...identity, 1]).range(-jitter, jitter);
+    // il jitter non cambia l'ordine: al più il frame arriva insieme al precedente
+    if (this.floor[from] > txEnd + travel) travel = this.floor[from] - txEnd;
+    const base = txEnd + travel;
+    this.floor[from] = base;
+
+    let reordered = false;
+    if ((c.reorder ?? 0) > 0) {
+      const r = this.rng.fork([...identity, 2]);
+      if (r.chance(c.reorder ?? 0)) {
+        travel += reorderUnit(c) * r.range(REORDER_EXTRA.min, REORDER_EXTRA.max);
+        reordered = true;
+      }
+    }
+
     const flight: Flight = {
       id: this.nextId++,
       frame,
       from,
       column,
       attempt,
+      ...(reordered ? { reordered } : {}),
       txStart,
       txEnd,
-      arriveAt: txEnd + propagationDelay,
+      arriveAt: txEnd + travel,
       status: 'flying',
     };
+    // le regole programmate valgono per l'originale, non per la copia
+    this.launch(flight, travel, this.applyRules(flight), this.rng.fork(identity));
 
-    const p = frame.kind === 'data' ? this.config.lossData : this.config.lossAck;
-    // la sorte di un frame dipende solo dal seme e dalla sua identità (tipo, colonna, n-esima
-    // trasmissione), non dall'ordine degli invii: con lo stesso seme Go-Back-N e Selective Repeat
-    // perdono gli stessi frame
-    const fate = this.rng.fork([
-      from === 'sender' ? 0 : 1,
-      frame.kind === 'data' ? 0 : 1,
-      column,
-      attempt,
-    ]);
-    const lost = this.applyRules(flight) || fate.chance(p);
+    if ((c.duplicate ?? 0) > 0) {
+      const d = this.rng.fork([...identity, 3]);
+      if (d.chance(c.duplicate ?? 0)) {
+        const copy: Flight = {
+          id: this.nextId++,
+          frame: { ...frame },
+          from,
+          column,
+          attempt,
+          copy: true,
+          txStart,
+          txEnd,
+          arriveAt: base + propagationDelay * d.range(COPY_DELAY.min, COPY_DELAY.max),
+          status: 'flying',
+        };
+        this.launch(copy, copy.arriveAt - txEnd, false, this.rng.fork([...identity, 4]));
+      }
+    }
+    return flight;
+  }
+
+  /** Mette in viaggio un volo: `fate` decide (perdite casuali) se e dove sparisce. */
+  private launch(flight: Flight, travel: Time, forced: boolean, fate: Rng): void {
+    const p = flight.frame.kind === 'data' ? this.config.lossData : this.config.lossAck;
     let handle: EventHandle;
-    if (lost) {
+    if (forced || fate.chance(p)) {
       // il frame sparisce a metà strada circa, dopo essere uscito tutto: visibile, ma non arriva
-      flight.lossAt = txEnd + propagationDelay * fate.range(0.35, 0.65);
+      flight.lossAt = flight.txEnd + travel * fate.range(0.35, 0.65);
       handle = this.scheduler.schedule(flight.lossAt, () => this.finish(flight, 'lost'));
     } else {
       handle = this.scheduler.schedule(flight.arriveAt, () => this.finish(flight, 'arrived'));
     }
     this.live.set(flight.id, { flight, handle });
     this.hooks.onSent(flight);
-    return flight;
   }
 
   /** L'utente elimina un frame in volo. */

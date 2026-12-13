@@ -17,6 +17,8 @@ export interface ScenarioAction {
   attempt: number;
   /** Punto del viaggio in [0, 1], in millesimi. */
   progress: number;
+  /** true se l'azione riguarda la copia creata dal canale (duplicazione). */
+  copy?: boolean;
 }
 
 /** Fattore di velocità di ogni comando (×2 accelera, ÷2 rallenta). */
@@ -32,6 +34,7 @@ export function actionOf(f: Flight, now: Time, op: ActionOp): ScenarioAction {
     column: f.column,
     attempt: f.attempt,
     progress: Math.round(Math.min(1, Math.max(0, raw)) * 1000) / 1000,
+    ...(f.copy ? { copy: true } : {}),
   };
 }
 

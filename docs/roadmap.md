@@ -5,7 +5,7 @@
 | **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
 | **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
 | **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | da fare       |
+| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in corso      |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
 | **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
 
@@ -152,6 +152,42 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   osservare" che resta anche se si cancellano le azioni, confronto Go-Back-N / Selective Repeat
   nel gruppo Selective Repeat. Le statistiche stanno su una riga quando il riquadro è largo almeno
   880 px (contatori più stretti delle tre metriche); più stretto, vanno su due righe.
+
+## F4: canale avanzato (decisioni del 13/12/2026)
+
+- **Jitter** _j_ (0–50%): ogni frame impiega un tempo casuale tra T_prop·(1−j) e T_prop·(1+j),
+  **senza scambiare l'ordine** (un frame non arriva prima di quello partito subito prima). Il
+  riordino ha un controllo a parte, così i due fenomeni si mostrano separatamente.
+- **Riordino** _r_ (0–50%): con probabilità _r_ un frame subisce un ritardo extra casuale di
+  2–4 T_tx e viene superato dai successivi (modello netem). Vale per dati e ACK.
+- **Duplicazione** _d_ (0–50%): un solo controllo per dati e ACK; la copia arriva 0,2–1 T_prop
+  dopo l'arrivo normale dell'originale (se il riordino ha ritardato l'originale, la copia può
+  arrivare prima) ed è disegnata tratteggiata. Il receiver risponde anche alle copie.
+- **Sezione "Canale avanzato"** richiudibile in fondo al pannello Parametri, chiusa all'inizio;
+  il titolo segnala "attivo" se un valore è diverso da zero; si apre da sola se il link o un
+  esempio porta valori non nulli.
+- **Timeout automatico invariato**: i timeout prematuri sono la lezione (aggancio per l'RTO di
+  TCP in F5); con il canale avanzato attivo un avviso spiega che può scadere troppo presto.
+- **Ritardi extra limitati** e avviso quando i frame vecchi possono essere scambiati per nuovi
+  (giro dei numeri di sequenza, il problema che TCP risolve con l'MSL). Il test di proprietà si
+  estende al canale avanzato con parametri sicuri; un test apposito mostra il fallimento.
+  L'avviso (`isWrapRisk`) segnala ogni caso possibile, anche raro: con i parametri
+  dell'interfaccia il jitter non dà mai problemi e Go-Back-N con N = 4 regge il riordino, mentre
+  Stop-and-Wait e Selective Repeat con la finestra massima sbagliano spesso (fino al 65% delle
+  prove con riordino 0,3).
+- **Statistiche** "Ritrasmessi già arrivati" e "Arrivati più volte", visibili solo con il canale
+  avanzato attivo. Si contano sul canale, per colonna, indipendentemente dal protocollo: in
+  Go-Back-N comprendono i frame arrivati e scartati fuori ordine (una perdita con N = 4 dà 3
+  ritrasmissioni, di cui 2 già arrivate). Così si vede che Go-Back-N rimanda frame già arrivati e
+  Selective Repeat no. (Decisione del 13/12/2026, dopo il passo 1: i nomi iniziali "Ritrasmessi
+  inutili" e "Duplicati al receiver" non erano esatti per Go-Back-N.)
+- **Link**: `j=`, `r=`, `d=` solo se diversi da zero. Le nuove estrazioni casuali usano chiavi
+  separate (`Rng.fork`), così i link esistenti si ripetono identici; la copia duplicata è distinta
+  nell'identità delle azioni registrate. Quattro nuovi esempi: Stop-and-Wait con jitter (timeout
+  prematuro), Go-Back-N contro Selective Repeat con riordino (k = 4, N = 4: entrambi sicuri),
+  duplicazione, Selective Repeat con riordino e k = 3, N = 4 (frame vecchio scambiato per nuovo).
+- **Ordine di lavoro**: canale e test → interfaccia (pausa per la revisione) → link e scenari →
+  esempi e documentazione.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

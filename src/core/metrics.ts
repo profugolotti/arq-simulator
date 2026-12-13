@@ -45,7 +45,12 @@ export class MetricsMeter {
   constructor(private readonly transmissionTime: Time) {}
 
   push(e: SimEvent): void {
-    if (e.type === 'frame-sent' && e.flight.from === 'sender' && e.flight.frame.kind === 'data') {
+    if (
+      e.type === 'frame-sent' &&
+      e.flight.from === 'sender' &&
+      e.flight.frame.kind === 'data' &&
+      !e.flight.copy
+    ) {
       const { txStart, txEnd } = e.flight;
       this.busyTotal += txEnd - txStart;
       if (txEnd > e.t) this.open.push({ start: txStart, end: txEnd });

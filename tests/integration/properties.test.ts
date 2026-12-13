@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { protocols, type ProtocolId } from '../../src/core';
+import { isWrapRisk, protocols, type ProtocolId, type SimConfig } from '../../src/core';
 import { delivered, dropData, makeSim, range } from '../helpers';
 
 /**
@@ -111,6 +111,98 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
         },
       ),
       { numRuns: 60 },
+    );
+  });
+
+  it('jitter: l’ordine resta, quindi la consegna è corretta con qualunque jitter', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          seqBits: fc.integer({ min: 2, max: 4 }),
+          windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
+          jitter: fc.double({ min: 0, max: 0.5, noNaN: true }),
+          lossData: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          lossAck: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          // anche timeout più brevi del RTT massimo: ritrasmissioni premature
+          timeout: fc.constantFrom(1500, 2500, 4000),
+          transmissionTime: fc.constantFrom(0, 100, 300),
+          messages: fc.integer({ min: 1, max: 15 }),
+        }),
+        (p) => {
+          const safe = protocols[protocol].safeWindow(p.seqBits);
+          const sim = makeSim({
+            protocol,
+            seed: p.seed,
+            seqBits: p.seqBits,
+            window: 1 + Math.floor(p.windowPick * safe * 0.999),
+            timeout: p.timeout,
+            channel: {
+              propagationDelay: 1000,
+              transmissionTime: p.transmissionTime,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+              jitter: p.jitter,
+            },
+          });
+          sim.offer(p.messages);
+          sim.runUntilIdle();
+          expect(sim.isIdle()).toBe(true);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().timers).toEqual([]);
+        },
+      ),
+      { numRuns: 150 },
+    );
+  });
+
+  it('riordino e copie: consegna corretta quando i numeri non possono fare il giro', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          seqBits: fc.integer({ min: 2, max: 5 }),
+          windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
+          jitter: fc.double({ min: 0, max: 0.2, noNaN: true }),
+          // spesso uno dei due è spento: Stop-and-Wait è al sicuro solo con le copie e L/R lungo
+          reorder: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 0.5, noNaN: true })),
+          duplicate: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 0.5, noNaN: true })),
+          lossData: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          lossAck: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          timeout: fc.constantFrom(1500, 2500, 4000),
+          transmissionTime: fc.constantFrom(100, 300, 1200, 2500),
+          messages: fc.integer({ min: 1, max: 15 }),
+        }),
+        (p) => {
+          const safe = protocols[protocol].safeWindow(p.seqBits);
+          const cfg: Partial<SimConfig> = {
+            protocol,
+            seed: p.seed,
+            seqBits: p.seqBits,
+            window: 1 + Math.floor(p.windowPick * safe * 0.999),
+            timeout: p.timeout,
+            ratePerMinute: 60,
+            channel: {
+              propagationDelay: 1000,
+              transmissionTime: p.transmissionTime,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+              jitter: p.jitter,
+              reorder: p.reorder,
+              duplicate: p.duplicate,
+            },
+          };
+          fc.pre(!isWrapRisk({ ...(cfg as SimConfig), channel: cfg.channel! }));
+          const sim = makeSim(cfg);
+          sim.offer(p.messages);
+          sim.runUntilIdle();
+          expect(sim.isIdle()).toBe(true);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+          expect(sim.snapshot().timers).toEqual([]);
+        },
+      ),
+      { numRuns: 150 },
     );
   });
 });
