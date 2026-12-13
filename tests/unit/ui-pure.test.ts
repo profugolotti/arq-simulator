@@ -51,7 +51,6 @@ describe('stato nell’URL', () => {
       ...defaultUiState,
       palette: 'notte' as const,
       lang: 'en' as const,
-      lesson: true,
       config: { ...defaultUiState.config, protocol: 'sr' as const, seqBits: 4, window: 6 },
     };
     expect(decodeState('#' + encodeState(s))).toEqual(s);
@@ -63,6 +62,10 @@ describe('stato nell’URL', () => {
     expect(s.config.channel.lossData).toBe(defaultUiState.config.channel.lossData);
     expect(s.palette).toBe('rame');
     expect(s.lang).toBe('it');
+  });
+  it('ignora `lez=1` dei link creati con la modalità lezione', () => {
+    expect(decodeState('#p=sr&lez=1')).toEqual(decodeState('#p=sr'));
+    expect(encodeState(decodeState('#lez=1'))).not.toContain('lez');
   });
 });
 

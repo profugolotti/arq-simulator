@@ -14,9 +14,11 @@ import type { Flight } from '../channel/channel';
 import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
 import { G, flightBox, initialAnchor, reanchor, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
-import { cssVariables, palettes, type PaletteId } from './palettes';
+import { cssVariables, palettes } from './palettes';
+import { PalettePicker } from './palette-picker';
 import { buildLegend } from './legend';
 import { buildDistanceHelp } from './distance-help';
+import { buildProtocolHelp } from './protocol-help';
 import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
@@ -162,6 +164,7 @@ export class App {
   private entries: LogEntry[] = [];
   private lastTs = 0;
   private unsubscribe: (() => void) | null = null;
+  private palettePicker!: PalettePicker;
   private paramInputs = new Map<
     string,
     { input: HTMLInputElement; out: HTMLOutputElement | null; help: HTMLElement; box: HTMLElement }
@@ -177,7 +180,7 @@ export class App {
     this.buildParams();
     this.bindControls();
     this.applyPalette();
-    this.applyLesson();
+    this.placeRowLabels();
     this.applyLang();
     // Il seme non è un parametro visibile: casuale all'apertura, salvo che arrivi da un link
     // (così uno scenario condiviso si ripete identico).
@@ -503,24 +506,20 @@ export class App {
       this.updateUrl();
     });
 
-    const palette = $<HTMLSelectElement>('palette');
-    palette.value = this.ui.palette;
-    palette.addEventListener('change', () => {
-      this.ui.palette = palette.value as PaletteId;
-      this.applyPalette();
-      this.updateUrl();
-    });
-
-    const lesson = $<HTMLInputElement>('lesson');
-    lesson.checked = this.ui.lesson;
-    lesson.addEventListener('change', () => {
-      this.ui.lesson = lesson.checked;
-      this.applyLesson();
-      this.updateUrl();
-    });
+    this.palettePicker = new PalettePicker(
+      $<HTMLButtonElement>('palette'),
+      $<HTMLUListElement>('palette-list'),
+      $('palette-current'),
+      (id) => {
+        this.ui.palette = id;
+        this.applyPalette();
+        this.updateUrl();
+      },
+    );
 
     $('legend-open').addEventListener('click', () => this.openLegend());
-    for (const id of ['legend', 'distance-help']) {
+    $('protocol-help-open').addEventListener('click', () => this.openProtocolHelp());
+    for (const id of ['legend', 'distance-help', 'protocol-help']) {
       const dialog = $<HTMLDialogElement>(id);
       $(`${id}-close`).addEventListener('click', () => dialog.close());
       // clic sullo sfondo oscurato: chiude
@@ -559,6 +558,9 @@ export class App {
     document.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement).tagName;
       if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag) || e.ctrlKey || e.metaKey) return;
+      // con una finestra o un elenco aperti i tasti non agiscono sulla simulazione sottostante
+      if (document.querySelector('dialog[open]')) return;
+      if ((e.target as HTMLElement).closest('[role="listbox"]')) return;
       if (e.key === ' ') {
         e.preventDefault();
         this.setPlaying(!this.playing);
@@ -686,15 +688,13 @@ export class App {
     }
     root.style.colorScheme =
       this.ui.palette === 'notte' || this.ui.palette === 'contrasto' ? 'dark' : 'light';
+    this.palettePicker.update(this.ui.palette, (k) => this.t(k));
   }
 
-  private applyLesson(): void {
-    document.documentElement.classList.toggle('lesson', this.ui.lesson);
-    this.stage.scale = this.ui.lesson ? 1.3 : 1;
-    const s = this.stage.scale;
-    (document.querySelector('.sender-label') as HTMLElement).style.top = `${G.senderY * s + 6}px`;
-    (document.querySelector('.receiver-label') as HTMLElement).style.top =
-      `${G.receiverY * s + 6}px`;
+  /** Le etichette SENDER / RECEIVER seguono le righe di caselle disegnate dallo stage. */
+  private placeRowLabels(): void {
+    (document.querySelector('.sender-label') as HTMLElement).style.top = `${G.senderY + 6}px`;
+    (document.querySelector('.receiver-label') as HTMLElement).style.top = `${G.receiverY + 6}px`;
   }
 
   private applyLang(): void {
@@ -710,6 +710,7 @@ export class App {
       e.title = this.t(e.dataset.i18nTitle as MessageKey);
     });
     this.setPlaying(this.playing);
+    this.palettePicker.update(this.ui.palette, (k) => this.t(k));
   }
 
   private openLegend(): void {
@@ -733,6 +734,23 @@ export class App {
       }),
     );
     const dialog = $<HTMLDialogElement>('distance-help');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  /** Finestra "?" del protocollo: una scheda per tecnica, aperta su quella in uso. */
+  openProtocolHelp(): void {
+    const lang = this.ui.lang;
+    const c = this.sim.config;
+    const a = distanceOf(c.channel);
+    $('protocol-help-body').replaceChildren(
+      ...buildProtocolHelp((k, p) => this.t(k, p), {
+        current: c.protocol,
+        a: oneDecimal(a, lang),
+        n: c.window,
+        u: formatPercent(theoreticalUtilization(c.window, a), lang),
+      }),
+    );
+    const dialog = $<HTMLDialogElement>('protocol-help');
     if (!dialog.open) dialog.showModal();
   }
 

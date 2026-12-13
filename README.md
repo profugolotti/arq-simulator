@@ -30,8 +30,10 @@ npm run build        # sito statico in dist/
 - **Avvia / Pausa** (o barra spaziatrice), **Avanza di un evento** (o freccia destra), velocità da ×0.25 a ×4.
 - Sui frame in volo: clic **sinistro** elimina, **destro** accelera ×2, **centrale** rallenta ÷2.
   Sulla LIM un tocco elimina. Da tastiera: Tab sul frame, poi Canc, + o −.
-- **Modalità lezione** ingrandisce testi e animazione per il proiettore. Le quattro palette
-  comprendono una scura e una ad alto contrasto.
+- Il **"?" accanto al protocollo** spiega le tre tecniche, con un diagramma spazio-tempo e
+  qualcosa da provare; quello accanto alla **distanza** spiega tempi, utilizzo e casi reali.
+- Per LIM e proiettore basta lo zoom del browser (Ctrl +). Le quattro palette, scelte dal menu
+  di strisce colorate in alto a destra, comprendono una scura e una ad alto contrasto.
 - **Copia link scenario**: il link contiene protocollo, parametri, seme, palette e lingua.
   Chi lo apre ritrova lo stesso esperimento.
 

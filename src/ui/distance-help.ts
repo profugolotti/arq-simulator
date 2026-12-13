@@ -7,79 +7,17 @@ import {
   REAL_CASES,
 } from './distance';
 import { formatPercent } from './format';
+import {
+  dimension,
+  html,
+  list as listOf,
+  NS,
+  section as sectionOf,
+  svgEl,
+  svgText,
+  type Tr,
+} from './help-dom';
 import type { Lang, MessageKey } from './i18n';
-
-const NS = 'http://www.w3.org/2000/svg';
-
-type Tr = (key: MessageKey, params?: Record<string, string | number | undefined>) => string;
-
-/** Parti di un testo: "T_{tx}" diventa T con "tx" a pedice. */
-function mathParts(text: string): { text: string; sub: boolean }[] {
-  return text
-    .split(/_\{([^}]*)\}/)
-    .map((t, i) => ({ text: t, sub: i % 2 === 1 }))
-    .filter((p) => p.text !== '');
-}
-
-/** Testo HTML con i pedici (solo nodi di testo e <sub>, niente markup dalle traduzioni). */
-function html<K extends keyof HTMLElementTagNameMap>(tag: K, text: string, cls?: string) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  for (const p of mathParts(text)) {
-    if (p.sub) {
-      const s = document.createElement('sub');
-      s.textContent = p.text;
-      e.append(s);
-    } else e.append(p.text);
-  }
-  return e;
-}
-
-function svgEl<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-  parent: Element,
-): SVGElementTagNameMap[K] {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  parent.append(e);
-  return e;
-}
-
-/** Testo SVG con i pedici resi con <tspan>. */
-function svgText(parent: Element, x: number, y: number, text: string, cls = '', anchor = 'start') {
-  const t = svgEl('text', { x, y, class: cls, 'text-anchor': anchor }, parent);
-  let low = false;
-  for (const p of mathParts(text)) {
-    // il pedice scende di 4 unità; il testo successivo torna alla linea di base
-    const dy = p.sub ? (low ? 0 : 4) : low ? -4 : 0;
-    const s = svgEl('tspan', p.sub ? { dy, class: 'sub' } : { dy }, t);
-    s.textContent = p.text;
-    low = p.sub;
-  }
-  return t;
-}
-
-/** Quota verticale con trattini alle estremità ed etichetta. */
-function dimension(
-  svg: Element,
-  x: number,
-  y0: number,
-  y1: number,
-  label: string,
-  side: 'l' | 'r',
-) {
-  const g = svgEl('g', { class: 'dh-dim' }, svg);
-  svgEl('path', { d: `M${x - 5} ${y0} H${x + 5} M${x} ${y0} V${y1} M${x - 5} ${y1} H${x + 5}` }, g);
-  svgText(
-    g,
-    side === 'l' ? x - 9 : x + 9,
-    (y0 + y1) / 2 + 4,
-    label,
-    '',
-    side === 'l' ? 'end' : 'start',
-  );
-}
 
 /**
  * Diagramma spazio-tempo di Stop-and-Wait con a = 2: il frame esce in T_tx, arriva dopo
@@ -152,17 +90,9 @@ export interface DistanceHelpInput {
 /** Contenuto della finestra "?" accanto alla distanza. */
 export function buildDistanceHelp(t: Tr, input: DistanceHelpInput): HTMLElement[] {
   const { lang } = input;
-  const section = (title: MessageKey | null, ...children: HTMLElement[]) => {
-    const s = document.createElement('section');
-    if (title) s.append(html('h3', t(title)));
-    s.append(...children);
-    return s;
-  };
-  const list = (keys: MessageKey[]) => {
-    const ul = document.createElement('ul');
-    for (const k of keys) ul.append(html('li', t(k)));
-    return ul;
-  };
+  const section = (title: MessageKey | null, ...children: HTMLElement[]) =>
+    sectionOf(t, title, ...children);
+  const list = (keys: MessageKey[]) => listOf(t, keys);
 
   const figure = document.createElement('figure');
   figure.className = 'dh-figure';

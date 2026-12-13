@@ -15,14 +15,24 @@
       <header class="toolbar">
         <h1 data-i18n="app.title">Simulatore ARQ</h1>
 
-        <label class="field-inline">
-          <span data-i18n="protocol.label">Protocollo</span>
+        <div class="field-inline">
+          <label for="protocol" data-i18n="protocol.label">Protocollo</label>
           <select id="protocol">
             <option value="saw" data-i18n="protocol.saw">Stop-and-Wait</option>
             <option value="gbn" data-i18n="protocol.gbn">Go-Back-N</option>
             <option value="sr" data-i18n="protocol.sr">Selective Repeat</option>
           </select>
-        </label>
+          <button
+            id="protocol-help-open"
+            type="button"
+            class="btn-info"
+            data-i18n-aria="ph.open"
+            data-i18n-title="ph.open"
+            aria-haspopup="dialog"
+          >
+            ?
+          </button>
+        </div>
 
         <div class="btn-row">
           <button
@@ -75,26 +85,31 @@
         <span class="time" id="time" aria-live="off">t = 0,00 s</span>
         <div class="spacer"></div>
 
-        <label class="field-inline">
-          <span data-i18n="control.palette">Palette</span>
-          <select id="palette">
-            <option value="rame" data-i18n="palette.rame">Ardesia e rame</option>
-            <option value="indaco" data-i18n="palette.indaco">Indaco e corallo</option>
-            <option value="notte" data-i18n="palette.notte">Notte</option>
-            <option value="contrasto" data-i18n="palette.contrasto">Alto contrasto</option>
-          </select>
-        </label>
-        <label class="field-inline" data-i18n-title="tip.lesson">
-          <input id="lesson" type="checkbox" />
-          <span data-i18n="control.lesson">Modalità lezione</span>
-        </label>
-        <label class="field-inline">
-          <span data-i18n="control.language">Lingua</span>
-          <select id="lang">
-            <option value="it">IT</option>
-            <option value="en">EN</option>
-          </select>
-        </label>
+        <div class="palette-picker">
+          <button
+            id="palette"
+            type="button"
+            class="palette-button"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="palette-list"
+          >
+            <span id="palette-current" class="swatch"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+          </button>
+          <ul
+            id="palette-list"
+            class="palette-list"
+            role="listbox"
+            tabindex="-1"
+            data-i18n-aria="control.palette"
+            hidden
+          ></ul>
+        </div>
+        <select id="lang" data-i18n-aria="control.language">
+          <option value="it" lang="it" data-i18n-title="lang.it">IT</option>
+          <option value="en" lang="en" data-i18n-title="lang.en">EN</option>
+        </select>
         <button
           id="legend-open"
           type="button"
@@ -129,6 +144,20 @@
           </button>
         </div>
         <div id="distance-help-body" class="info-body"></div>
+      </dialog>
+
+      <dialog
+        id="protocol-help"
+        class="legend-dialog info-dialog"
+        aria-labelledby="protocol-help-title"
+      >
+        <div class="legend-head">
+          <h2 id="protocol-help-title" data-i18n="ph.title">Le tecniche ARQ</h2>
+          <button id="protocol-help-close" type="button" class="btn-icon" data-i18n-aria="ph.close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div id="protocol-help-body" class="info-body"></div>
       </dialog>
 
       <div class="layout">

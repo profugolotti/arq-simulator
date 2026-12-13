@@ -16,7 +16,6 @@ export interface UiState {
   palette: PaletteId;
   lang: Lang;
   speed: number;
-  lesson: boolean;
 }
 
 export const defaultUiState: UiState = {
@@ -37,7 +36,6 @@ export const defaultUiState: UiState = {
   palette: 'rame',
   lang: 'it',
   speed: 1,
-  lesson: false,
 };
 
 const protocolIds: ProtocolId[] = ['saw', 'gbn', 'sr'];
@@ -57,7 +55,6 @@ export function encodeState(s: UiState): string {
     lang: s.lang,
     v: String(s.speed),
   });
-  if (s.lesson) q.set('lez', '1');
   return q.toString();
 }
 
@@ -93,7 +90,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     },
     palette: pal && paletteIds.includes(pal) ? pal : base.palette,
     lang: lang === 'en' || lang === 'it' ? lang : base.lang,
+    // `lez=1` (modalità lezione, rimossa) nei link vecchi viene ignorato
     speed: num('v', base.speed, 0.25, 4),
-    lesson: q.get('lez') === '1',
   };
 }

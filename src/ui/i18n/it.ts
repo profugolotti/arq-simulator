@@ -12,7 +12,6 @@ export const it = {
   'control.speed': 'Velocità',
   'control.palette': 'Palette',
   'control.language': 'Lingua',
-  'control.lesson': 'Modalità lezione',
   'palette.rame': 'Ardesia e rame',
   'palette.indaco': 'Indaco e corallo',
   'palette.notte': 'Notte',
@@ -21,7 +20,6 @@ export const it = {
   'tip.step': 'Esegue solo il prossimo evento e si ferma (freccia destra)',
   'tip.reset': 'Ricomincia con gli stessi parametri; le perdite casuali cambiano',
   'tip.speed': 'Velocità dell’animazione',
-  'tip.lesson': 'Ingrandisce testi e animazione per LIM e proiettore',
   'tip.legend': 'Legenda di colori e comandi (tasto ?)',
   'legend.open': 'Apri la legenda',
   'legend.close': 'Chiudi la legenda',
@@ -184,6 +182,102 @@ export const it = {
   'event.faster': '{kind} seq {seq} accelerato',
   'event.slower': '{kind} seq {seq} rallentato',
   'event.wrongDelivery': 'CONSEGNA ERRATA: messaggio {payload} al posto di {expected}',
+  'lang.it': 'Italiano',
+  'lang.en': 'English',
+  'ph.open': 'Le tecniche ARQ: spiegazione',
+  'ph.title': 'Le tecniche ARQ',
+  'ph.close': 'Chiudi la spiegazione dei protocolli',
+  'ph.tabs': 'Protocolli',
+  'ph.how.title': 'Sender e receiver',
+  'ph.seq.title': 'Numeri di sequenza e finestra',
+  'ph.eff.title': 'Efficienza',
+  'ph.pro.title': 'Pro e contro',
+  'ph.try.title': 'Prova tu',
+  'ph.now': 'Ora nel simulatore: a = {a} e N = {n}, quindi U = {u}.',
+  'ph.f.data': 'DATA {seq}',
+  'ph.f.retx': 'DATA {seq} (rit.)',
+  'ph.timer.one': 'timer',
+  'ph.timer.frame': 'timer {seq}',
+  'ph.timeout': 'timeout',
+  'ph.n.ok': '{seq} ✓ → ACK {seq}',
+  'ph.n.discard': '{seq} scartato → ACK {ack} dup',
+  'ph.n.buffer': '{seq} nel buffer → ACK {seq}',
+  'ph.n.deliver': '{seq} ✓ → ACK {seq}, consegna {from}…{to}',
+  'ph.saw.idea':
+    'Il sender invia un frame e si ferma: aspetta l’ACK prima di inviare il successivo. Se l’ACK non arriva entro il timeout, ritrasmette lo stesso frame.',
+  'ph.saw.figLabel':
+    'Diagramma spazio-tempo di Stop-and-Wait: il frame 1 si perde e viene ritrasmesso dopo il timeout',
+  'ph.saw.fig':
+    'Il frame 1 si perde (✕): il receiver non risponde, il timer del sender scade e il frame riparte. Qui a = 2.',
+  'ph.saw.s':
+    'Sender: un solo frame in attesa di ACK e un solo timer, che parte quando l’ultimo bit del frame è uscito.',
+  'ph.saw.r':
+    'Receiver: accetta il frame con il numero atteso, lo consegna al livello superiore e risponde con l’ACK.',
+  'ph.saw.ack':
+    'L’ACK porta il numero del frame riscontrato. Se un ACK si perde, il frame arriva di nuovo: il receiver lo riconosce come duplicato, lo scarta e ripete l’ACK.',
+  'ph.saw.seq':
+    'Basta un bit: i numeri si alternano 0, 1, 0, 1… (per questo si parla anche di protocollo a bit alternato). Servono solo a riconoscere i duplicati.',
+  'ph.saw.eff':
+    'U = T_{tx} / (T_{tx} + 2·T_{prop}) = 1 / (1 + 2a): in ogni ciclo il canale lavora solo per T_{tx}.',
+  'ph.saw.loss': 'Ogni perdita costa un timeout intero di attesa a vuoto.',
+  'ph.saw.pro': 'Pro: semplicissimo; al receiver basta ricordare un numero, senza buffer.',
+  'ph.saw.con': 'Contro: con a grande il canale resta quasi sempre vuoto (con a = 12, U = 4 %).',
+  'ph.saw.try1': 'Porta la distanza da 1 a 12 e guarda l’U teorico: scende da 33 % a 4 %.',
+  'ph.saw.try2': 'Elimina un frame dati con un clic: il timer scade e il frame riparte.',
+  'ph.saw.try3':
+    'Elimina un ACK: il frame arriva di nuovo, il receiver lo scarta come duplicato e ripete l’ACK.',
+  'ph.gbn.idea':
+    'Il sender può inviare fino a N frame senza aspettare gli ACK (finestra scorrevole). Il receiver accetta solo i frame in ordine: dopo una perdita scarta i successivi, e al timeout il sender ritrasmette tutto da quel frame in poi (“torna indietro di N”).',
+  'ph.gbn.figLabel':
+    'Diagramma spazio-tempo di Go-Back-N con N = 4: il frame 1 si perde, 2 e 3 vengono scartati e poi ritrasmessi',
+  'ph.gbn.fig':
+    'N = 4. Il frame 1 si perde: il receiver scarta 2 e 3 e ripete l’ACK 0 (dup), che il sender ignora. Allo scadere del timer il sender ritrasmette 1, 2 e 3. Qui a = 2.',
+  'ph.gbn.s':
+    'Sender: una finestra di N frame e un solo timer, legato al frame più vecchio non riscontrato (base). Ogni ACK nuovo fa avanzare la finestra e riavvia il timer.',
+  'ph.gbn.r':
+    'Receiver: aspetta un solo numero. Il frame atteso viene consegnato; ogni altro frame viene scartato e si ripete l’ACK dell’ultimo frame ricevuto in ordine.',
+  'ph.gbn.ack':
+    'ACK cumulativo: l’ACK n riscontra n e tutti i frame precedenti, quindi un ACK perso viene coperto dal successivo.',
+  'ph.gbn.seq':
+    'Con k bit i numeri vanno da 0 a 2^{k} − 1 e la finestra deve rispettare N ≤ 2^{k} − 1 (con k = 3: N ≤ 7). Con N = 2^{k} un vecchio frame ritrasmesso può essere scambiato per uno nuovo.',
+  'ph.gbn.eff':
+    'Senza perdite: U = N / (1 + 2a), al massimo 100 %. Con N ≥ 1 + 2a il canale è sempre occupato.',
+  'ph.gbn.loss':
+    'Ogni perdita costa la ritrasmissione di tutta la finestra: con a grande e perdite frequenti il canale si riempie di copie.',
+  'ph.gbn.pro': 'Pro: receiver semplice, senza buffer; un solo timer.',
+  'ph.gbn.con': 'Contro: dopo una perdita si ritrasmettono anche frame arrivati senza problemi.',
+  'ph.gbn.try1':
+    'Con distanza 5,5 (1 + 2a = 12) porta N da 1 a 7: l’U teorico sale da circa 8 % a 58 %.',
+  'ph.gbn.try2':
+    'Elimina un frame in mezzo alla finestra: i successivi vengono scartati (ACK “dup”) e al timeout ripartono tutti.',
+  'ph.gbn.try3':
+    'Porta N oltre il massimo sicuro e alza la perdita degli ACK: prima o poi compare una consegna errata (casella rossa).',
+  'ph.sr.idea':
+    'Come in Go-Back-N il sender invia fino a N frame senza aspettare, ma il receiver conserva nel buffer i frame arrivati fuori ordine e riscontra ognuno con il suo ACK. Si ritrasmette solo il frame perso.',
+  'ph.sr.figLabel':
+    'Diagramma spazio-tempo di Selective Repeat con N = 4: il frame 1 si perde, 2 e 3 vanno nel buffer e si ritrasmette solo l’1',
+  'ph.sr.fig':
+    'N = 4. Il frame 1 si perde: 2 e 3 finiscono nel buffer e ricevono il loro ACK. Scade solo il timer del frame 1, che riparte; quando arriva, il receiver consegna 1, 2 e 3 insieme. Qui a = 2.',
+  'ph.sr.s':
+    'Sender: una finestra di N frame e un timer per ogni frame in attesa di ACK. La finestra avanza quando il frame più vecchio (base) è riscontrato.',
+  'ph.sr.r':
+    'Receiver: una finestra di N posti. Accetta ogni frame che vi cade dentro, lo tiene nel buffer e consegna al livello superiore solo blocchi in ordine.',
+  'ph.sr.ack':
+    'ACK individuale: l’ACK n riscontra solo il frame n. Un duplicato già ricevuto viene scartato, ma l’ACK si ripete.',
+  'ph.sr.seq':
+    'La finestra deve rispettare N ≤ 2^{k−1}, metà dei numeri disponibili (con k = 3: N ≤ 4): la finestra nuova del receiver e quella vecchia del sender non devono mai avere numeri in comune.',
+  'ph.sr.eff': 'Senza perdite è uguale a Go-Back-N: U = N / (1 + 2a), al massimo 100 %.',
+  'ph.sr.loss':
+    'Ogni perdita costa una sola ritrasmissione: con le perdite l’efficienza utile resta più alta che con Go-Back-N.',
+  'ph.sr.pro': 'Pro: nessuna ritrasmissione inutile.',
+  'ph.sr.con':
+    'Contro: il receiver ha bisogno di un buffer di N frame e il sender di N timer; a parità di k la finestra è la metà.',
+  'ph.sr.try1':
+    'Elimina un frame: i successivi vanno nel buffer (riga del receiver) e riparte solo quello perso.',
+  'ph.sr.try2':
+    'Imposta la perdita dei frame dati al 20 %, lascia correre e confronta Ritrasmessi ed Efficienza utile con Go-Back-N.',
+  'ph.sr.try3':
+    'Con k = 3 prova N = 5: la finestra non è sicura e un vecchio frame può essere consegnato come nuovo.',
 };
 
 export type MessageKey = keyof typeof it;

@@ -110,7 +110,6 @@ export class Stage {
   private slide: { from: number; start: number } | null = null;
   private winX = { s: 0, r: 0 };
   private width = 800;
-  scale = 1;
   reducedMotion = false;
 
   constructor(
@@ -163,7 +162,7 @@ export class Stage {
     const { snap } = input;
     const s = snap.sender;
     const r = snap.receiver;
-    const worldW = this.width / this.scale - G.gutter;
+    const worldW = this.width - G.gutter;
     const visibleCols = Math.floor(worldW / G.pitch);
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
@@ -180,7 +179,7 @@ export class Stage {
     }
     this.viewX = this.slideX();
     this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
-    this.svg.setAttribute('height', String(G.height * this.scale));
+    this.svg.setAttribute('height', String(G.height));
 
     this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter + VIEW_PAD - 6 });
 

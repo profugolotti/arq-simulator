@@ -43,6 +43,7 @@ Scelte emerse provando il simulatore in vista dell'uso in classe; non si deducon
 
 - Barra: protocollo e palette in menu a discesa, play/passo/ricomincia, velocità, modalità
   lezione (LIM), lingua, pulsante "?" (anche tasto ?) che apre la legenda del protocollo in uso.
+  ~~Etichette di palette e lingua, modalità lezione~~: superato in F3, vedi sotto.
 - Suggerimenti (title) su tutti i comandi; l'avviso "Finestra sicura / non sicura" spiega al
   passaggio del mouse perché esiste il limite di finestra (testo diverso per GBN e SR, cenno a TCP).
 - Mouse sul frame: sinistro elimina, destro accelera ×2, centrale rallenta ÷2; su LIM un tocco
@@ -87,6 +88,20 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   gira in GBN e in SR; "Ricomincia" invariato, nuovo comando "Ripeti scenario". Menu **Esempi**
   con scenari pronti. Azioni anche nel link: da decidere in F3c.
 - CSP: tolto `data:` da `img-src`, non usato da nessuna risorsa.
+- **Spiegazione delle tecniche ARQ** (prima di F3b): pulsante tondo "?" accanto al menu del
+  protocollo, finestra con una scheda per tecnica (Stop-and-Wait, Go-Back-N, Selective Repeat;
+  TCP in F5), aperta su quella in uso. Ogni scheda: idea, diagramma spazio-tempo con una perdita
+  (stesse convenzioni del simulatore: a = 2, ACK di lunghezza zero con il numero del frame
+  riscontrato, timer avviato a fine trasmissione, ACK "dup" tratteggiati), sender e receiver,
+  numeri di sequenza e finestra massima, efficienza (formula del libro; valori correnti solo nella
+  scheda in uso), pro e contro, "Prova tu" (diventerà cliccabile con gli Esempi di F3c).
+- **Palette e lingua in menu a discesa senza etichetta**: le palette sono un menu a discesa di
+  strisce con i loro colori principali (un `<select>` nativo mostra solo testo, quindi è un
+  elenco ARIA "listbox" aperto da un pulsante; il nome è nell'etichetta accessibile e nel
+  suggerimento); la lingua resta un `<select>` IT / EN.
+- **Modalità lezione tolta**: lo zoom del browser (Ctrl +) ingrandisce testi e animazione allo
+  stesso modo; `lez=1` nei link vecchi viene ignorato. Il nome resta libero per le domande
+  "cosa succede adesso?" di F6. Con una finestra aperta le scorciatoie da tastiera non agiscono.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

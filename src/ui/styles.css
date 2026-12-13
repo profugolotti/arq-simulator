@@ -12,10 +12,6 @@
   font-size: 16px;
 }
 
-:root.lesson {
-  font-size: 20px;
-}
-
 body {
   margin: 0;
   font-family: var(--font);
@@ -56,7 +52,7 @@ input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 18px;
+  gap: 10px 12px;
   padding: 12px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -926,4 +922,131 @@ input[type='checkbox'] {
 .info-body .dh-note {
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+/* Diagrammi dei protocolli: ritrasmissioni e ACK duplicati tratteggiati, timer e perdite */
+.dh-retx,
+.dh-dup {
+  stroke-dasharray: 5 3;
+}
+
+.dh-figure .dh-lost {
+  fill: var(--lost);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.dh-timer path {
+  fill: none;
+  stroke: var(--timer);
+  stroke-width: 2;
+}
+
+.dh-figure .dh-timer text {
+  fill: var(--timer);
+  font-size: 12px;
+}
+
+.dh-figure .dh-strong {
+  font-weight: 700;
+}
+
+.dh-figure .dh-note {
+  font-size: 12px;
+}
+
+/* Schede della spiegazione dei protocolli */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.tab-panel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+/* Palette: menu a discesa con strisce di colore al posto dei nomi */
+.palette-picker {
+  position: relative;
+}
+
+.palette-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.palette-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.swatch {
+  display: flex;
+  width: 56px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.swatch span {
+  flex: 1;
+}
+
+.palette-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.palette-list li {
+  padding: 6px 8px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.palette-list li:hover,
+.palette-list li.active {
+  background: var(--soft);
+}
+
+.palette-list li[aria-selected='true'] {
+  border-color: var(--accent);
 }

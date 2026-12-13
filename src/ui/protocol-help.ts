@@ -1,0 +1,285 @@
+import type { ProtocolId } from '../core';
+import { html, list, NS, section, svgEl, svgText, type Tr } from './help-dom';
+import type { MessageKey } from './i18n';
+
+/**
+ * Diagrammi spazio-tempo dei tre protocolli con una perdita. Stesse convenzioni del simulatore:
+ * a = 2 come nella spiegazione della distanza, ACK di lunghezza zero che porta il numero del
+ * frame riscontrato, timer avviato quando l'ultimo bit del frame è uscito.
+ */
+const TX = 18;
+const TP = 36;
+/** Timeout: poco più di un ciclo T_tx + 2·T_prop = 90. */
+const TO = 108;
+
+interface FrameSpec {
+  seq: number;
+  /** Uscita del primo bit dal sender. */
+  t: number;
+  lost?: boolean;
+  retx?: boolean;
+}
+interface AckSpec {
+  seq: number;
+  /** Partenza dal receiver (= arrivo dell'ultimo bit del frame). */
+  t: number;
+  dup?: boolean;
+}
+interface NoteSpec {
+  t: number;
+  text: string;
+}
+interface TimerSpec {
+  /** Avvio; scade dopo TO. */
+  t: number;
+  label: string;
+}
+interface DiagramSpec {
+  frames: FrameSpec[];
+  acks: AckSpec[];
+  notes: NoteSpec[];
+  timer: TimerSpec;
+}
+
+/** Arrivo dell'ultimo bit del frame inviato a t. */
+const arrival = (t: number) => t + TX + TP;
+
+function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
+  const ok = (seq: number) => t('ph.n.ok', { seq });
+  if (protocol === 'saw') {
+    // 0 arriva; 1 si perde, il timer (avviato a fine trasmissione) scade e 1 riparte
+    const lostAt = arrival(0) + TP;
+    const timerStart = lostAt + TX;
+    const retxAt = timerStart + TO;
+    return {
+      frames: [
+        { seq: 0, t: 0 },
+        { seq: 1, t: lostAt, lost: true },
+        { seq: 1, t: retxAt, retx: true },
+      ],
+      acks: [
+        { seq: 0, t: arrival(0) },
+        { seq: 1, t: arrival(retxAt) },
+      ],
+      notes: [
+        { t: arrival(0), text: ok(0) },
+        { t: arrival(retxAt), text: ok(1) },
+      ],
+      timer: { t: timerStart, label: t('ph.timer.one') },
+    };
+  }
+  // N = 4: 0, 1, 2, 3 uno dopo l'altro, si perde l'1
+  const sent: FrameSpec[] = [0, 1, 2, 3].map((seq) => ({ seq, t: seq * TX, lost: seq === 1 }));
+  const ack0 = arrival(0);
+  if (protocol === 'gbn') {
+    // l'ACK 0 fa avanzare la base a 1 e riavvia l'unico timer
+    const timerStart = ack0 + TP;
+    const retx = [1, 2, 3].map((seq, i) => ({ seq, t: timerStart + TO + i * TX, retx: true }));
+    return {
+      frames: [...sent, ...retx],
+      acks: [
+        { seq: 0, t: ack0 },
+        { seq: 0, t: arrival(2 * TX), dup: true },
+        { seq: 0, t: arrival(3 * TX), dup: true },
+        ...retx.map((f) => ({ seq: f.seq, t: arrival(f.t) })),
+      ],
+      notes: [
+        { t: ack0, text: ok(0) },
+        { t: arrival(2 * TX), text: t('ph.n.discard', { seq: 2, ack: 0 }) },
+        { t: arrival(3 * TX), text: t('ph.n.discard', { seq: 3, ack: 0 }) },
+        ...retx.map((f) => ({ t: arrival(f.t), text: ok(f.seq) })),
+      ],
+      timer: { t: timerStart, label: t('ph.timer.one') },
+    };
+  }
+  // SR: il timer del frame 1 parte quando il frame 1 è uscito; si ritrasmette solo l'1
+  const timerStart = 2 * TX;
+  const retxAt = timerStart + TO;
+  return {
+    frames: [...sent, { seq: 1, t: retxAt, retx: true }],
+    acks: [
+      { seq: 0, t: ack0 },
+      { seq: 2, t: arrival(2 * TX) },
+      { seq: 3, t: arrival(3 * TX) },
+      { seq: 1, t: arrival(retxAt) },
+    ],
+    notes: [
+      { t: ack0, text: ok(0) },
+      { t: arrival(2 * TX), text: t('ph.n.buffer', { seq: 2 }) },
+      { t: arrival(3 * TX), text: t('ph.n.buffer', { seq: 3 }) },
+      { t: arrival(retxAt), text: t('ph.n.deliver', { seq: 1, from: 1, to: 3 }) },
+    ],
+    timer: { t: timerStart, label: t('ph.timer.frame', { seq: 1 }) },
+  };
+}
+
+function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
+  const spec = specFor(protocol, t);
+  const xs = 210;
+  const xr = 400;
+  const top = 46;
+  const end = Math.max(...spec.acks.map((a) => a.t + TP));
+  const bottom = top + end + 22;
+  const y = (time: number) => top + time;
+
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 600 ${bottom + 12}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', t(`ph.${protocol}.figLabel`));
+
+  svgText(svg, xs, 24, t('stage.sender'), 'dh-head', 'middle');
+  svgText(svg, xr, 24, t('stage.receiver'), 'dh-head', 'middle');
+  for (const x of [xs, xr])
+    svgEl('path', { d: `M${x} ${top - 8} V${bottom}`, class: 'dh-axis' }, svg);
+  svgEl(
+    'path',
+    {
+      d: `M${xs - 6} ${bottom - 8} L${xs} ${bottom + 2} L${xs + 6} ${bottom - 8}`,
+      class: 'dh-axis',
+    },
+    svg,
+  );
+  svgText(svg, xs + 10, bottom, t('dh.fig.time'), 'dh-muted', 'start');
+
+  // timer che scade: parentesi a sinistra, dall'avvio al timeout
+  const t0 = y(spec.timer.t);
+  const t1 = t0 + TO;
+  const tx = 92;
+  const timer = svgEl('g', { class: 'dh-timer' }, svg);
+  svgEl('path', { d: `M${tx + 6} ${t0} H${tx} V${t1} H${tx + 6}` }, timer);
+  svgText(timer, tx - 8, (t0 + t1) / 2 + 4, spec.timer.label, '', 'end');
+  svgText(timer, tx - 8, t1 + 4, t('ph.timeout'), 'dh-strong', 'end');
+
+  for (const f of spec.frames) {
+    const y0 = y(f.t);
+    // un frame perso sparisce poco oltre metà strada
+    const frac = f.lost ? 0.55 : 1;
+    const x1 = xs + (xr - xs) * frac;
+    const d = TP * frac;
+    svgEl(
+      'polygon',
+      {
+        points: `${xs},${y0} ${x1},${y0 + d} ${x1},${y0 + d + TX} ${xs},${y0 + TX}`,
+        class: f.retx ? 'dh-data dh-retx' : 'dh-data',
+      },
+      svg,
+    );
+    if (f.lost) svgText(svg, x1 + 10, y0 + d + TX / 2 + 5, '✕', 'dh-lost', 'middle');
+    svgText(
+      svg,
+      xs - 8,
+      y0 + TX / 2 + 4,
+      t(f.retx ? 'ph.f.retx' : 'ph.f.data', { seq: f.seq }),
+      'dh-label',
+      'end',
+    );
+  }
+
+  for (const a of spec.acks) {
+    const y0 = y(a.t);
+    const y1 = y0 + TP;
+    const cls = a.dup ? 'dh-ack dh-dup' : 'dh-ack';
+    svgEl('path', { d: `M${xr} ${y0} L${xs} ${y1}`, class: cls }, svg);
+    // punta della freccia lungo la direzione della linea
+    const len = Math.hypot(xr - xs, TP);
+    const ux = (xs - xr) / len;
+    const uy = TP / len;
+    const back = (k: number, side: number) =>
+      `${xs - ux * k + uy * side * 5},${y1 - uy * k - ux * side * 5}`;
+    svgEl('path', { d: `M${back(11, 1)} L${xs},${y1} L${back(11, -1)}`, class: 'dh-ack' }, svg);
+  }
+
+  for (const n of spec.notes) svgText(svg, xr + 10, y(n.t) + 4, n.text, 'dh-note', 'start');
+  return svg;
+}
+
+export interface ProtocolHelpInput {
+  /** Protocollo in uso: la sua scheda è aperta e mostra i valori correnti. */
+  current: ProtocolId;
+  a: string;
+  n: number;
+  u: string;
+}
+
+const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr'];
+
+function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
+  const k = (s: string) => `ph.${p}.${s}` as MessageKey;
+  const figure = document.createElement('figure');
+  figure.className = 'dh-figure';
+  figure.append(diagram(p, t), html('figcaption', t(k('fig'))));
+  const eff = [html('p', t(k('eff'))), html('p', t(k('loss')))];
+  if (p === input.current) eff.push(html('p', t('ph.now', { a: input.a, n: input.n, u: input.u })));
+  return [
+    section(t, null, html('p', t(k('idea'))), figure),
+    section(t, 'ph.how.title', list(t, [k('s'), k('r'), k('ack')])),
+    section(t, 'ph.seq.title', html('p', t(k('seq')))),
+    section(t, 'ph.eff.title', ...eff),
+    section(t, 'ph.pro.title', list(t, [k('pro'), k('con')])),
+    section(t, 'ph.try.title', list(t, [k('try1'), k('try2'), k('try3')])),
+  ];
+}
+
+/**
+ * Contenuto della finestra "?" accanto al protocollo: una scheda per tecnica (schema ARIA
+ * "tabs": frecce, Home e Fine spostano la scheda attiva).
+ */
+export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[] {
+  const tablist = document.createElement('div');
+  tablist.className = 'tabs';
+  tablist.setAttribute('role', 'tablist');
+  tablist.setAttribute('aria-label', t('ph.tabs'));
+
+  const tabs: HTMLButtonElement[] = [];
+  const panels: HTMLElement[] = [];
+  for (const p of ORDER) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `ph-tab-${p}`;
+    tab.className = 'tab';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `ph-panel-${p}`);
+    tab.textContent = t(`protocol.${p}`);
+    tabs.push(tab);
+
+    const pane = document.createElement('div');
+    pane.id = `ph-panel-${p}`;
+    pane.className = 'tab-panel';
+    pane.setAttribute('role', 'tabpanel');
+    pane.setAttribute('aria-labelledby', tab.id);
+    pane.tabIndex = 0;
+    pane.append(...panel(p, t, input));
+    panels.push(pane);
+  }
+
+  const select = (i: number, focus: boolean) => {
+    tabs.forEach((tab, j) => {
+      tab.setAttribute('aria-selected', String(i === j));
+      tab.tabIndex = i === j ? 0 : -1;
+      panels[j]!.hidden = i !== j;
+    });
+    if (focus) tabs[i]!.focus();
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(i, false));
+    tab.addEventListener('keydown', (e) => {
+      const last = tabs.length - 1;
+      const next =
+        e.key === 'ArrowRight'
+          ? (i + 1) % tabs.length
+          : e.key === 'ArrowLeft'
+            ? (i + last) % tabs.length
+            : e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? last
+                : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      select(next, true);
+    });
+  });
+  tablist.append(...tabs);
+  select(ORDER.indexOf(input.current), false);
+  return [tablist, ...panels];
+}

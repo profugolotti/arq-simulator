@@ -92,11 +92,38 @@ test('cambio di lingua e di palette', async ({ page }) => {
   await page.getByLabel('Lingua').selectOption('en');
   await expect(page.getByRole('heading', { name: 'ARQ Simulator' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-  await page.getByLabel('Palette').selectOption('notte');
+  await expect(page).toHaveURL(/lang=en/);
+  // palette: menu a discesa di strisce di colore; il nome è nell'etichetta e nel suggerimento
+  const picker = page.getByRole('button', { name: /^Palette: / });
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
+  await picker.click();
+  const list = page.getByRole('listbox', { name: 'Palette' });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole('option', { name: 'Night' })).toHaveAttribute('title', 'Night');
+  expect((await new AxeBuilder({ page }).include('.palette-picker').analyze()).violations).toEqual(
+    [],
+  );
+  // da tastiera: due passi in giù dalla prima palette, Invio conferma
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(list).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAccessibleName('Palette: Night');
   const bg = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
   );
   expect(bg.toLowerCase()).toBe('#0f1318');
+  // con il mouse: si sceglie un'opzione, Esc chiude senza cambiare
+  await picker.click();
+  await list.getByRole('option', { name: 'High contrast' }).click();
+  await expect(page).toHaveURL(/pal=contrasto/);
+  await picker.click();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page).toHaveURL(/pal=contrasto/);
+  await picker.click();
+  await list.getByRole('option', { name: 'Night' }).click();
   await expect(page).toHaveURL(/pal=notte/);
 });
 
@@ -173,10 +200,39 @@ test('distanza in frame: il "?" apre la spiegazione, il timeout si adegua', asyn
   await expect(dialog).toBeHidden();
 });
 
+test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page }) => {
+  await page.goto('/#p=gbn&k=3&n=4');
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Le tecniche ARQ' });
+  await expect(dialog).toBeVisible();
+  const gbn = dialog.getByRole('tab', { name: 'Go-Back-N' });
+  await expect(gbn).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('tabpanel')).toContainText('torna indietro di N');
+  await expect(dialog.getByRole('tabpanel')).toContainText('N = 4, quindi U');
+  expect((await new AxeBuilder({ page }).include('#protocol-help').analyze()).violations).toEqual(
+    [],
+  );
+  // frecce: scheda successiva; Home: la prima
+  await gbn.focus();
+  await page.keyboard.press('ArrowRight');
+  const sr = dialog.getByRole('tab', { name: 'Selective Repeat' });
+  await expect(sr).toBeFocused();
+  await expect(sr).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('tabpanel')).toContainText('nel buffer');
+  await expect(dialog.getByRole('tabpanel')).not.toContainText('quindi U');
+  await page.keyboard.press('Home');
+  await expect(dialog.getByRole('tab', { name: 'Stop-and-Wait' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(dialog.locator('svg[role="img"]')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('i comandi hanno un suggerimento', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#step')).toHaveAttribute('title', /prossimo evento/);
-  await expect(page.locator('label:has(#lesson)')).toHaveAttribute('title', /LIM/);
   await page.locator('#lang').selectOption('en');
   await expect(page.locator('#step')).toHaveAttribute('title', /next event/);
 });
