@@ -19,6 +19,8 @@ export interface DiagramFrame {
   column: number;
   retx: boolean;
   dup: boolean;
+  /** Copia creata dal canale (duplicazione). */
+  copy: boolean;
   /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
   sentAt: Time;
   txStart: Time;
@@ -80,11 +82,16 @@ export class DiagramModel {
           column: f.column,
           retx: f.frame.retransmission === true,
           dup: f.frame.duplicate === true,
+          copy: f.copy === true,
           sentAt: e.t,
           txStart: f.txStart,
           txEnd: f.txEnd,
           breaks: [],
         };
+        // jitter e riordino: il viaggio non dura T_prop, la velocità iniziale lo compensa
+        const travel = f.arriveAt - f.txEnd;
+        if (travel > 0 && Math.abs(travel - this.propagationDelay) > 1e-6)
+          frame.breaks.push({ at: f.txEnd, factor: this.propagationDelay / travel });
         this.frames.push(frame);
         this.byId.set(f.id, frame);
         break;

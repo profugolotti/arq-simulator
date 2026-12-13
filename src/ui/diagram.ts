@@ -176,8 +176,12 @@ function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
   const s = (x: Time) => formatSeconds(x, lang);
   const parts = [
     f.kind === 'data'
-      ? t('frame.data', { abs: f.column, seq: f.seq }) + (f.retx ? t('frame.retx') : '')
-      : t('frame.ack', { seq: f.seq }) + (f.dup ? t('frame.dup') : ''),
+      ? t('frame.data', { abs: f.column, seq: f.seq }) +
+        (f.retx ? t('frame.retx') : '') +
+        (f.copy ? t('frame.copy') : '')
+      : t('frame.ack', { seq: f.seq }) +
+        (f.dup ? t('frame.dup') : '') +
+        (f.copy ? t('frame.copy') : ''),
     t('dg.tip.sent', { t: s(f.txStart) }),
   ];
   if (f.end && f.end.t <= now) parts.push(t(`dg.tip.${f.end.reason}`, { t: s(f.end.t) }));
@@ -318,7 +322,12 @@ function drawRange(
     if (!shape) continue;
     const gf = d.el('g', g, {});
     const isAck = f.kind === 'ack';
-    const dash: Props = f.retx || f.dup ? { 'stroke-dasharray': '5 3' } : {};
+    // la copia del canale a puntini, le ritrasmissioni e gli ACK duplicati a trattini
+    const dash: Props = f.copy
+      ? { 'stroke-dasharray': '1.5 3', 'stroke-linecap': 'round' }
+      : f.retx || f.dup
+        ? { 'stroke-dasharray': '5 3' }
+        : {};
     if (isAck) {
       d.el(
         'polyline',
@@ -378,6 +387,9 @@ function drawRange(
     }
     // a metà della trasmissione, ma mai oltre l'istante corrente
     const mid = y(Math.min(now, f.txStart + (f.txEnd - f.txStart) / 2)) + 4;
+    // la copia non è una trasmissione della stazione: niente etichetta di invio, solo la linea
+    // a puntini (il suggerimento la spiega)
+    if (f.copy) continue;
     if (f.from === 'sender') {
       leftLabels.push({
         frame: f,

@@ -116,7 +116,7 @@ function section(title: string, rows: [SVGSVGElement | null, string][]): HTMLEle
 }
 
 /** Contenuto della legenda per il protocollo in uso (gli stati assenti non vengono mostrati). */
-export function buildLegend(t: Tr, protocol: ProtocolId): HTMLElement[] {
+export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLElement[] {
   const sr = protocol === 'sr';
   const receiverRows: [SVGSVGElement, string][] = [
     [slot('r-outside'), t('legend.r.outside')],
@@ -141,6 +141,7 @@ export function buildLegend(t: Tr, protocol: ProtocolId): HTMLElement[] {
       [dupAck(), t('legend.f.dup')],
       [frame('f-data f-retx'), t('legend.f.retx')],
       [frame('f-data ghost ghost-lost', '3', true), t('legend.f.lost')],
+      ...(copies ? [[frame('f-data f-copy'), t('legend.f.copy')] as [SVGSVGElement, string]] : []),
     ]),
     section(t('legend.timers'), [
       sr ? [timer(true), t('legend.t.frame')] : [timer(false), t('legend.t.window')],

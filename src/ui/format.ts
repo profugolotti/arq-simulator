@@ -26,6 +26,20 @@ export function formatEvent(e: SimEvent, lang: Lang): LogEntry | null {
         important: e.code === 'sender.timeout',
       };
     }
+    case 'frame-sent': {
+      // il canale avanzato spiega nel registro quello che fa: copia e ritardo di riordino
+      const f = e.flight;
+      if (!f.copy && !f.reordered) return null;
+      return {
+        t: e.t,
+        source: 'channel',
+        text: tr(f.copy ? 'event.copy' : 'event.reordered', {
+          kind: f.frame.kind === 'data' ? 'DATA' : 'ACK',
+          seq: f.frame.seq,
+        }),
+        important: false,
+      };
+    }
     case 'frame-lost':
     case 'frame-dropped':
     case 'frame-retimed': {

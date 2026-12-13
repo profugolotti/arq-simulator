@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Simulation } from '../../src/core';
+import { Simulation } from '../../src/core';
 import {
   DiagramModel,
   frameShape,
@@ -46,6 +46,7 @@ const frame = (over: Partial<DiagramFrame>): DiagramFrame => ({
   column: 0,
   retx: false,
   dup: false,
+  copy: false,
   sentAt: 0,
   txStart: 0,
   txEnd: 100,
@@ -224,5 +225,32 @@ describe('diagramma: etichette', () => {
       [20, 1],
       [110, 0],
     ]);
+  });
+});
+
+describe('diagramma: canale avanzato', () => {
+  it('con jitter, riordino e copie ogni frame arriva sulla stazione nell’istante giusto', () => {
+    const sim = new Simulation({
+      protocol: 'gbn',
+      seqBits: 4,
+      window: 4,
+      seed: 5,
+      channel: {
+        propagationDelay: 1000,
+        transmissionTime: 100,
+        ackTransmissionTime: 0,
+        lossData: 0,
+        lossAck: 0,
+        jitter: 0.5,
+        reorder: 0.3,
+        duplicate: 0.3,
+      },
+    });
+    const m = modelOf(sim);
+    sim.offer(12);
+    sim.runUntilIdle();
+    const arrived = m.frames.filter((f) => f.end?.reason === 'arrived');
+    expect(arrived.some((f) => f.copy)).toBe(true);
+    for (const f of arrived) expect(tailAt(f, 1000, f.end!.t)).toBeCloseTo(1, 6);
   });
 });

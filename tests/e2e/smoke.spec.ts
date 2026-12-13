@@ -391,3 +391,61 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   await expect(page.locator('#stage-host svg')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Esporta SVG' })).toBeHidden();
 });
+
+test('canale avanzato: sezione chiusa all’inizio, "attivo", statistiche e avvisi', async ({
+  page,
+}) => {
+  await page.goto('/#p=sr&k=3&n=4');
+  const section = page.locator('#advanced');
+  await expect(section).not.toHaveAttribute('open');
+  await expect(page.locator('#advanced-on')).toBeHidden();
+  await expect(page.locator('#stats div', { hasText: 'Arrivati più volte' })).toHaveCount(0);
+  await page.getByText('Canale avanzato').click();
+  const reorder = page.getByLabel('Riordino');
+  await reorder.fill('0.2');
+  await expect(page.locator('#advanced-on')).toBeVisible();
+  await expect(page.locator('#warning-wrap')).toBeVisible();
+  await expect(page.locator('#warning-timeout')).toBeVisible();
+  await expect(page.locator('#warning')).toContainText('sicura solo senza riordino');
+  await expect(stat(page, 'Arrivati più volte')).toHaveText('0');
+  await expect(stat(page, 'Ritrasmessi già arrivati')).toHaveText('0');
+  // chiusa la sezione, il titolo continua a dire che il canale non è ideale
+  await page.getByText('Canale avanzato').click();
+  await expect(section).not.toHaveAttribute('open');
+  await expect(page.locator('#advanced-on')).toBeVisible();
+  await reorder.evaluate((i: HTMLInputElement) => {
+    i.value = '0';
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(page.locator('#advanced-on')).toBeHidden();
+  await expect(page.locator('#warning-wrap')).toBeHidden();
+  await expect(page.locator('#warning')).toContainText('Finestra sicura');
+});
+
+test('diagramma: la copia del canale è a puntini e non ripete l’etichetta di invio', async ({
+  page,
+}) => {
+  await page.goto('/#p=saw&v=8&s=3');
+  await page.getByRole('tab', { name: 'Diagramma' }).click();
+  await page.getByText('Canale avanzato').click();
+  await page.getByLabel('Duplicazione').fill('0.5');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  const svg = page.getByRole('img', { name: /Diagramma spazio-tempo/ });
+  // le copie sono disegnate a puntini (nella pagina il tratteggio è nello stile)
+  const dotted = () =>
+    svg.evaluate(
+      (el) =>
+        [...el.querySelectorAll<SVGElement>('polygon, polyline')].filter((x) =>
+          x.style.strokeDasharray.startsWith('1.5'),
+        ).length,
+    );
+  await expect.poll(dotted, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Pausa' }).click();
+  // un'etichetta "seq" per ogni frame dati trasmesso dal sender, copie escluse
+  const labels = await svg.evaluate(
+    (el) =>
+      [...el.querySelectorAll('text')].filter((x) => /^seq \d+$/.test(x.textContent ?? '')).length,
+  );
+  const sent = Number(await stat(page, 'Inviati').textContent());
+  expect(labels).toBe(sent);
+});

@@ -414,6 +414,20 @@ input[type='checkbox'] {
   fill: var(--ink);
 }
 
+/* copia creata dal canale (duplicazione): stesso colore, più chiara, bordo a puntini */
+.flight.f-copy rect {
+  fill-opacity: 0.45;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 1.5 3.5;
+  stroke-linecap: round;
+}
+
+.flight.f-copy .seq,
+.flight.f-copy .dup {
+  fill: var(--ink);
+}
+
 .flight .dup {
   text-anchor: middle;
   font-size: 9px;
@@ -557,6 +571,18 @@ input[type='checkbox'] {
 
   .stats .metric dd {
     font-size: 1.4rem;
+  }
+
+  /* canale avanzato: con due contatori in più la riga unica non ci sta, due righe pari */
+  .stats.advanced {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+/* canale avanzato: tutto su una riga solo se il riquadro è molto largo */
+@container (min-width: 1100px) {
+  .stats.advanced {
+    grid-template-columns: repeat(3, minmax(0, 1.2fr)) repeat(10, minmax(0, 1fr));
   }
 }
 
@@ -707,6 +733,46 @@ input[type='checkbox'] {
 
 .param.disabled {
   opacity: 0.55;
+}
+
+/* ---- canale avanzato: sezione richiudibile in fondo ai parametri ---------- */
+
+.advanced {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.advanced summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.advanced .badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.advanced .badge[hidden] {
+  display: none;
+}
+
+.advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 6px;
 }
 
 .warning {

@@ -158,6 +158,8 @@ export const en: Messages = {
   'params.copyLink': 'Copy scenario link',
   'params.linkCopied': 'Link copied',
   'warn.safe': 'Safe window: with k = {k} the limit is N = {safe}.',
+  'warn.safeIfOrdered':
+    'Window within the limit (with k = {k}, N ≤ {safe}): safe only without reordering or copies.',
   'warn.tip.gbn':
     'Why a limit? Sequence numbers repeat: with k = {k} bits only the numbers 0…{max} exist, so frame #{m} carries the same number as #0. A Go-Back-N receiver waits for a single number. If all ACKs of a window are lost, the sender retransmits the old frames while the receiver waits for new ones. With N ≤ {safe} the expected number is never among the retransmitted ones, and duplicates are discarded. With N = {m} an old frame can be delivered as new data (red slot). In TCP numbers are 32 bits and count bytes: they repeat only after 4 GB of data.',
   'warn.tip.sr':
@@ -189,6 +191,36 @@ export const en: Messages = {
   'event.faster': '{kind} seq {seq} sped up',
   'event.slower': '{kind} seq {seq} slowed down',
   'event.wrongDelivery': 'WRONG DELIVERY: message {payload} instead of {expected}',
+  'event.reordered':
+    '{kind} seq {seq} delayed by the channel: it can arrive after frames sent later',
+  'event.copy': 'The channel duplicates {kind} seq {seq}: a copy will arrive',
+  'frame.copy': ', channel copy',
+  'legend.f.copy': 'Copy created by the channel (duplication)',
+  'params.advanced': 'Advanced channel',
+  'params.advanced.on': 'on',
+  'params.jitter': 'Jitter',
+  'params.jitter.help': 'Each frame takes {min} to {max} s; the order does not change',
+  'params.jitter.off': 'Off: every frame takes {min} s',
+  'params.reorder': 'Reordering',
+  'params.reorder.help': 'Frame or ACK delayed by 2–4 L/R: it can arrive after frames sent later',
+  'params.duplicate': 'Duplication',
+  'params.duplicate.help': 'The channel also delivers a copy, a little later',
+  'warn.timeoutEarly':
+    'With variable delays a round trip can take up to {rtt} s: the timeout ({timeout} s) may expire too early and cause needless retransmissions.',
+  'warn.timeoutEarly.tip':
+    'This is intended: a fixed timeout is not enough on a real channel. TCP measures round-trip times while it transmits and adapts the timeout (RTO).',
+  'warn.wrap':
+    'Warning: a late frame or ACK can arrive after the sequence numbers have wrapped around and be taken for a new one, even with N ≤ {safe}. Increase k or reduce N.',
+  'warn.wrap.saw':
+    'Warning: Stop-and-Wait assumes a channel that keeps the order. With reordering or copies an old frame or ACK can be taken for a new one.',
+  'warn.wrap.tip':
+    'The window limits hold if the channel keeps the order. With reordering and copies an old frame can stay in the network for a long time and arrive when the same number already means a new frame. TCP prevents this with 32-bit numbers and a maximum segment lifetime in the network (MSL).',
+  'stats.retxArrived': 'Resent, already arrived',
+  'stats.retxArrived.tip':
+    'Retransmissions of frames the receiver had already received (or that were on their way). In Go-Back-N they include frames that arrived out of order and were discarded.',
+  'stats.multiArrived': 'Arrived more than once',
+  'stats.multiArrived.tip':
+    'Data frames that reached the receiver more than once: retransmissions or channel copies.',
   'lang.it': 'Italiano',
   'lang.en': 'English',
   'ph.open': 'ARQ techniques: explanation',

@@ -1,6 +1,10 @@
 import {
   actionOf,
+  isAdvancedChannel,
   isWindowUnsafe,
+  isWrapRisk,
+  JITTER_MAX,
+  maxRoundTrip,
   type ActionOp,
   MetricsMeter,
   modulus,
@@ -50,7 +54,8 @@ const TIME_SCALE = 0.56;
 interface ParamDef {
   id: string;
   label: MessageKey;
-  help: MessageKey;
+  /** Testo d'aiuto sotto il controllo (può dipendere dal valore). */
+  help: MessageKey | ((c: SimConfig) => MessageKey);
   min: number;
   max: (c: SimConfig) => number;
   step: number;
@@ -64,6 +69,8 @@ interface ParamDef {
   kind?: 'range' | 'number';
   /** Pulsante "?" accanto al nome: apre una finestra di spiegazione. */
   info?: { label: MessageKey; open: (app: App) => void };
+  /** Controlli della sezione richiudibile "Canale avanzato". */
+  advanced?: boolean;
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
@@ -157,6 +164,50 @@ const PARAMS: ParamDef[] = [
     show: pct,
     restart: false,
   },
+  {
+    id: 'jitter',
+    label: 'params.jitter',
+    help: (c) => ((c.channel.jitter ?? 0) > 0 ? 'params.jitter.help' : 'params.jitter.off'),
+    min: 0,
+    max: () => JITTER_MAX,
+    step: 0.05,
+    get: (c) => c.channel.jitter ?? 0,
+    set: (c, v) => (c.channel.jitter = v),
+    show: (v) => `± ${pct(v)}`,
+    restart: false,
+    advanced: true,
+    helpParams: (c, lang) => {
+      const j = c.channel.jitter ?? 0;
+      const tp = c.channel.propagationDelay;
+      return { min: formatSeconds(tp * (1 - j), lang), max: formatSeconds(tp * (1 + j), lang) };
+    },
+  },
+  {
+    id: 'reorder',
+    label: 'params.reorder',
+    help: 'params.reorder.help',
+    min: 0,
+    max: () => 0.5,
+    step: 0.05,
+    get: (c) => c.channel.reorder ?? 0,
+    set: (c, v) => (c.channel.reorder = v),
+    show: pct,
+    restart: false,
+    advanced: true,
+  },
+  {
+    id: 'duplicate',
+    label: 'params.duplicate',
+    help: 'params.duplicate.help',
+    min: 0,
+    max: () => 0.5,
+    step: 0.05,
+    get: (c) => c.channel.duplicate ?? 0,
+    set: (c, v) => (c.channel.duplicate = v),
+    show: pct,
+    restart: false,
+    advanced: true,
+  },
 ];
 
 /** Controller dell'interfaccia: possiede la simulazione, il ciclo di animazione e il DOM. */
@@ -198,6 +249,7 @@ export class App {
     });
     this.stage.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.buildParams();
+    this.openAdvancedIfActive();
     this.bindControls();
     this.bindDiagram();
     this.buildExamplesMenu();
@@ -250,6 +302,7 @@ export class App {
     };
     $<HTMLSelectElement>('protocol').value = this.ui.config.protocol;
     this.selectView(this.ui.view);
+    this.openAdvancedIfActive();
     this.restart();
     this.showExample();
     this.setPlaying(true);
@@ -477,9 +530,11 @@ export class App {
       frameLabel: (f) =>
         f.frame.kind === 'data'
           ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
-            (f.frame.retransmission ? this.t('frame.retx') : '')
+            (f.frame.retransmission ? this.t('frame.retx') : '') +
+            (f.copy ? this.t('frame.copy') : '')
           : this.t('frame.ack', { seq: f.frame.seq }) +
-            (f.frame.duplicate ? this.t('frame.dup') : ''),
+            (f.frame.duplicate ? this.t('frame.dup') : '') +
+            (f.copy ? this.t('frame.copy') : ''),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
     });
   }
@@ -626,7 +681,26 @@ export class App {
       { key: 'stats.delivered', value: String(s.delivered) },
       { key: 'stats.errors', value: String(s.deliveryErrors), bad: s.deliveryErrors > 0 },
     ];
+    // con il canale avanzato: quanto lavoro è stato ripetuto senza bisogno
+    const advanced = isAdvancedChannel(c.channel);
+    if (advanced) {
+      items.splice(
+        items.findIndex((i) => i.key === 'stats.retx') + 1,
+        0,
+        {
+          key: 'stats.retxArrived',
+          value: String(s.retransmittedArrived),
+          tip: this.t('stats.retxArrived.tip'),
+        },
+        {
+          key: 'stats.multiArrived',
+          value: String(s.multipleArrivals),
+          tip: this.t('stats.multiArrived.tip'),
+        },
+      );
+    }
     const dl = $('stats');
+    dl.classList.toggle('advanced', advanced);
     if (dl.children.length !== items.length) {
       dl.replaceChildren(
         ...items.map(() => {
@@ -816,8 +890,24 @@ export class App {
   }
 
   private buildParams(): void {
-    const host = $('params');
+    const main = $('params');
+    // sezione richiudibile: chi parte dalle basi non la vede, il titolo dice se è attiva
+    const details = document.createElement('details');
+    details.id = 'advanced';
+    details.className = 'advanced';
+    const summary = document.createElement('summary');
+    const title = document.createElement('span');
+    title.dataset.i18n = 'params.advanced';
+    const badge = document.createElement('span');
+    badge.id = 'advanced-on';
+    badge.className = 'badge';
+    badge.dataset.i18n = 'params.advanced.on';
+    summary.append(title, badge);
+    const body = document.createElement('div');
+    body.className = 'advanced-body';
+    details.append(summary, body);
     for (const p of PARAMS) {
+      const host = p.advanced ? body : main;
       const box = document.createElement('div');
       box.className = 'param';
       const id = `param-${p.id}`;
@@ -871,6 +961,12 @@ export class App {
         else this.updateUrl();
       });
     }
+    main.append(details);
+  }
+
+  /** Apre la sezione "Canale avanzato" se il link o l'esempio porta valori non nulli. */
+  private openAdvancedIfActive(): void {
+    if (isAdvancedChannel(this.ui.config.channel)) $<HTMLDetailsElement>('advanced').open = true;
   }
 
   /** Applica alla simulazione in corso i parametri che non richiedono un riavvio. */
@@ -878,6 +974,7 @@ export class App {
     const c = this.ui.config;
     this.sim.setTimeout(c.timeout);
     this.sim.setChannel({ ...c.channel });
+    this.refreshLive();
     this.refreshWarning();
   }
 
@@ -894,12 +991,26 @@ export class App {
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
       ref.help.textContent = fixed
         ? this.t('params.fixed')
-        : this.t(p.help, p.helpParams?.(c, this.ui.lang));
+        : this.t(
+            typeof p.help === 'function' ? p.help(c) : p.help,
+            p.helpParams?.(c, this.ui.lang),
+          );
     }
     this.refreshWarning();
   }
 
+  /** Testi che dipendono dai parametri modificabili a simulazione in corso. */
+  private refreshLive(): void {
+    const c = this.ui.config;
+    const jitter = PARAMS.find((p) => p.id === 'jitter')!;
+    this.paramInputs.get('jitter')!.help.textContent = this.t(
+      typeof jitter.help === 'function' ? jitter.help(c) : jitter.help,
+      jitter.helpParams?.(c, this.ui.lang),
+    );
+  }
+
   private refreshWarning(): void {
+    this.refreshAdvancedWarnings();
     const c = this.ui.config;
     const box = $('warning');
     const d = protocols[c.protocol];
@@ -916,9 +1027,38 @@ export class App {
       m: 2 ** c.seqBits,
       max: 2 ** c.seqBits - 1,
     };
-    box.textContent = this.t(unsafe ? 'warn.unsafe' : 'warn.safe', params);
+    // con riordino o copie il limite non basta: "sicura" solo se il canale non cambia l'ordine
+    const key = unsafe ? 'warn.unsafe' : isWrapRisk(c) ? 'warn.safeIfOrdered' : 'warn.safe';
+    box.textContent = this.t(key, params);
     // spiegazione del limite al passaggio del mouse
     box.title = this.t(c.protocol === 'sr' ? 'warn.tip.sr' : 'warn.tip.gbn', params);
+  }
+
+  /** Avvisi del canale avanzato: timeout che può scadere presto, numeri che fanno il giro. */
+  private refreshAdvancedWarnings(): void {
+    const c = this.ui.config;
+    const advanced = isAdvancedChannel(c.channel);
+    $('advanced-on').hidden = !advanced;
+    const early = $('warning-timeout');
+    const rtt = maxRoundTrip(c);
+    early.hidden = !advanced || c.timeout >= rtt;
+    if (!early.hidden) {
+      const lang = this.ui.lang;
+      early.textContent = this.t('warn.timeoutEarly', {
+        rtt: formatSeconds(rtt, lang, 1),
+        timeout: formatSeconds(c.timeout, lang, 1),
+      });
+      early.title = this.t('warn.timeoutEarly.tip');
+    }
+    const wrap = $('warning-wrap');
+    wrap.hidden = !isWrapRisk(c);
+    if (!wrap.hidden) {
+      const saw = protocols[c.protocol].fixedWindow !== undefined;
+      wrap.textContent = this.t(saw ? 'warn.wrap.saw' : 'warn.wrap', {
+        safe: protocols[c.protocol].safeWindow(c.seqBits),
+      });
+      wrap.title = this.t('warn.wrap.tip');
+    }
   }
 
   private applyPalette(): void {
@@ -957,7 +1097,13 @@ export class App {
   }
 
   private openLegend(): void {
-    $('legend-body').replaceChildren(...buildLegend((k) => this.t(k), this.ui.config.protocol));
+    $('legend-body').replaceChildren(
+      ...buildLegend(
+        (k) => this.t(k),
+        this.ui.config.protocol,
+        (this.ui.config.channel.duplicate ?? 0) > 0,
+      ),
+    );
     const dialog = $<HTMLDialogElement>('legend');
     if (!dialog.open) dialog.showModal();
   }

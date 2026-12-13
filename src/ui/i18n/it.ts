@@ -158,6 +158,8 @@ export const it = {
   'params.copyLink': 'Copia link scenario',
   'params.linkCopied': 'Link copiato',
   'warn.safe': 'Finestra sicura: con k = {k} il limite è N = {safe}.',
+  'warn.safeIfOrdered':
+    'Finestra entro il limite (con k = {k}, N ≤ {safe}): sicura solo senza riordino né copie.',
   'warn.tip.gbn':
     'Perché c’è un limite? I numeri di sequenza si ripetono: con k = {k} bit esistono solo i numeri 0…{max}, quindi il frame #{m} porta lo stesso numero del #0. Il receiver Go-Back-N aspetta un solo numero. Se si perdono tutti gli ACK di una finestra, il sender ritrasmette i vecchi frame mentre il receiver aspetta quelli nuovi. Con N ≤ {safe} il numero atteso non è mai tra quelli ritrasmessi, e i duplicati vengono scartati. Con N = {m} un vecchio frame può essere consegnato come dato nuovo (casella rossa). In TCP i numeri sono a 32 bit e contano byte: si ripetono solo dopo 4 GB di dati.',
   'warn.tip.sr':
@@ -188,6 +190,37 @@ export const it = {
   'event.faster': '{kind} seq {seq} accelerato',
   'event.slower': '{kind} seq {seq} rallentato',
   'event.wrongDelivery': 'CONSEGNA ERRATA: messaggio {payload} al posto di {expected}',
+  'event.reordered':
+    '{kind} seq {seq} ritardato dal canale: può arrivare dopo frame partiti più tardi',
+  'event.copy': 'Il canale duplica {kind} seq {seq}: arriverà una copia',
+  'frame.copy': ', copia del canale',
+  'legend.f.copy': 'Copia creata dal canale (duplicazione)',
+  'params.advanced': 'Canale avanzato',
+  'params.advanced.on': 'attivo',
+  'params.jitter': 'Jitter',
+  'params.jitter.help': 'Ogni frame impiega da {min} a {max} s; l’ordine non cambia',
+  'params.jitter.off': 'Spento: ogni frame impiega {min} s',
+  'params.reorder': 'Riordino',
+  'params.reorder.help':
+    'Frame o ACK ritardato di 2–4 L/R: può arrivare dopo frame partiti più tardi',
+  'params.duplicate': 'Duplicazione',
+  'params.duplicate.help': 'Il canale consegna anche una copia, poco dopo',
+  'warn.timeoutEarly':
+    'Con ritardi variabili andata e ritorno può durare fino a {rtt} s: il timeout ({timeout} s) può scadere troppo presto e causare ritrasmissioni inutili.',
+  'warn.timeoutEarly.tip':
+    'È voluto: un timeout fisso non basta su un canale reale. TCP misura i tempi di andata e ritorno mentre trasmette e adatta il timeout (RTO).',
+  'warn.wrap':
+    'Attenzione: un frame o un ACK in ritardo può arrivare quando i numeri di sequenza hanno già fatto il giro ed essere scambiato per nuovo, anche con N ≤ {safe}. Aumenta k o riduci N.',
+  'warn.wrap.saw':
+    'Attenzione: Stop-and-Wait presuppone un canale che non cambia l’ordine. Con il riordino o le copie un frame o un ACK vecchio può essere scambiato per nuovo.',
+  'warn.wrap.tip':
+    'I limiti sulla finestra valgono se il canale non cambia l’ordine. Con riordino e copie un frame vecchio può restare in rete a lungo e arrivare quando lo stesso numero indica già un frame nuovo. TCP lo evita con numeri a 32 bit e con un tempo di vita massimo dei segmenti in rete (MSL).',
+  'stats.retxArrived': 'Ritrasmessi già arrivati',
+  'stats.retxArrived.tip':
+    'Ritrasmissioni di frame che il receiver aveva già ricevuto (o che stavano arrivando). In Go-Back-N comprendono i frame arrivati fuori ordine e scartati.',
+  'stats.multiArrived': 'Arrivati più volte',
+  'stats.multiArrived.tip':
+    'Frame dati arrivati al receiver più di una volta: ritrasmissioni o copie create dal canale.',
   'lang.it': 'Italiano',
   'lang.en': 'English',
   'ph.open': 'Le tecniche ARQ: spiegazione',

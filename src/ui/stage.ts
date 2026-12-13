@@ -359,7 +359,7 @@ export class Stage {
   private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
     const kind = f.frame.kind;
     const dup = kind === 'ack' && f.frame.duplicate === true;
-    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}`;
+    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}`;
     const g = el('g', { class: cls }, parent);
     if (isMarker(f)) {
       // ACK: pastiglia di misura fissa; se duplicato, il numero a sinistra e "dup" a destra

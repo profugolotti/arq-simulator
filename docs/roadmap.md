@@ -175,6 +175,12 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   dell'interfaccia il jitter non dà mai problemi e Go-Back-N con N = 4 regge il riordino, mentre
   Stop-and-Wait e Selective Repeat con la finestra massima sbagliano spesso (fino al 65% delle
   prove con riordino 0,3).
+- **Statistiche su una riga** (passo 2): con il canale avanzato i riquadri sono 13 e stanno su
+  una riga solo da 1100 px di riquadro; fra 880 e 1100 px vanno su due righe pari (7 + 6). Con il
+  canale normale resta la regola degli 880 px.
+- **Avviso della finestra** (revisione del passo 2): con il rischio di giro il riquadro giallo non
+  dice più "Finestra sicura" ma "Finestra entro il limite (N ≤ …): sicura solo senza riordino né
+  copie", sopra l'avviso rosso.
 - **Statistiche** "Ritrasmessi già arrivati" e "Arrivati più volte", visibili solo con il canale
   avanzato attivo. Si contano sul canale, per colonna, indipendentemente dal protocollo: in
   Go-Back-N comprendono i frame arrivati e scartati fuori ordine (una perdita con N = 4 dà 3
