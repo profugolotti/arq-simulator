@@ -77,7 +77,8 @@ export class StopAndWaitReceiver implements ReceiverProtocol {
 
   onFrame(frame: Frame): void {
     if (frame.kind !== 'data') return;
-    if (frame.seq === toSeq(this.expected, BITS)) {
+    const fresh = frame.seq === toSeq(this.expected, BITS);
+    if (fresh) {
       this.ctx.trace('receiver.accept', { seq: frame.seq, abs: this.expected });
       this.ctx.deliver(frame.payload ?? -1);
       this.expected++;
@@ -85,7 +86,10 @@ export class StopAndWaitReceiver implements ReceiverProtocol {
       this.ctx.trace('receiver.duplicate', { seq: frame.seq, abs: this.expected - 1 });
     }
     // si riscontra sempre il numero ricevuto: un ACK duplicato fa capire al sender che il frame è arrivato
-    this.ctx.send({ kind: 'ack', seq: frame.seq }, this.expected - 1);
+    this.ctx.send(
+      { kind: 'ack', seq: frame.seq, ...(!fresh && { duplicate: true }) },
+      this.expected - 1,
+    );
   }
 
   view(): ReceiverView {

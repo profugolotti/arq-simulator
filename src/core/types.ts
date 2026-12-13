@@ -23,6 +23,8 @@ export interface Frame {
   payload?: number;
   /** true se il frame è una ritrasmissione (solo per visualizzazione/statistiche). */
   retransmission?: boolean;
+  /** Solo ack: true se ripete un riscontro già inviato (ACK duplicato). */
+  duplicate?: boolean;
 }
 
 /** Codici di traccia emessi dai protocolli; la UI li traduce (i18n). */
@@ -47,6 +49,8 @@ export interface TraceParams {
   abs?: number;
   from?: number;
   to?: number;
+  /** Numero di sequenza dell'ACK inviato in risposta (per esempio a un frame fuori ordine). */
+  ack?: number;
 }
 
 /** Parametri del protocollo letti a ogni uso: `timeout` può cambiare a simulazione in corso. */

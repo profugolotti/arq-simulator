@@ -48,6 +48,18 @@ const frame = (cls: string, rx: number, label = '3', cross = false) =>
     }
   });
 
+const dupAck = () =>
+  swatch(G.frameW, G.frameH, (svg) => {
+    const g = shape(svg, 'flight f-ack f-dup', G.frameW, G.frameH, 14, '1');
+    g.querySelector('text')!.setAttribute('y', String(G.frameH / 2 + 11));
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', String(G.frameW / 2));
+    t.setAttribute('y', '16');
+    t.setAttribute('class', 'dup');
+    t.textContent = 'dup';
+    g.append(t);
+  });
+
 const timer = (perFrame: boolean) =>
   swatch(40, 40, (svg) => {
     const g = document.createElementNS(NS, 'g');
@@ -119,6 +131,7 @@ export function buildLegend(t: Tr, protocol: ProtocolId): HTMLElement[] {
     section(t('legend.frames'), [
       [frame('f-data', 6), t('legend.f.data')],
       [frame('f-ack', 14), t('legend.f.ack')],
+      [dupAck(), t('legend.f.dup')],
       [frame('f-data f-retx', 6), t('legend.f.retx')],
       [frame('f-data ghost ghost-lost', 6, '3', true), t('legend.f.lost')],
     ]),

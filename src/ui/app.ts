@@ -123,6 +123,8 @@ export class App {
   private lastFlight = new Map<number, Flight>();
   private ghosts: Ghost[] = [];
   private notes: Note[] = [];
+  /** Colonna dell'ultimo ACK arrivato al sender: serve a collocare l'etichetta "ignorato". */
+  private lastAckColumn: number | undefined;
   private wrong = new Set<number>();
   private deliveredCount = 0;
   private entries: LogEntry[] = [];
@@ -199,6 +201,7 @@ export class App {
         break;
       }
       case 'frame-arrived':
+        if (e.flight.frame.kind === 'ack') this.lastAckColumn = e.flight.column;
         this.forget(e.flight.id);
         break;
       case 'frame-lost':
@@ -206,7 +209,8 @@ export class App {
         const before = this.lastFlight.get(e.flight.id);
         const a = this.anchors.get(e.flight.id);
         if (before && a) {
-          const life = Math.max(400, this.sim.config.channel.propagationDelay * 0.3);
+          // la crocetta resta a lungo: si deve capire quale frame manca
+          const life = Math.max(1200, this.sim.config.channel.propagationDelay * 0.9);
           this.ghosts.push({
             flight: before,
             y: flightY(before, a, e.t),
@@ -218,17 +222,7 @@ export class App {
         break;
       }
       case 'trace':
-        // il receiver scarta un duplicato e ripete l'ACK: lo si segnala sotto la sua casella.
-        // Si tiene solo l'ultimo, così in una raffica le etichette non si sovrappongono.
-        if (e.code === 'receiver.duplicate' && e.params.abs !== undefined) {
-          this.notes = [
-            {
-              column: Number(e.params.abs),
-              text: this.t('stage.duplicate', { seq: e.params.seq }),
-              until: e.t + Math.max(1200, this.sim.config.channel.propagationDelay * 0.8),
-            },
-          ];
-        }
+        this.noteFor(e);
         break;
       case 'delivered':
         if (!e.correct) this.wrong.add(this.deliveredCount);
@@ -237,6 +231,40 @@ export class App {
     }
     const entry = formatEvent(e, this.ui.lang);
     if (entry) this.addLog(entry);
+  }
+
+  /**
+   * Etichette temporanee che spiegano un evento sul disegno: duplicato scartato e frame fuori
+   * ordine al receiver, ACK ignorato al sender. Una sola per lato, così non si sovrappongono.
+   */
+  private noteFor(e: Extract<SimEvent, { type: 'trace' }>): void {
+    const p = { ...e.params };
+    let note: Note | undefined;
+    if (e.code === 'receiver.duplicate' && p.abs !== undefined) {
+      note = {
+        side: 'receiver',
+        column: Number(p.abs),
+        text: this.t('stage.duplicate', p),
+        until: 0,
+      };
+    } else if (e.code === 'receiver.outOfOrder' && p.abs !== undefined) {
+      note = {
+        side: 'receiver',
+        column: Number(p.abs),
+        text: this.t('stage.outOfOrder', p),
+        until: 0,
+      };
+    } else if (e.code === 'sender.ackIgnored' && this.lastAckColumn !== undefined) {
+      note = {
+        side: 'sender',
+        column: this.lastAckColumn,
+        text: this.t('stage.ackIgnored', p),
+        until: 0,
+      };
+    }
+    if (!note) return;
+    note.until = e.t + Math.max(1200, this.sim.config.channel.propagationDelay * 0.8);
+    this.notes = [...this.notes.filter((n) => n.side !== note.side), note];
   }
 
   private forget(id: number): void {
@@ -270,7 +298,8 @@ export class App {
         f.frame.kind === 'data'
           ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
             (f.frame.retransmission ? this.t('frame.retx') : '')
-          : this.t('frame.ack', { seq: f.frame.seq }),
+          : this.t('frame.ack', { seq: f.frame.seq }) +
+            (f.frame.duplicate ? this.t('frame.dup') : ''),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
     });
     $('time').textContent = this.t('stage.time', { t: formatSeconds(now, this.ui.lang) });

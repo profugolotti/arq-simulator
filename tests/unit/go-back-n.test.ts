@@ -86,4 +86,24 @@ describe('Go-Back-N', () => {
       expect(scenario(4).snapshot().stats.deliveryErrors).toBeGreaterThan(0);
     });
   });
+
+  it('frame perso: i frame fuori ordine sono scartati e producono ACK duplicati dell’ultimo in ordine', () => {
+    const sim = makeSim({ protocol: 'gbn', seqBits: 3, window: 4 });
+    sim.addFault(dropData(1));
+    sim.offer(4);
+    sim.runUntilIdle();
+    const acks = events(sim, 'frame-sent').filter((e) => e.flight.frame.kind === 'ack');
+    // #0 riscontrato normalmente; #2 e #3 fuori ordine → due ACK 0 duplicati
+    expect(
+      acks.slice(0, 3).map((e) => [e.flight.frame.seq, e.flight.frame.duplicate ?? false]),
+    ).toEqual([
+      [0, false],
+      [0, true],
+      [0, true],
+    ]);
+    const ooo = events(sim, 'trace').find((e) => e.code === 'receiver.outOfOrder');
+    expect(ooo?.params).toEqual({ seq: 2, abs: 1, ack: 0 });
+    expect(events(sim, 'trace').filter((e) => e.code === 'sender.ackIgnored')).toHaveLength(2);
+    expect(delivered(sim)).toEqual(range(4));
+  });
 });

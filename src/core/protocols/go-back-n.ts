@@ -93,10 +93,11 @@ export class GoBackNReceiver implements ReceiverProtocol {
       this.expected++;
     } else {
       // fuori ordine: scartato, si ripete l'ACK dell'ultimo frame ricevuto in ordine
-      this.ctx.trace('receiver.outOfOrder', { seq: frame.seq });
       const m = modulus(this.cfg.seqBits);
       const last = this.expected - 1;
-      this.ctx.send({ kind: 'ack', seq: (last + m) % m }, last);
+      const ack = (last + m) % m;
+      this.ctx.trace('receiver.outOfOrder', { seq: frame.seq, abs: this.expected, ack });
+      this.ctx.send({ kind: 'ack', seq: ack, duplicate: true }, last);
     }
   }
 

@@ -405,6 +405,26 @@ input[type='checkbox'] {
   fill: var(--ack-ink);
 }
 
+/* ACK duplicato: contorno tratteggiato come le ritrasmissioni, con la scritta "dup" */
+.f-ack.f-dup rect {
+  fill: var(--surface);
+  stroke: var(--ack);
+  stroke-width: 3;
+  stroke-dasharray: 5 3;
+}
+
+.f-ack.f-dup .seq,
+.f-ack.f-dup .dup {
+  fill: var(--ink);
+}
+
+.flight .dup {
+  text-anchor: middle;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .flight:focus-visible rect {
   stroke: var(--ink);
   stroke-width: 4;

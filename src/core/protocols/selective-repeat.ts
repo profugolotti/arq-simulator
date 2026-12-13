@@ -97,7 +97,8 @@ export class SelectiveRepeatReceiver implements ReceiverProtocol {
     const { seqBits, window } = this.cfg;
     const inWindow = findAbs(frame.seq, this.base, this.base + window, seqBits);
     if (inWindow !== undefined) {
-      if (this.buffer.has(inWindow)) {
+      const dup = this.buffer.has(inWindow);
+      if (dup) {
         this.ctx.trace('receiver.duplicate', { seq: frame.seq, abs: inWindow });
       } else {
         this.buffer.set(inWindow, frame.payload ?? -1);
@@ -106,7 +107,7 @@ export class SelectiveRepeatReceiver implements ReceiverProtocol {
           abs: inWindow,
         });
       }
-      this.ctx.send({ kind: 'ack', seq: frame.seq }, inWindow);
+      this.ctx.send({ kind: 'ack', seq: frame.seq, ...(dup && { duplicate: true }) }, inWindow);
       this.deliverInOrder();
       return;
     }
@@ -114,7 +115,7 @@ export class SelectiveRepeatReceiver implements ReceiverProtocol {
     if (old !== undefined) {
       // già consegnato: l'ACK precedente è andato perso, va ripetuto
       this.ctx.trace('receiver.duplicate', { seq: frame.seq, abs: old });
-      this.ctx.send({ kind: 'ack', seq: frame.seq }, old);
+      this.ctx.send({ kind: 'ack', seq: frame.seq, duplicate: true }, old);
       return;
     }
     this.ctx.trace('receiver.outOfWindow', { seq: frame.seq });

@@ -65,4 +65,13 @@ describe('Stop-and-Wait', () => {
     expect(delivered(sim)).toEqual(range(4));
     expect(sim.snapshot().stats.deliveryErrors).toBe(0);
   });
+
+  it('l’ACK ripetuto per il duplicato è marcato come duplicato', () => {
+    const sim = makeSim({ protocol: 'saw' });
+    sim.addFault(dropAck(0));
+    sim.offer(1);
+    sim.runUntilIdle();
+    const acks = events(sim, 'frame-sent').filter((e) => e.flight.frame.kind === 'ack');
+    expect(acks.map((e) => e.flight.frame.duplicate ?? false)).toEqual([false, true]);
+  });
 });

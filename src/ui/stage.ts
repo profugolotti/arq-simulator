@@ -29,6 +29,7 @@ export interface Ghost {
 
 /** Breve etichetta sotto una casella del receiver (per esempio un duplicato). */
 export interface Note {
+  side: 'sender' | 'receiver';
   column: number;
   text: string;
   until: number;
@@ -306,25 +307,30 @@ export class Stage {
 
     this.begin('note');
     for (const n of input.notes) {
-      const g = this.take('note', `${n.column}:${n.until}`, () => {
+      const g = this.take('note', `${n.side}:${n.column}:${n.until}`, () => {
         const g = el('g', { class: 'dup-note' }, this.gFlights);
         el('text', { x: 0, y: 0 }, g);
         return g;
       });
       (g.firstChild as SVGTextElement).textContent = n.text;
-      // sotto la casella del receiver, allineata al suo bordo sinistro
-      g.setAttribute('transform', `translate(${colX(n.column)} ${G.receiverY + G.slotH + 25})`);
+      // receiver: sotto la casella; sender: sotto i numeri delle caselle. Allineata a sinistra.
+      const y = n.side === 'receiver' ? G.receiverY + G.slotH + 25 : G.senderY + G.slotH + 42;
+      // la colonna −1 (ACK di "nessun frame ancora") è fuori vista: si usa la prima casella
+      g.setAttribute('transform', `translate(${colX(Math.max(0, n.column))} ${y})`);
     }
     this.end('note');
   }
 
   private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
     const kind = f.frame.kind;
-    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}`;
+    const dup = kind === 'ack' && f.frame.duplicate === true;
+    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}`;
     const g = el('g', { class: cls }, parent);
     el('rect', { width: G.frameW, height: G.frameH, rx: kind === 'ack' ? 14 : 6 }, g);
-    const text = el('text', { x: G.frameW / 2, y: G.frameH / 2 + 5, class: 'seq' }, g);
+    // ACK duplicato: numero più in basso e la scritta "dup" sopra
+    const text = el('text', { x: G.frameW / 2, y: G.frameH / 2 + (dup ? 11 : 5), class: 'seq' }, g);
     text.textContent = String(f.frame.seq);
+    if (dup) el('text', { x: G.frameW / 2, y: 16, class: 'dup' }, g).textContent = 'dup';
     return g;
   }
 

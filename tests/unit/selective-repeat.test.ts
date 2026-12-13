@@ -58,4 +58,13 @@ describe('Selective Repeat', () => {
       expect(scenario(3).snapshot().stats.deliveryErrors).toBeGreaterThan(0);
     });
   });
+
+  it('l’ACK ripetuto per un frame già ricevuto è marcato come duplicato', () => {
+    const sim = makeSim({ protocol: 'sr', seqBits: 3, window: 4 });
+    sim.addFault(dropAck(0));
+    sim.offer(1);
+    sim.runUntilIdle();
+    const acks = events(sim, 'frame-sent').filter((e) => e.flight.frame.kind === 'ack');
+    expect(acks.map((e) => e.flight.frame.duplicate ?? false)).toEqual([false, true]);
+  });
 });
