@@ -10,6 +10,8 @@ in modo deterministico, grazie a un generatore casuale con seme.
 > Stato: **fase F2**: motore e interfaccia grafica completi. Prossima fase: diagramma spazio-tempo, metriche e scenari (F3).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
+**Provalo online:** <https://profugolotti.github.io/arq-simulator/>
+
 ## Avvio rapido
 
 Requisiti: Node.js ≥ 22.13 (richiesto da Vitest 5 ed ESLint 10).
