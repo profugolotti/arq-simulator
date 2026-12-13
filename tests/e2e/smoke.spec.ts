@@ -31,7 +31,7 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
 });
 
 test('clic sinistro elimina un frame, clic destro lo accelera', async ({ page }) => {
-  await page.goto('/#p=gbn&d=3000');
+  await page.goto('/#p=gbn&d=3000&tx=0');
   await page.getByRole('checkbox', { name: 'Invio automatico' }).uncheck();
   await page.getByRole('button', { name: '+ Invia un frame' }).click();
   await page.getByRole('button', { name: '+ Invia un frame' }).click();

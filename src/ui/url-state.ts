@@ -12,7 +12,11 @@ export interface UiState {
 }
 
 export const defaultUiState: UiState = {
-  config: { ...defaultConfig, channel: { ...defaultConfig.channel, propagationDelay: 1500 } },
+  config: {
+    ...defaultConfig,
+    // L/R > 0: i frame della finestra escono uno dopo l'altro (raffica), non in parallelo
+    channel: { ...defaultConfig.channel, propagationDelay: 1500, transmissionTime: 200 },
+  },
   palette: 'rame',
   lang: 'it',
   speed: 1,

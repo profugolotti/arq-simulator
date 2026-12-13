@@ -3,6 +3,8 @@ import type { Snapshot, TimerInfo } from '../core';
 import { colX, flightY, G, receiverSlotState, senderSlotState, type Anchor } from './geometry';
 
 const NS = 'http://www.w3.org/2000/svg';
+/** Spazio fra la colonna delle etichette e la prima casella visibile. */
+const VIEW_PAD = 10;
 
 function el<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -60,7 +62,7 @@ export class Stage {
   private winLabel: SVGTextElement;
   private gutterMask: SVGRectElement;
   private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'timer', Keyed>;
-  private viewX = 0;
+  private viewX = -VIEW_PAD;
   private winX = { s: 0, r: 0 };
   private width = 800;
   scale = 1;
@@ -99,7 +101,7 @@ export class Stage {
 
   /** Riporta la vista all'inizio (dopo un reset). */
   resetView(): void {
-    this.viewX = 0;
+    this.viewX = -VIEW_PAD;
     this.winX = { s: 0, r: 0 };
   }
 
@@ -111,12 +113,13 @@ export class Stage {
     const visibleCols = Math.floor(worldW / G.pitch);
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
-    const target = colX(Math.max(0, s.base - 2));
+    // margine a sinistra della prima casella visibile: il bordo della finestra non viene tagliato
+    const target = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
     this.viewX = this.ease(this.viewX, target, 0.15);
     this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
     this.svg.setAttribute('height', String(G.height * this.scale));
 
-    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter - 3 });
+    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter + VIEW_PAD - 7 });
 
     const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
     const last = first + visibleCols + 2;

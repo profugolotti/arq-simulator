@@ -21,6 +21,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const MAX_LOG = 300;
+/** Tempo simulato per ms reale a velocità ×1: 0.7 rallenta l'animazione del 30%. */
+const TIME_SCALE = 0.7;
 
 /** Descrizione di un controllo numerico del pannello parametri. */
 interface ParamDef {
@@ -270,7 +272,7 @@ export class App {
   private frame(ts: number): void {
     const dt = this.lastTs ? Math.min(100, ts - this.lastTs) : 0;
     this.lastTs = ts;
-    if (this.playing) this.sim.advanceBy(dt * this.ui.speed);
+    if (this.playing) this.sim.advanceBy(dt * this.ui.speed * TIME_SCALE);
     this.render();
     requestAnimationFrame((t) => this.frame(t));
   }
