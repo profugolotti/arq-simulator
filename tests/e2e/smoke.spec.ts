@@ -112,3 +112,37 @@ for (const pal of ['rame', 'indaco', 'notte', 'contrasto']) {
     expect(serious).toEqual([]);
   });
 }
+
+test('la legenda si apre col pulsante ? e col tasto ?, e segue il protocollo', async ({ page }) => {
+  await page.goto('/#p=gbn');
+  await page.getByRole('button', { name: 'Apri la legenda' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Legenda' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Inviato, in attesa di ACK');
+  await expect(dialog).not.toContainText('nel buffer');
+  expect((await new AxeBuilder({ page }).include('#legend').analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.locator('#protocol').selectOption('sr');
+  // le scorciatoie valgono fuori dai campi: si toglie il fuoco dal menu
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('?');
+  await expect(dialog).toContainText('conservato nel buffer');
+  await page.getByRole('button', { name: 'Chiudi la legenda' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('i comandi hanno un suggerimento; il ritmo della sorgente finisce nel link', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('#send')).toHaveAttribute('title', /livello applicativo/);
+  await expect(page.locator('label:has(#lesson)')).toHaveAttribute('title', /LIM/);
+  await expect(page.getByRole('group', { name: 'Sorgente dati' })).toBeVisible();
+  await expect(page.locator('#rate')).toHaveValue('max');
+  await page.locator('#rate').selectOption('30');
+  await expect(page).toHaveURL(/r=30/);
+  await page.locator('#lang').selectOption('en');
+  await expect(page.locator('#rate option:checked')).toHaveText('30 per minute');
+});

@@ -30,6 +30,7 @@
             type="button"
             class="btn-icon btn-primary"
             data-i18n-aria="control.play"
+            data-i18n-title="tip.play"
           >
             <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 5l12 7-12 7z" />
@@ -38,17 +39,29 @@
               <path d="M8 5v14M16 5v14" />
             </svg>
           </button>
-          <button id="step" type="button" class="btn-icon" data-i18n-aria="control.step">
+          <button
+            id="step"
+            type="button"
+            class="btn-icon"
+            data-i18n-aria="control.step"
+            data-i18n-title="tip.step"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14" /></svg>
           </button>
-          <button id="reset" type="button" class="btn-icon" data-i18n-aria="control.reset">
+          <button
+            id="reset"
+            type="button"
+            class="btn-icon"
+            data-i18n-aria="control.reset"
+            data-i18n-title="tip.reset"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" />
             </svg>
           </button>
         </div>
 
-        <label class="field-inline">
+        <label class="field-inline" data-i18n-title="tip.speed">
           <span data-i18n="control.speed">Velocità</span>
           <select id="speed">
             <option value="0.25">×0.25</option>
@@ -59,13 +72,26 @@
           </select>
         </label>
 
-        <button id="send" type="button" class="btn-outline" data-i18n="control.send">
-          + Invia un frame
-        </button>
-        <label class="field-inline">
-          <input id="auto" type="checkbox" checked />
-          <span data-i18n="control.auto">Invio automatico</span>
-        </label>
+        <fieldset class="group">
+          <legend data-i18n="source.title">Sorgente dati</legend>
+          <button
+            id="send"
+            type="button"
+            class="btn-outline"
+            data-i18n="control.send"
+            data-i18n-title="tip.send"
+          >
+            + Invia un frame
+          </button>
+          <label class="field-inline" data-i18n-title="tip.auto">
+            <input id="auto" type="checkbox" checked />
+            <span data-i18n="control.auto">Invio automatico</span>
+          </label>
+          <label class="field-inline" data-i18n-title="tip.rate">
+            <span data-i18n="source.rate">Ritmo</span>
+            <select id="rate"></select>
+          </label>
+        </fieldset>
 
         <span class="time" id="time" aria-live="off">t = 0,00 s</span>
         <div class="spacer"></div>
@@ -79,7 +105,7 @@
             <option value="contrasto" data-i18n="palette.contrasto">Alto contrasto</option>
           </select>
         </label>
-        <label class="field-inline">
+        <label class="field-inline" data-i18n-title="tip.lesson">
           <input id="lesson" type="checkbox" />
           <span data-i18n="control.lesson">Modalità lezione</span>
         </label>
@@ -90,7 +116,27 @@
             <option value="en">EN</option>
           </select>
         </label>
+        <button
+          id="legend-open"
+          type="button"
+          class="btn-icon btn-help"
+          data-i18n-aria="legend.open"
+          data-i18n-title="tip.legend"
+          aria-haspopup="dialog"
+        >
+          ?
+        </button>
       </header>
+
+      <dialog id="legend" class="legend-dialog" aria-labelledby="legend-title">
+        <div class="legend-head">
+          <h2 id="legend-title" data-i18n="legend.title">Legenda</h2>
+          <button id="legend-close" type="button" class="btn-icon" data-i18n-aria="legend.close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div id="legend-body" class="legend-body"></div>
+      </dialog>
 
       <div class="layout">
         <main class="main">

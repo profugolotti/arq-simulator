@@ -629,3 +629,110 @@ input[type='checkbox'] {
   font-size: 0.75rem;
   color: var(--muted);
 }
+
+/* Gruppo "Sorgente dati" nella barra */
+.group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 2px 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.group legend {
+  padding: 0 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.btn-help {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+/* Legenda */
+.legend-dialog {
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.25);
+}
+
+.legend-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.legend-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.legend-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.legend-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 6px 28px;
+  padding: 12px 18px 20px;
+}
+
+.legend-body h3 {
+  margin: 10px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.legend-body ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend-body li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+.legend-body section:last-child {
+  grid-column: 1 / -1;
+}
+
+.legend-body section:last-child li {
+  min-height: 28px;
+}
+
+.legend-icon {
+  flex: 0 0 60px;
+  display: flex;
+  justify-content: center;
+}
+
+.legend-icon:empty {
+  flex-basis: 0;
+}

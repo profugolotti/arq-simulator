@@ -1,0 +1,135 @@
+import type { ProtocolId } from '../core';
+import { G } from './geometry';
+import type { MessageKey } from './i18n';
+
+const NS = 'http://www.w3.org/2000/svg';
+
+type Tr = (key: MessageKey) => string;
+
+/** Piccolo disegno SVG con le stesse classi dell'area di simulazione: segue la palette scelta. */
+function swatch(width: number, height: number, build: (svg: SVGSVGElement) => void): SVGSVGElement {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `-3 -3 ${width + 6} ${height + 6}`);
+  svg.setAttribute('width', String((width + 6) * 0.75));
+  svg.setAttribute('height', String((height + 6) * 0.75));
+  svg.setAttribute('aria-hidden', 'true');
+  build(svg);
+  return svg;
+}
+
+function shape(svg: SVGSVGElement, cls: string, w: number, h: number, rx: number, label: string) {
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', cls);
+  const rect = document.createElementNS(NS, 'rect');
+  rect.setAttribute('width', String(w));
+  rect.setAttribute('height', String(h));
+  rect.setAttribute('rx', String(rx));
+  const text = document.createElementNS(NS, 'text');
+  text.setAttribute('x', String(w / 2));
+  text.setAttribute('y', String(h / 2 + 5));
+  text.setAttribute('class', 'seq');
+  text.textContent = label;
+  g.append(rect, text);
+  svg.append(g);
+  return g;
+}
+
+const slot = (cls: string, label = '3') =>
+  swatch(G.slotW, G.slotH, (svg) => shape(svg, `slot ${cls}`, G.slotW, G.slotH, 6, label));
+
+const frame = (cls: string, rx: number, label = '3', cross = false) =>
+  swatch(G.frameW, G.frameH, (svg) => {
+    const g = shape(svg, `flight ${cls}`, G.frameW, G.frameH, rx, label);
+    if (cross) {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', 'M4 10 L24 34 M24 10 L4 34');
+      p.setAttribute('class', 'cross');
+      g.append(p);
+    }
+  });
+
+const timer = (perFrame: boolean) =>
+  swatch(40, 40, (svg) => {
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', `timer ${perFrame ? 'timer-frame' : 'timer-window'}`);
+    const r = perFrame ? 9 : 17;
+    g.setAttribute('transform', 'translate(20 20)');
+    const track = document.createElementNS(NS, 'circle');
+    track.setAttribute('r', String(r));
+    track.setAttribute('class', 'track');
+    const arc = document.createElementNS(NS, 'circle');
+    arc.setAttribute('r', String(r));
+    arc.setAttribute('class', 'arc');
+    arc.setAttribute('transform', 'rotate(-90)');
+    const c = 2 * Math.PI * r;
+    arc.setAttribute('stroke-dasharray', `${c * 0.65} ${c}`);
+    g.append(track, arc);
+    svg.append(g);
+  });
+
+const windowFrame = () =>
+  swatch(70, 40, (svg) => {
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('class', 'win win-sender');
+    r.setAttribute('width', '70');
+    r.setAttribute('height', '40');
+    r.setAttribute('rx', '8');
+    svg.append(r);
+  });
+
+function section(title: string, rows: [SVGSVGElement | null, string][]): HTMLElement {
+  const sec = document.createElement('section');
+  const h = document.createElement('h3');
+  h.textContent = title;
+  const ul = document.createElement('ul');
+  for (const [icon, text] of rows) {
+    const li = document.createElement('li');
+    const fig = document.createElement('span');
+    fig.className = 'legend-icon';
+    if (icon) fig.append(icon);
+    const span = document.createElement('span');
+    span.textContent = text;
+    li.append(fig, span);
+    ul.append(li);
+  }
+  sec.append(h, ul);
+  return sec;
+}
+
+/** Contenuto della legenda per il protocollo in uso (gli stati assenti non vengono mostrati). */
+export function buildLegend(t: Tr, protocol: ProtocolId): HTMLElement[] {
+  const sr = protocol === 'sr';
+  const receiverRows: [SVGSVGElement, string][] = [
+    [slot('r-outside'), t('legend.r.outside')],
+    [slot('r-expected'), t('legend.r.expected')],
+  ];
+  if (sr) receiverRows.push([slot('r-buffered'), t('legend.r.buffered')]);
+  receiverRows.push(
+    [slot('r-delivered'), t('legend.r.delivered')],
+    [slot('r-error'), t('legend.r.error')],
+  );
+  return [
+    section(t('legend.sender'), [
+      [slot('s-blocked'), t('legend.s.blocked')],
+      [slot('s-usable'), t('legend.s.usable')],
+      [slot('s-sent'), t('legend.s.sent')],
+      [slot('s-acked'), t('legend.s.acked')],
+    ]),
+    section(t('legend.receiver'), receiverRows),
+    section(t('legend.frames'), [
+      [frame('f-data', 6), t('legend.f.data')],
+      [frame('f-ack', 14), t('legend.f.ack')],
+      [frame('f-data f-retx', 6), t('legend.f.retx')],
+      [frame('f-data ghost ghost-lost', 6, '3', true), t('legend.f.lost')],
+    ]),
+    section(t('legend.timers'), [
+      sr ? [timer(true), t('legend.t.frame')] : [timer(false), t('legend.t.window')],
+      [windowFrame(), t('legend.w')],
+    ]),
+    section(t('legend.interaction'), [
+      [null, t('legend.i.mouse')],
+      [null, t('legend.i.touch')],
+      [null, t('legend.i.keys')],
+    ]),
+  ];
+}

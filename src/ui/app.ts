@@ -11,6 +11,7 @@ import { formatEvent, formatSeconds, type LogEntry } from './format';
 import { G, flightY, initialAnchor, reanchor, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes, type PaletteId } from './palettes';
+import { buildLegend } from './legend';
 import { Stage, type Ghost } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
 
@@ -21,7 +22,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const MAX_LOG = 300;
-const RATE_MAX = 241;
+/** Ritmi proposti per la sorgente (messaggi al minuto); Infinity = massimo. */
+const RATES = [Infinity, 240, 120, 60, 30, 12, 6];
 /** Tempo simulato per ms reale a velocità ×1: 0.7 rallenta l'animazione del 30%. */
 const TIME_SCALE = 0.7;
 
@@ -133,19 +135,6 @@ const PARAMS: ParamDef[] = [
     get: (c) => c.channel.lossAck,
     set: (c, v) => (c.channel.lossAck = v),
     show: pct,
-    restart: false,
-  },
-  {
-    id: 'rate',
-    label: 'params.rate',
-    help: 'params.rate.help',
-    min: 1,
-    // l'ultima posizione del cursore significa "massimo": sorgente sempre pronta
-    max: () => RATE_MAX,
-    step: 1,
-    get: (c) => (Number.isFinite(c.ratePerMinute) ? c.ratePerMinute : RATE_MAX),
-    set: (c, v) => (c.ratePerMinute = v >= RATE_MAX ? Infinity : v),
-    show: (v, lang) => (v >= RATE_MAX ? translate(lang, 'params.rate.max') : String(v)),
     restart: false,
   },
   {
@@ -434,6 +423,21 @@ export class App {
       this.updateUrl();
     });
 
+    const rate = $<HTMLSelectElement>('rate');
+    rate.addEventListener('change', () => {
+      this.ui.config.ratePerMinute = rate.value === 'max' ? Infinity : Number(rate.value);
+      this.sim.setRate(this.ui.config.ratePerMinute);
+      this.updateUrl();
+    });
+
+    const legend = $<HTMLDialogElement>('legend');
+    $('legend-open').addEventListener('click', () => this.openLegend());
+    $('legend-close').addEventListener('click', () => legend.close());
+    // clic sullo sfondo oscurato: chiude
+    legend.addEventListener('click', (e) => {
+      if (e.target === legend) legend.close();
+    });
+
     const lang = $<HTMLSelectElement>('lang');
     lang.value = this.ui.lang;
     lang.addEventListener('change', () => {
@@ -471,6 +475,9 @@ export class App {
         e.preventDefault();
         this.setPlaying(false);
         this.sim.step();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        this.openLegend();
       }
     });
   }
@@ -587,7 +594,35 @@ export class App {
     document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((e) => {
       e.setAttribute('aria-label', this.t(e.dataset.i18nAria as MessageKey));
     });
+    document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((e) => {
+      e.title = this.t(e.dataset.i18nTitle as MessageKey);
+    });
+    this.refreshRateOptions();
     this.setPlaying(this.playing);
+  }
+
+  /** Opzioni del ritmo nella lingua corrente; un valore arrivato da un link viene aggiunto. */
+  private refreshRateOptions(): void {
+    const current = this.ui.config.ratePerMinute;
+    const values = RATES.includes(current) ? RATES : [...RATES, current].sort((a, b) => b - a);
+    const select = $<HTMLSelectElement>('rate');
+    select.replaceChildren(
+      ...values.map((v) => {
+        const o = document.createElement('option');
+        o.value = Number.isFinite(v) ? String(v) : 'max';
+        o.textContent = Number.isFinite(v)
+          ? this.t('source.perMinute', { n: v })
+          : this.t('source.max');
+        return o;
+      }),
+    );
+    select.value = Number.isFinite(current) ? String(current) : 'max';
+  }
+
+  private openLegend(): void {
+    $('legend-body').replaceChildren(...buildLegend((k) => this.t(k), this.ui.config.protocol));
+    const dialog = $<HTMLDialogElement>('legend');
+    if (!dialog.open) dialog.showModal();
   }
 
   private updateUrl(): void {
