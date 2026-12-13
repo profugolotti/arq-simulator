@@ -24,7 +24,10 @@ export interface SimConfig {
   timeout: Time;
   channel: ChannelConfig;
   seed: number;
-  /** Messaggi al minuto generati dal livello applicativo in modalità automatica. */
+  /**
+   * Messaggi al minuto generati dal livello applicativo in modalità automatica.
+   * Infinity = sorgente satura: il sender ha sempre dati e riempie subito la finestra.
+   */
   ratePerMinute: number;
   /** Se definito, il livello applicativo smette di generare dopo questo numero di messaggi. */
   totalMessages?: number;
@@ -113,6 +116,7 @@ export class Simulation {
 
   private lastFactor = 1;
   private lastAutoAt = -Infinity;
+  private autoOn = false;
   private backlog = 0;
   private generated = 0;
   private expectedPayload = 0;
@@ -202,20 +206,36 @@ export class Simulation {
   setAutoEmission(on: boolean): void {
     this.scheduler.cancel(this.autoHandle);
     this.autoHandle = null;
-    if (on) this.scheduleAuto(0);
+    this.autoOn = on && !this.exhausted();
+    if (!this.autoOn) return;
+    if (this.saturated()) this.pump();
+    else this.scheduleAuto(0);
   }
 
   get autoEmission(): boolean {
-    return this.autoHandle !== null;
+    return this.autoOn;
   }
 
   /** Nuovo ritmo: la prossima emissione avviene un intervallo dopo l'ultima, non subito. */
   setRate(ratePerMinute: number): void {
     this.config.ratePerMinute = ratePerMinute;
-    if (!this.autoEmission) return;
+    if (!this.autoOn) return;
     this.scheduler.cancel(this.autoHandle);
+    this.autoHandle = null;
+    if (this.saturated()) {
+      this.pump();
+      return;
+    }
     const next = Math.max(this.now, this.lastAutoAt + this.autoInterval());
     this.scheduleAuto(next - this.now);
+  }
+
+  private saturated(): boolean {
+    return !Number.isFinite(this.config.ratePerMinute);
+  }
+
+  private exhausted(): boolean {
+    return this.config.totalMessages !== undefined && this.generated >= this.config.totalMessages;
   }
 
   private autoInterval(): Time {
@@ -305,15 +325,25 @@ export class Simulation {
       this.lastAutoAt = this.now;
       // l'applicazione "prova" a inviare: se c'è già un messaggio in attesa non ne accumula altri
       if (this.backlog === 0) this.offer(1);
-      const exhausted =
-        this.config.totalMessages !== undefined && this.generated >= this.config.totalMessages;
-      if (exhausted) this.autoHandle = null;
-      else this.scheduleAuto(this.autoInterval());
+      if (this.exhausted()) {
+        this.autoHandle = null;
+        this.autoOn = false;
+      } else this.scheduleAuto(this.autoInterval());
     });
   }
 
   private pump(): void {
-    while (this.backlog > 0 && this.sender.canAccept()) {
+    while (this.sender.canAccept()) {
+      if (this.backlog === 0) {
+        // sorgente satura: un nuovo messaggio è sempre pronto
+        if (!this.autoOn || !this.saturated()) break;
+        if (this.exhausted()) {
+          this.autoOn = false;
+          break;
+        }
+        this.backlog++;
+        this.generated++;
+      }
       this.backlog--;
       this.sender.accept(this.generated - this.backlog - 1);
     }

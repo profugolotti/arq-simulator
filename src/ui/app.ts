@@ -21,6 +21,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const MAX_LOG = 300;
+const RATE_MAX = 241;
 /** Tempo simulato per ms reale a velocità ×1: 0.7 rallenta l'animazione del 30%. */
 const TIME_SCALE = 0.7;
 
@@ -139,11 +140,12 @@ const PARAMS: ParamDef[] = [
     label: 'params.rate',
     help: 'params.rate.help',
     min: 1,
-    max: () => 240,
+    // l'ultima posizione del cursore significa "massimo": sorgente sempre pronta
+    max: () => RATE_MAX,
     step: 1,
-    get: (c) => c.ratePerMinute,
-    set: (c, v) => (c.ratePerMinute = v),
-    show: (v) => String(v),
+    get: (c) => (Number.isFinite(c.ratePerMinute) ? c.ratePerMinute : RATE_MAX),
+    set: (c, v) => (c.ratePerMinute = v >= RATE_MAX ? Infinity : v),
+    show: (v, lang) => (v >= RATE_MAX ? translate(lang, 'params.rate.max') : String(v)),
     restart: false,
   },
   {

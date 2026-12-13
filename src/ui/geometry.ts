@@ -54,12 +54,29 @@ export interface Anchor {
   y0: number;
 }
 
-export function initialAnchor(f: Flight): Anchor {
-  return { t0: f.txStart, y0: flightEnds(f.from).y0 };
+/** Posizione del frame dentro la casella della stazione che lo trasmette. */
+export function slotY(from: Flight['from']): number {
+  return from === 'sender'
+    ? G.senderY + (G.slotH - G.frameH) / 2
+    : G.receiverY + (G.slotH - G.frameH) / 2;
 }
 
+/** Il viaggio vero e proprio inizia quando l'ultimo bit è uscito (txEnd). */
+export function initialAnchor(f: Flight): Anchor {
+  return { t0: f.txEnd, y0: flightEnds(f.from).y0 };
+}
+
+/**
+ * Durante la trasmissione (txStart…txEnd) il frame esce dalla casella; poi si propaga fino
+ * all'altra stazione. Così il frame successivo parte esattamente quando il precedente è uscito.
+ */
 export function flightY(f: Flight, anchor: Anchor, now: Time): number {
-  const { y1 } = flightEnds(f.from);
+  const { y0, y1 } = flightEnds(f.from);
+  if (now < anchor.t0 && anchor.t0 === f.txEnd) {
+    const tx = f.txEnd - f.txStart;
+    const p = tx <= 0 ? 1 : Math.max(0, (now - f.txStart) / tx);
+    return slotY(f.from) + (y0 - slotY(f.from)) * p;
+  }
   const span = f.arriveAt - anchor.t0;
   if (span <= 0) return y1;
   const p = Math.min(1, Math.max(0, (now - anchor.t0) / span));

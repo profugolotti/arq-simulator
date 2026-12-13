@@ -63,6 +63,7 @@ export class Stage {
   private gutterMask: SVGRectElement;
   private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'timer', Keyed>;
   private viewX = -VIEW_PAD;
+  private viewTarget = -VIEW_PAD;
   private winX = { s: 0, r: 0 };
   private width = 800;
   scale = 1;
@@ -102,6 +103,7 @@ export class Stage {
   /** Riporta la vista all'inizio (dopo un reset). */
   resetView(): void {
     this.viewX = -VIEW_PAD;
+    this.viewTarget = -VIEW_PAD;
     this.winX = { s: 0, r: 0 };
   }
 
@@ -113,13 +115,18 @@ export class Stage {
     const visibleCols = Math.floor(worldW / G.pitch);
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
-    // margine a sinistra della prima casella visibile: il bordo della finestra non viene tagliato
-    const target = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
-    this.viewX = this.ease(this.viewX, target, 0.15);
+    // Le code restano ferme e si muove solo la finestra. Quando la finestra supera la metà
+    // dell'area visibile, la vista scorre per riportarla a sinistra (due caselle di storia).
+    // VIEW_PAD evita che il bordo della finestra venga tagliato.
+    const winRight = colX(s.base + s.window);
+    if (winRight - this.viewTarget > worldW / 2 || colX(s.base) < this.viewTarget) {
+      this.viewTarget = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
+    }
+    this.viewX = this.ease(this.viewX, this.viewTarget, 0.12);
     this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
     this.svg.setAttribute('height', String(G.height * this.scale));
 
-    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter + VIEW_PAD - 7 });
+    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter + VIEW_PAD - 6 });
 
     const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
     const last = first + visibleCols + 2;
@@ -128,20 +135,20 @@ export class Stage {
     // finestre
     this.winX.s = this.ease(this.winX.s, colX(s.base), 0.25);
     this.winX.r = this.ease(this.winX.r, colX(r.base), 0.25);
-    const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 10;
+    const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 8;
     this.setAttrs(this.senderWin, {
-      x: this.winX.s - 5,
+      x: this.winX.s - 4,
       y: G.senderY - 8,
       width: winW(s.window),
       height: G.slotH + 16,
     });
     this.setAttrs(this.receiverWin, {
-      x: this.winX.r - 5,
+      x: this.winX.r - 4,
       y: G.receiverY - 8,
       width: winW(r.window),
       height: G.slotH + 16,
     });
-    this.winLabel.setAttribute('x', String(this.winX.s - 5));
+    this.winLabel.setAttribute('x', String(this.winX.s - 4));
     this.winLabel.textContent = input.windowLabel;
 
     // caselle

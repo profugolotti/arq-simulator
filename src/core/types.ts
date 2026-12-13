@@ -30,6 +30,7 @@ export type TraceCode =
   | 'sender.send'
   | 'sender.retransmit'
   | 'sender.ackAccepted'
+  | 'sender.ackCumulative'
   | 'sender.ackIgnored'
   | 'sender.windowSlide'
   | 'sender.timeout'

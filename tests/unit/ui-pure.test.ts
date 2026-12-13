@@ -8,6 +8,7 @@ import {
   reanchor,
   receiverSlotState,
   senderSlotState,
+  slotY,
 } from '../../src/ui/geometry';
 import type { Flight } from '../../src/channel/channel';
 
@@ -38,6 +39,12 @@ describe('stato nell’URL', () => {
     };
     expect(decodeState('#' + encodeState(s))).toEqual(s);
   });
+  it('r=max significa sorgente satura', () => {
+    expect(decodeState('#r=max').config.ratePerMinute).toBe(Infinity);
+    expect(encodeState(decodeState('#r=max'))).toContain('r=max');
+    expect(decodeState('#r=30').config.ratePerMinute).toBe(30);
+  });
+
   it('ignora valori non validi e limita gli intervalli', () => {
     const s = decodeState('#p=xyz&k=99&ld=abc&pal=nope&lang=fr');
     expect(s.config.protocol).toBe(defaultUiState.config.protocol);
@@ -90,6 +97,16 @@ describe('geometria', () => {
     expect(flightY(f, a, 0)).toBe(y0);
     expect(flightY(f, a, 500)).toBeCloseTo((y0 + y1) / 2);
     expect(flightY(f, a, 2000)).toBe(y1);
+  });
+
+  it('durante L/R il frame esce dalla casella, poi si propaga', () => {
+    const f = flight({ txStart: 0, txEnd: 200, arriveAt: 1200 });
+    const a = initialAnchor(f);
+    const { y0, y1 } = flightEnds('sender');
+    expect(flightY(f, a, 0)).toBe(slotY('sender'));
+    expect(flightY(f, a, 100)).toBeCloseTo((slotY('sender') + y0) / 2);
+    expect(flightY(f, a, 200)).toBe(y0);
+    expect(flightY(f, a, 700)).toBeCloseTo((y0 + y1) / 2);
   });
 
   it('dopo un retime il frame riparte dalla posizione corrente (nessun salto)', () => {

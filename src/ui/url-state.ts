@@ -15,7 +15,9 @@ export const defaultUiState: UiState = {
   config: {
     ...defaultConfig,
     // L/R > 0: i frame della finestra escono uno dopo l'altro (raffica), non in parallelo
-    channel: { ...defaultConfig.channel, propagationDelay: 1500, transmissionTime: 200 },
+    channel: { ...defaultConfig.channel, propagationDelay: 1500, transmissionTime: 300 },
+    // sorgente satura: con Avvia la finestra si riempie subito, frame dopo frame
+    ratePerMinute: Infinity,
   },
   palette: 'rame',
   lang: 'it',
@@ -36,7 +38,7 @@ export function encodeState(s: UiState): string {
     to: String(c.timeout),
     ld: String(c.channel.lossData),
     la: String(c.channel.lossAck),
-    r: String(c.ratePerMinute),
+    r: Number.isFinite(c.ratePerMinute) ? String(c.ratePerMinute) : 'max',
     s: String(c.seed),
     pal: s.palette,
     lang: s.lang,
@@ -66,7 +68,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),
       timeout: num('to', c.timeout, 100, 120_000),
-      ratePerMinute: num('r', c.ratePerMinute, 1, 600),
+      ratePerMinute: q.get('r') === 'max' ? Infinity : num('r', c.ratePerMinute, 1, 600),
       seed: num('s', c.seed, 0, 2 ** 31),
       channel: {
         propagationDelay: num('d', c.channel.propagationDelay, 0, 60_000),

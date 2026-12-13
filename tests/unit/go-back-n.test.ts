@@ -32,6 +32,23 @@ describe('Go-Back-N', () => {
     expect(events(sim, 'trace').filter((e) => e.code === 'receiver.outOfOrder')).toHaveLength(3);
   });
 
+  it('primo ACK perso: la finestra resta ferma finché l’ACK cumulativo successivo non la fa avanzare di 2', () => {
+    const sim = makeSim({
+      protocol: 'gbn',
+      seqBits: 3,
+      window: 4,
+      channel: { transmissionTime: 200 } as never,
+    });
+    sim.addFault(dropAck(0));
+    sim.offer(4);
+    sim.advanceTo(2599);
+    expect(sim.snapshot().sender.base).toBe(0);
+    sim.advanceTo(2600);
+    expect(sim.snapshot().sender.base).toBe(2);
+    const cum = events(sim, 'trace').find((e) => e.code === 'sender.ackCumulative');
+    expect(cum?.params).toMatchObject({ seq: 1, from: 0, abs: 1 });
+  });
+
   it('ACK perso: l’ACK cumulativo successivo lo compensa, nessuna ritrasmissione', () => {
     const sim = makeSim({ protocol: 'gbn', seqBits: 3, window: 4 });
     sim.addFault(dropAck(1));

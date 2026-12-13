@@ -40,6 +40,32 @@ describe('Simulation', () => {
     expect(sim.snapshot().sender.nextSeq).toBe(2);
   });
 
+  it('sorgente satura: con Avvia la finestra si riempie subito, frame in successione (L/R)', () => {
+    const sim = makeSim({
+      protocol: 'gbn',
+      window: 4,
+      ratePerMinute: Infinity,
+      channel: { transmissionTime: 300 } as never,
+    });
+    sim.setAutoEmission(true);
+    const starts = sim.snapshot().flights.map((f) => [f.txStart, f.txEnd]);
+    // ogni frame inizia esattamente quando il precedente è uscito
+    expect(starts).toEqual([
+      [0, 300],
+      [300, 600],
+      [600, 900],
+      [900, 1200],
+    ]);
+  });
+
+  it('sorgente satura con limite di messaggi: si ferma al totale', () => {
+    const sim = makeSim({ protocol: 'sr', window: 4, ratePerMinute: Infinity, totalMessages: 6 });
+    sim.setAutoEmission(true);
+    sim.runUntilIdle();
+    expect(delivered(sim)).toEqual(range(6));
+    expect(sim.autoEmission).toBe(false);
+  });
+
   it('l’utente può eliminare un frame in volo', () => {
     const sim = makeSim({ protocol: 'saw' });
     sim.offer(1);

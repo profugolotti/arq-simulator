@@ -60,7 +60,9 @@ export const it = {
   'params.lossAck': 'Perdita ACK',
   'params.loss.help': 'Probabilità di perdita sul canale',
   'params.rate': 'Frame al minuto',
-  'params.rate.help': 'Ritmo del livello applicativo',
+  'params.rate.help':
+    'Ritmo del livello applicativo. Al massimo il sender ha sempre dati da inviare.',
+  'params.rate.max': 'massimo',
   'params.seed': 'Seme casuale',
   'params.seed.help': 'Stesso seme, stessa sequenza di perdite',
   'params.fixed': 'Fissato dal protocollo',
@@ -73,6 +75,7 @@ export const it = {
   'trace.sender.send': 'invia DATA #{abs} (seq {seq})',
   'trace.sender.retransmit': 'ritrasmette DATA #{abs} (seq {seq})',
   'trace.sender.ackAccepted': 'ACK {seq} accettato (riscontra #{abs})',
+  'trace.sender.ackCumulative': 'ACK {seq} cumulativo: riscontra #{from}…#{abs}',
   'trace.sender.ackIgnored': 'ACK {seq} ignorato',
   'trace.sender.windowSlide': 'la finestra avanza: base {from} → {to}',
   'trace.sender.timeout': 'TIMEOUT sul frame #{abs}',

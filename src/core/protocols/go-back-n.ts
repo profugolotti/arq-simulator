@@ -45,8 +45,12 @@ export class GoBackNSender implements SenderProtocol {
       this.ctx.trace('sender.ackIgnored', { seq: frame.seq });
       return;
     }
-    this.ctx.trace('sender.ackAccepted', { seq: frame.seq, abs });
     const from = this.base;
+    this.ctx.trace(abs > from ? 'sender.ackCumulative' : 'sender.ackAccepted', {
+      seq: frame.seq,
+      abs,
+      from,
+    });
     for (let a = from; a <= abs; a++) this.payloads.delete(a);
     this.base = abs + 1;
     this.ctx.trace('sender.windowSlide', { from, to: this.base });
