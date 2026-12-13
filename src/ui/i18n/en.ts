@@ -64,6 +64,16 @@ export const en: Messages = {
   'frame.data': 'Data frame #{abs}, seq {seq}',
   'frame.ack': 'ACK {seq}',
   'frame.retx': ', retransmission',
+  'stats.theory': 'Theoretical U',
+  'stats.theory.tip':
+    'Utilization from the textbook formula: U = N / (1 + 2a), at most 100 %. Here a = {a} (propagation / transmission time) and N = {n}. The formula ignores the ACK transmission time, so the measured utilization is slightly lower.',
+  'stats.util': 'Measured utilization',
+  'stats.util.tip':
+    'Fraction of time the sender spends transmitting data frames, retransmissions included: total transmission time / elapsed time.',
+  'stats.eff': 'Useful efficiency',
+  'stats.eff.tip':
+    'Like utilization, but counts only frames delivered correctly to the upper layer: retransmissions keep the channel busy without carrying new data.',
+  'stats.retx.tip': 'Retransmissions: count and percentage of data frames sent.',
   'stats.sent': 'Sent',
   'stats.retx': 'Retransmitted',
   'stats.acks': 'ACKs',

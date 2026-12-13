@@ -30,6 +30,16 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
   await expect(page.locator('#time')).toHaveText(t!);
 });
 
+test("metriche: U teorico dalla formula, utilizzo misurato dopo l'avvio", async ({ page }) => {
+  await page.goto('/#p=gbn&k=3&n=7&v=4');
+  // a ≈ 5,6: U = 7 / (1 + 2a) ≈ 58 %
+  await expect(stat(page, 'U teorico')).toHaveText('58 %N / (1 + 2a)');
+  await expect(stat(page, 'Utilizzo misurato')).toHaveText('—');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(stat(page, 'Utilizzo misurato')).toHaveText(/^\d+(,\d)? %$/);
+  await page.getByRole('button', { name: 'Pausa' }).click();
+});
+
 test('clic sinistro elimina un frame, clic destro lo accelera', async ({ page }) => {
   // sorgente sempre pronta: con N = 2 i due frame partono uno dopo l'altro; poi si mette in pausa
   await page.goto('/#p=gbn&k=3&n=2&v=0.25');

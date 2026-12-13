@@ -1,13 +1,17 @@
 import {
   isWindowUnsafe,
+  MetricsMeter,
+  propagationRatio,
   protocols,
   Simulation,
   type ProtocolId,
   type SimConfig,
   type SimEvent,
+  type Snapshot,
+  theoreticalUtilization,
 } from '../core';
 import type { Flight } from '../channel/channel';
-import { formatEvent, formatSeconds, type LogEntry } from './format';
+import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
 import { G, flightY, initialAnchor, reanchor, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes, type PaletteId } from './palettes';
@@ -117,6 +121,7 @@ const PARAMS: ParamDef[] = [
 export class App {
   private ui: UiState;
   private sim!: Simulation;
+  private meter!: MetricsMeter;
   private playing = false;
   private stage: Stage;
   private anchors = new Map<number, Anchor>();
@@ -171,6 +176,7 @@ export class App {
     const c = this.ui.config;
     c.window = Math.min(c.window, 2 ** c.seqBits);
     this.sim = new Simulation(structuredClone(c));
+    this.meter = new MetricsMeter(this.sim.config.channel.transmissionTime);
     this.unsubscribe = this.sim.bus.subscribe((e) => this.onEvent(e));
     this.anchors.clear();
     this.lastFlight.clear();
@@ -188,6 +194,7 @@ export class App {
   }
 
   private onEvent(e: SimEvent): void {
+    this.meter.push(e);
     switch (e.type) {
       case 'frame-sent':
         this.anchors.set(e.flight.id, initialAnchor(e.flight));
@@ -308,19 +315,60 @@ export class App {
       next: snap.sender.nextSeq,
     });
     $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
-    this.renderStats(snap.stats);
+    this.renderStats(snap);
   }
 
-  private renderStats(s: ReturnType<Simulation['snapshot']>['stats']): void {
-    const items: [MessageKey, number, boolean][] = [
-      ['stats.sent', s.framesSent, false],
-      ['stats.retx', s.retransmissions, false],
-      ['stats.acks', s.acksSent, false],
-      ['stats.lost', s.lost, false],
-      ['stats.dropped', s.dropped, false],
-      ['stats.timeouts', s.timeouts, false],
-      ['stats.delivered', s.delivered, false],
-      ['stats.errors', s.deliveryErrors, s.deliveryErrors > 0],
+  private renderStats(snap: Snapshot): void {
+    const s = snap.stats;
+    const lang = this.ui.lang;
+    const m = this.meter.read(snap.now);
+    const c = this.sim.config;
+    const a = propagationRatio(c.channel);
+    type Item = {
+      key: MessageKey;
+      value: string;
+      /** Riga piccola sotto il valore (formula, percentuale). */
+      sub?: string;
+      bad?: boolean;
+      tip?: string;
+      metric?: boolean;
+    };
+    const items: Item[] = [
+      {
+        key: 'stats.theory',
+        value: formatPercent(theoreticalUtilization(c.window, a), lang),
+        sub: 'N / (1 + 2a)',
+        tip: this.t('stats.theory.tip', {
+          a: a.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),
+          n: c.window,
+        }),
+        metric: true,
+      },
+      {
+        key: 'stats.util',
+        value: formatPercent(m.utilization, lang),
+        tip: this.t('stats.util.tip'),
+        metric: true,
+      },
+      {
+        key: 'stats.eff',
+        value: formatPercent(m.efficiency, lang),
+        tip: this.t('stats.eff.tip'),
+        metric: true,
+      },
+      { key: 'stats.sent', value: String(s.framesSent) },
+      {
+        key: 'stats.retx',
+        value: String(s.retransmissions),
+        sub: s.framesSent > 0 ? formatPercent(m.retransmissionRatio, lang) : '',
+        tip: this.t('stats.retx.tip'),
+      },
+      { key: 'stats.acks', value: String(s.acksSent) },
+      { key: 'stats.lost', value: String(s.lost) },
+      { key: 'stats.dropped', value: String(s.dropped) },
+      { key: 'stats.timeouts', value: String(s.timeouts) },
+      { key: 'stats.delivered', value: String(s.delivered) },
+      { key: 'stats.errors', value: String(s.deliveryErrors), bad: s.deliveryErrors > 0 },
     ];
     const dl = $('stats');
     if (dl.children.length !== items.length) {
@@ -332,12 +380,21 @@ export class App {
         }),
       );
     }
-    items.forEach(([key, value, bad], i) => {
+    items.forEach(({ key, value, sub = '', bad, tip, metric }, i) => {
       const d = dl.children[i] as HTMLElement;
-      d.className = bad ? 'bad' : '';
-      d.children[0]!.textContent = this.t(key);
-      const dd = d.children[1]!;
-      if (dd.textContent !== String(value)) dd.textContent = String(value);
+      const cls = [bad ? 'bad' : '', metric ? 'metric' : ''].join(' ').trim();
+      if (d.className !== cls) d.className = cls;
+      if (d.title !== (tip ?? '')) d.title = tip ?? '';
+      const dt = d.children[0]!;
+      const label = this.t(key);
+      if (dt.textContent !== label) dt.textContent = label;
+      const dd = d.children[1] as HTMLElement;
+      if (dd.dataset.v !== value + '|' + sub) {
+        dd.dataset.v = value + '|' + sub;
+        const small = document.createElement('small');
+        small.textContent = sub;
+        dd.replaceChildren(value, ...(sub ? [small] : []));
+      }
     });
   }
 

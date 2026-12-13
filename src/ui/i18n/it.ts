@@ -63,6 +63,16 @@ export const it = {
   'frame.data': 'Frame dati #{abs}, seq {seq}',
   'frame.ack': 'ACK {seq}',
   'frame.retx': ', ritrasmissione',
+  'stats.theory': 'U teorico',
+  'stats.theory.tip':
+    "Utilizzo secondo la formula del libro: U = N / (1 + 2a), al massimo 100 %. Qui a = {a} (propagazione / tempo di trasmissione) e N = {n}. La formula trascura il tempo di trasmissione dell'ACK: per questo l'utilizzo misurato è un po' più basso.",
+  'stats.util': 'Utilizzo misurato',
+  'stats.util.tip':
+    'Frazione del tempo in cui il sender trasmette frame dati, ritrasmissioni comprese: tempo di trasmissione totale / tempo trascorso.',
+  'stats.eff': 'Efficienza utile',
+  'stats.eff.tip':
+    "Come l'utilizzo, ma conta solo i frame consegnati correttamente al livello superiore: le ritrasmissioni occupano il canale senza portare dati nuovi.",
+  'stats.retx.tip': 'Ritrasmissioni: numero e percentuale sui frame dati inviati.',
   'stats.sent': 'Inviati',
   'stats.retx': 'Ritrasmessi',
   'stats.acks': 'ACK',

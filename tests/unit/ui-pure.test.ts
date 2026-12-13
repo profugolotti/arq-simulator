@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dictionaries, translate } from '../../src/ui/i18n';
+import { formatPercent } from '../../src/ui/format';
 import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state';
 import {
   flightEnds,
@@ -111,5 +112,19 @@ describe('geometria', () => {
     const faster = flight({ arriveAt: 700 });
     expect(flightY(faster, a2, 400)).toBeCloseTo(yBefore);
     expect(flightY(faster, a2, 700)).toBe(flightEnds('sender').y1);
+  });
+});
+
+describe('formatPercent', () => {
+  it('un decimale sotto il 10 %, separatore della lingua', () => {
+    expect(formatPercent(0.0823, 'it')).toBe('8,2 %');
+    expect(formatPercent(0.0823, 'en')).toBe('8.2 %');
+    expect(formatPercent(0.576, 'it')).toBe('58 %');
+    expect(formatPercent(0, 'it')).toBe('0 %');
+    expect(formatPercent(1, 'en')).toBe('100 %');
+  });
+
+  it('valore non definito', () => {
+    expect(formatPercent(NaN, 'it')).toBe('—');
   });
 });

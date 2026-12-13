@@ -514,6 +514,23 @@ input[type='checkbox'] {
   color: var(--lost);
 }
 
+/* metriche (utilizzo, efficienza): riquadro evidenziato, prima dei contatori */
+.stats .metric {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.stats dd small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.stats [title] {
+  cursor: help;
+}
+
 .log {
   padding: 14px 18px;
 }

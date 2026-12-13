@@ -4,7 +4,7 @@
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
 | **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
 | **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | da fare       |
+| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in corso      |
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | da fare       |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
 | **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
@@ -49,7 +49,26 @@ Scelte emerse provando il simulatore in vista dell'uso in classe; non si deducon
 - Mouse sul frame: sinistro elimina, destro accelera ×2, centrale rallenta ÷2; su LIM un tocco
   elimina.
 
-## Spunti per F3 (da discutere prima di implementare)
+## Decisioni di F3 (13/12/2026)
+
+F3 si divide in tre passi, ciascuno con i suoi test: **F3a** metriche, **F3b** diagramma
+spazio-tempo, **F3c** scenari salvabili.
+
+- **a resta fisso** (≈ 5,6 con L/R ≈ 269 ms e propagazione 1,5 s): nessun nuovo controllo sui tempi.
+- **U teorico con la formula del libro**, U = min(1, N/(1+2a)), accanto all'**utilizzo misurato**
+  (tempo in cui il sender trasmette / tempo trascorso, ritrasmissioni comprese) e all'**efficienza
+  utile** (solo i frame consegnati correttamente). Il misurato è un po' più basso del teorico perché
+  il simulatore conta anche il tempo di trasmissione dell'ACK (Stop-and-Wait: 7,6 % contro 8,2 %).
+- **Diagramma spazio-tempo** come seconda vista dell'area centrale, con un selettore
+  "Finestre | Diagramma"; tempo verso il basso; finestre di sender e receiver attivabili a parte;
+  esportazione in SVG autonomo (colori risolti, font generico).
+- **Scenari**: file JSON separato dal registro eventi; azioni dell'utente registrate con istante
+  virtuale e frame identificato da tipo + indice + n-esima trasmissione, così lo stesso scenario
+  gira in GBN e in SR; "Ricomincia" invariato, nuovo comando "Ripeti scenario". Menu **Esempi**
+  con scenari pronti. Azioni anche nel link: da decidere in F3c.
+- CSP: tolto `data:` da `img-src`, non usato da nessuna risorsa.
+
+## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se
   mostrarlo come valore fisso, se reintrodurre un parametro "a" solo nel pannello metriche, o

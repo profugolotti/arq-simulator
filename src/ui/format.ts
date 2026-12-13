@@ -67,3 +67,15 @@ export function formatSeconds(ms: number, lang: Lang, digits = 2): string {
     maximumFractionDigits: digits,
   });
 }
+
+/** Percentuale nella lingua scelta: un decimale sotto il 10 %, "—" se non definita. */
+export function formatPercent(v: number, lang: Lang): string {
+  if (!Number.isFinite(v)) return '—';
+  const p = v * 100;
+  const digits = p > 0 && p < 10 ? 1 : 0;
+  const s = p.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${s} %`;
+}
