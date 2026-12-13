@@ -22,8 +22,6 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 };
 
 const MAX_LOG = 300;
-/** Ritmi proposti per la sorgente (messaggi al minuto); Infinity = massimo. */
-const RATES = [Infinity, 240, 120, 60, 30, 12, 6];
 /** Tempo simulato per ms reale a velocità ×1: 0.7 rallenta l'animazione del 30%. */
 const TIME_SCALE = 0.7;
 
@@ -209,7 +207,8 @@ export class App {
     this.entries = [];
     $('log').replaceChildren();
     this.stage.resetView();
-    this.sim.setAutoEmission($<HTMLInputElement>('auto').checked);
+    // sorgente sempre pronta: la finestra si riempie da sola, il ritmo lo dà la velocità
+    this.sim.setAutoEmission(true);
     this.refreshParams();
     this.updateUrl();
   }
@@ -402,11 +401,6 @@ export class App {
       this.updateUrl();
     });
 
-    $('send').addEventListener('click', () => this.sim.offer(1));
-    $<HTMLInputElement>('auto').addEventListener('change', (e) =>
-      this.sim.setAutoEmission((e.target as HTMLInputElement).checked),
-    );
-
     const palette = $<HTMLSelectElement>('palette');
     palette.value = this.ui.palette;
     palette.addEventListener('change', () => {
@@ -420,13 +414,6 @@ export class App {
     lesson.addEventListener('change', () => {
       this.ui.lesson = lesson.checked;
       this.applyLesson();
-      this.updateUrl();
-    });
-
-    const rate = $<HTMLSelectElement>('rate');
-    rate.addEventListener('change', () => {
-      this.ui.config.ratePerMinute = rate.value === 'max' ? Infinity : Number(rate.value);
-      this.sim.setRate(this.ui.config.ratePerMinute);
       this.updateUrl();
     });
 
@@ -530,7 +517,6 @@ export class App {
     const c = this.ui.config;
     this.sim.setTimeout(c.timeout);
     this.sim.setChannel({ ...c.channel });
-    if (c.ratePerMinute !== this.sim.config.ratePerMinute) this.sim.setRate(c.ratePerMinute);
     this.refreshWarning();
   }
 
@@ -597,26 +583,7 @@ export class App {
     document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((e) => {
       e.title = this.t(e.dataset.i18nTitle as MessageKey);
     });
-    this.refreshRateOptions();
     this.setPlaying(this.playing);
-  }
-
-  /** Opzioni del ritmo nella lingua corrente; un valore arrivato da un link viene aggiunto. */
-  private refreshRateOptions(): void {
-    const current = this.ui.config.ratePerMinute;
-    const values = RATES.includes(current) ? RATES : [...RATES, current].sort((a, b) => b - a);
-    const select = $<HTMLSelectElement>('rate');
-    select.replaceChildren(
-      ...values.map((v) => {
-        const o = document.createElement('option');
-        o.value = Number.isFinite(v) ? String(v) : 'max';
-        o.textContent = Number.isFinite(v)
-          ? this.t('source.perMinute', { n: v })
-          : this.t('source.max');
-        return o;
-      }),
-    );
-    select.value = Number.isFinite(current) ? String(current) : 'max';
   }
 
   private openLegend(): void {

@@ -31,10 +31,8 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
 });
 
 test('clic sinistro elimina un frame, clic destro lo accelera', async ({ page }) => {
-  await page.goto('/#p=gbn&d=3000&tx=0&r=60');
-  await page.getByRole('checkbox', { name: 'Invio automatico' }).uncheck();
-  await page.getByRole('button', { name: '+ Invia un frame' }).click();
-  await page.getByRole('button', { name: '+ Invia un frame' }).click();
+  // sorgente sempre pronta: all'apertura la finestra (N = 2) è già caricata, simulazione ferma
+  await page.goto('/#p=gbn&k=3&n=2&d=3000&tx=0');
   const frames = page.locator('.flight[role=button]');
   await expect(frames).toHaveCount(2);
 
@@ -60,19 +58,17 @@ test('passare da Stop-and-Wait a Go-Back-N ripristina k e N scelti', async ({ pa
 });
 
 test('muovere un cursore durante la simulazione non invia frame extra', async ({ page }) => {
-  await page.goto('/#p=gbn&k=3&n=7&d=5000&r=6');
+  await page.goto('/#p=gbn&k=3&n=2&d=5000&tx=0');
   await page.getByRole('button', { name: 'Avvia' }).click();
-  await expect(page.locator('.flight[role=button]')).toHaveCount(1);
+  await expect(page.locator('.flight[role=button]')).toHaveCount(2);
   const timeout = page.locator('#param-timeout');
   for (const v of ['6000', '7000', '8000']) await timeout.fill(v);
   await page.waitForTimeout(200);
-  await expect(page.locator('.flight[role=button]')).toHaveCount(1);
+  await expect(page.locator('.flight[role=button]')).toHaveCount(2);
 });
 
 test('i frame si gestiscono da tastiera', async ({ page }) => {
-  await page.goto('/#p=sr&d=3000&r=60');
-  await page.getByRole('checkbox', { name: 'Invio automatico' }).uncheck();
-  await page.getByRole('button', { name: '+ Invia un frame' }).click();
+  await page.goto('/#p=sr&d=3000');
   const frame = page.locator('.flight[role=button]').first();
   await frame.focus();
   await page.keyboard.press('Delete');
@@ -101,7 +97,6 @@ test('lo stato si legge dal link', async ({ page }) => {
 for (const pal of ['rame', 'indaco', 'notte', 'contrasto']) {
   test(`accessibilità (axe), palette ${pal}`, async ({ page }) => {
     await page.goto(`/#pal=${pal}&p=sr`);
-    await page.getByRole('button', { name: '+ Invia un frame' }).click();
     await page.getByRole('button', { name: 'Avvia' }).click();
     await page.waitForTimeout(800);
     await page.getByRole('button', { name: 'Pausa' }).click();
@@ -133,16 +128,10 @@ test('la legenda si apre col pulsante ? e col tasto ?, e segue il protocollo', a
   await expect(dialog).toBeHidden();
 });
 
-test('i comandi hanno un suggerimento; il ritmo della sorgente finisce nel link', async ({
-  page,
-}) => {
+test('i comandi hanno un suggerimento', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#send')).toHaveAttribute('title', /livello applicativo/);
+  await expect(page.locator('#step')).toHaveAttribute('title', /prossimo evento/);
   await expect(page.locator('label:has(#lesson)')).toHaveAttribute('title', /LIM/);
-  await expect(page.getByRole('group', { name: 'Sorgente dati' })).toBeVisible();
-  await expect(page.locator('#rate')).toHaveValue('max');
-  await page.locator('#rate').selectOption('30');
-  await expect(page).toHaveURL(/r=30/);
   await page.locator('#lang').selectOption('en');
-  await expect(page.locator('#rate option:checked')).toHaveText('30 per minute');
+  await expect(page.locator('#step')).toHaveAttribute('title', /next event/);
 });

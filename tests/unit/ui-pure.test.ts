@@ -39,12 +39,6 @@ describe('stato nell’URL', () => {
     };
     expect(decodeState('#' + encodeState(s))).toEqual(s);
   });
-  it('r=max significa sorgente satura', () => {
-    expect(decodeState('#r=max').config.ratePerMinute).toBe(Infinity);
-    expect(encodeState(decodeState('#r=max'))).toContain('r=max');
-    expect(decodeState('#r=30').config.ratePerMinute).toBe(30);
-  });
-
   it('ignora valori non validi e limita gli intervalli', () => {
     const s = decodeState('#p=xyz&k=99&ld=abc&pal=nope&lang=fr');
     expect(s.config.protocol).toBe(defaultUiState.config.protocol);
