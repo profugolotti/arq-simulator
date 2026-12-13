@@ -4,7 +4,7 @@
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
 | **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
 | **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in corso      |
+| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | da fare       |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
 | **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
@@ -85,8 +85,8 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   Dettagli decisi per F3b: solo lettura (le azioni sui frame restano nella vista Finestre, nel
   diagramma un suggerimento al passaggio del mouse), scala del tempo fissa con zoom −/+ (20…200
   px/s, iniziale 60), la vista segue l'istante corrente finché l'utente non scorre da sé
-  ("Torna ad adesso"), esportazione solo SVG (tutto da t = 0, intestazione con protocollo,
-  parametri e seme). Etichette che si sovrapporrebbero vengono omesse (restano nel suggerimento).
+  (poi in F3c: frecce in sovrimpressione, vedi sotto), esportazione solo SVG (tutto da t = 0,
+  intestazione con protocollo e parametri). Etichette che si sovrapporrebbero vengono omesse (restano nel suggerimento).
   Revisione dopo la prima prova: comandi (−/+, esporta) sulla riga delle schede, niente caselle
   per le finestre; etichette in numeri di sequenza ("seq 6", finestra "[6 7 0 1]", "atteso 7"),
   l'indice assoluto solo nel suggerimento; esito al receiver come simbolo sull'asse (✓ ✕ ▢);
@@ -100,7 +100,8 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
 - **Scenari**: file JSON separato dal registro eventi; azioni dell'utente registrate con istante
   virtuale e frame identificato da tipo + indice + n-esima trasmissione, così lo stesso scenario
   gira in GBN e in SR; "Ricomincia" invariato, nuovo comando "Ripeti scenario". Menu **Esempi**
-  con scenari pronti. Azioni anche nel link: da decidere in F3c.
+  con scenari pronti. Azioni anche nel link: da decidere in F3c. _Superata dalle decisioni di
+  F3c più sotto: niente file, azioni nel link, "Ricomincia" ripete lo scenario._
 - CSP: tolto `data:` da `img-src`, non usato da nessuna risorsa.
 - **Spiegazione delle tecniche ARQ** (prima di F3b): pulsante tondo "?" accanto al menu del
   protocollo, finestra con una scheda per tecnica (Stop-and-Wait, Go-Back-N, Selective Repeat;
@@ -117,18 +118,40 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   stesso modo; `lez=1` nei link vecchi viene ignorato. Il nome resta libero per le domande
   "cosa succede adesso?" di F6. Con una finestra aperta le scorciatoie da tastiera non agiscono.
 
-## Prossimo passo: F3c (scenari ed Esempi)
+## F3c: scenari ed Esempi (decisioni del 13/12/2026)
 
-Da proporre e discutere prima di implementare:
-
-- formato del file JSON dello scenario (protocollo, parametri, seme, azioni dell'utente con
-  istante virtuale e frame identificato da tipo + indice + n-esima trasmissione) e comandi
-  "Salva scenario", "Apri scenario", "Ripeti scenario";
-- menu **Esempi** con scenari pronti; i "Prova tu" della spiegazione delle tecniche diventano
-  cliccabili e aprono l'esempio corrispondente;
-- domande ancora aperte: le azioni dell'utente vanno anche nel link condiviso? La vista scelta
-  (Finestre / Diagramma) va nel link?
-- possibile esempio dedicato alle finestre sfasate di SR con finestra troppo grande (vedi spunti).
+- **Scenario solo nel link** (`x=`), niente file JSON: si condivide con un clic e gli Esempi sono
+  link. Il file si potrà aggiungere se servirà.
+- **Azioni legate al frame, non all'istante**: tipo + colonna + n-esima trasmissione e punto del
+  viaggio, così lo stesso guasto si ripete anche cambiando protocollo.
+- **Perdite casuali legate all'identità del frame** (cambia il canale): con lo stesso seme
+  Go-Back-N e Selective Repeat perdono gli stessi frame. I link con perdite creati prima di F3c
+  non si ripetono identici.
+- **Registrazione sempre attiva**, nessun pulsante "Registra": "Scenario: n azioni registrate"
+  nel pannello Parametri, con la ✕ per cancellarle. **Ricomincia** ripete le azioni e, se ce ne
+  sono, tiene il seme (tutto identico); senza azioni sceglie un seme nuovo come prima. Cambiare
+  protocollo o parametri mantiene le azioni.
+- **Menu Esempi** (nove esempi, tre per tecnica) e riquadro **"Cosa osservare"** sopra l'area
+  centrale, che resta finché non lo si chiude (`es=` nel link); i "Prova tu" hanno il pulsante
+  "▶ Guarda l'esempio". Un esempio tiene palette, lingua e velocità in uso e parte subito.
+- **Vista nel link** (`vista=d`).
+- **Gli esempi si fermano da soli** a fenomeno concluso (`stopAt`, istante virtuale verificato dai
+  test), con "Fine dell'esempio" nel riquadro; a ogni ripartenza con l'esempio aperto si fermano
+  di nuovo lì. Quelli in cui si cambiano i parametri (distanza, finestra) non si fermano.
+- **Diagramma: frecce in sovrimpressione** al posto di "Torna ad adesso", che non si capiva:
+  in basso "vai alla fine" quando la vista non segue la simulazione, in alto "torna all'inizio"
+  quando si è più di una schermata dopo l'inizio.
+- **Il seme non compare nell'interfaccia**: tolto dalla nota dei parametri, dall'intestazione
+  dell'SVG esportato e dai nomi dei file (`arq-gbn-diagramma.svg`, `arq-gbn-registro.json`); i
+  testi parlano di "stesse perdite". Resta nel link e nel registro JSON esportato.
+- **Statistiche e registro eventi nello stesso riquadro, a schede** (il registro non stava nella
+  finestra ed è meno usato); filtri ed esportazione JSON sulla riga delle schede. Per fare spazio
+  agli Esempi la scritta "Protocollo" nella barra è solo per i lettori di schermo.
+- Revisione (13/12/2026), confermate: "Protocollo" solo per i lettori di schermo, contatore
+  delle azioni nel pannello Parametri, "consegna errata" breve nel diagramma, riquadro "Cosa
+  osservare" che resta anche se si cancellano le azioni, confronto Go-Back-N / Selective Repeat
+  nel gruppo Selective Repeat. Le statistiche stanno su una riga quando il riquadro è largo almeno
+  880 px (contatori più stretti delle tre metriche); più stretto, vanno su due righe.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

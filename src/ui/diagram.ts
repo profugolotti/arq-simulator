@@ -469,11 +469,14 @@ function drawRange(
     }
   }
   // consegna errata: in evidenza, sotto la riga del suo istante
+  // (breve, per non invadere la colonna della finestra; i dettagli nel suggerimento)
   for (const n of wrong) {
-    d.text(g, col.xr + 24, y(n.t) + 4 + LINE, noteText(n, t) ?? '', 'start', {
+    const gw = d.el('g', g, {});
+    d.text(gw, col.xr + 24, y(n.t) + 4 + LINE, t('dg.wrongShort'), 'start', {
       fill: d.c('lost'),
       'font-weight': 700,
     });
+    if (live) d.el('title', gw, {}).textContent = noteText(n, t) ?? '';
   }
 
   // finestre, scritte in numeri di sequenza; di più spostamenti ravvicinati resta l'ultimo
@@ -541,6 +544,11 @@ function drawHead(d: Draw, g: Element, width: number, ctx: DiagramContext, live:
   titled(col.rWin, ctx.t('dg.head.rWin'), 'end', win, rTip);
 }
 
+export interface DiagramNav {
+  toEnd: boolean;
+  toStart: boolean;
+}
+
 export class DiagramView {
   /** La vista segue l'istante corrente; si ferma quando l'utente scorre da sé. */
   follow = true;
@@ -549,6 +557,7 @@ export class DiagramView {
   private readonly headSvg: SVGSVGElement;
   private readonly draw = new Draw(cssVar, false);
   private expectedTop = 0;
+  private nav: DiagramNav = { toEnd: false, toStart: false };
   private lastKey = '';
   /**
    * Etichetta sotto il mouse. Il disegno si rifà a ogni fotogramma, quindi non basta :hover:
@@ -559,7 +568,8 @@ export class DiagramView {
   constructor(
     private readonly scroller: HTMLElement,
     headHost: HTMLElement,
-    private readonly onFollowChange: (follow: boolean) => void,
+    /** Quali frecce di salto mostrare: alla fine (se non segue), all'inizio (se lontani). */
+    private readonly onNav: (nav: DiagramNav) => void,
   ) {
     this.svg = document.createElementNS(NS, 'svg');
     this.svg.classList.add('diagram-svg');
@@ -579,7 +589,32 @@ export class DiagramView {
     scroller.addEventListener('scroll', () => {
       // scorrimento non nostro: l'utente vuole rileggere, la vista smette di seguire
       if (this.follow && Math.abs(scroller.scrollTop - this.expectedTop) > 2) this.setFollow(false);
+      this.updateNav();
     });
+  }
+
+  /** Freccia in basso: torna alla fine e riprende a seguire la simulazione. */
+  toEnd(): void {
+    this.setFollow(true);
+  }
+
+  /** Freccia in alto: torna a t = 0 (la vista smette di seguire). */
+  toStart(): void {
+    this.setFollow(false);
+    this.scroller.scrollTop = 0;
+    this.lastKey = '';
+    this.updateNav();
+  }
+
+  private updateNav(): void {
+    const nav: DiagramNav = {
+      toEnd: !this.follow,
+      // "qualche pagina avanti": più di una schermata dall'inizio
+      toStart: this.scroller.scrollTop > this.scroller.clientHeight,
+    };
+    if (nav.toEnd === this.nav.toEnd && nav.toStart === this.nav.toStart) return;
+    this.nav = nav;
+    this.onNav(nav);
   }
 
   private setHovered(id: number | undefined): void {
@@ -592,7 +627,7 @@ export class DiagramView {
     if (this.follow === on) return;
     this.follow = on;
     this.lastKey = '';
-    this.onFollowChange(on);
+    this.updateNav();
   }
 
   reset(): void {
@@ -654,6 +689,7 @@ export class DiagramView {
     this.headSvg.replaceChildren();
     drawHead(this.draw, this.headSvg, width, ctx, true);
     this.lastKey = key;
+    this.updateNav();
   }
 }
 

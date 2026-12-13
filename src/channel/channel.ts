@@ -24,6 +24,12 @@ export interface Flight {
   readonly from: Side;
   /** Indice assoluto di riferimento, solo per il disegno. */
   readonly column: number;
+  /**
+   * Quante volte questa stazione ha trasmesso un frame di questo tipo per questa colonna,
+   * contando anche questo (1 = prima trasmissione). Con tipo e colonna identifica il frame
+   * indipendentemente dal protocollo: serve a perdite casuali e scenari ripetibili.
+   */
+  readonly attempt: number;
   /** Istante in cui il primo bit entra nel canale. */
   readonly txStart: Time;
   /** Istante in cui l'ultimo bit entra nel canale. */
@@ -60,6 +66,7 @@ export class Channel {
   private live = new Map<number, { flight: Flight; handle: EventHandle }>();
   private busyUntil: Record<Side, Time> = { sender: 0, receiver: 0 };
   private rules: FaultRule[] = [];
+  private attempts = new Map<string, number>();
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -78,11 +85,15 @@ export class Channel {
     const txStart = Math.max(now, this.busyUntil[from]);
     const txEnd = txStart + transmissionTime;
     this.busyUntil[from] = txEnd;
+    const key = `${from}|${frame.kind}|${column}`;
+    const attempt = (this.attempts.get(key) ?? 0) + 1;
+    this.attempts.set(key, attempt);
     const flight: Flight = {
       id: this.nextId++,
       frame,
       from,
       column,
+      attempt,
       txStart,
       txEnd,
       arriveAt: txEnd + propagationDelay,
@@ -90,11 +101,20 @@ export class Channel {
     };
 
     const p = frame.kind === 'data' ? this.config.lossData : this.config.lossAck;
-    const lost = this.applyRules(flight) || this.rng.chance(p);
+    // la sorte di un frame dipende solo dal seme e dalla sua identità (tipo, colonna, n-esima
+    // trasmissione), non dall'ordine degli invii: con lo stesso seme Go-Back-N e Selective Repeat
+    // perdono gli stessi frame
+    const fate = this.rng.fork([
+      from === 'sender' ? 0 : 1,
+      frame.kind === 'data' ? 0 : 1,
+      column,
+      attempt,
+    ]);
+    const lost = this.applyRules(flight) || fate.chance(p);
     let handle: EventHandle;
     if (lost) {
       // il frame sparisce a metà strada circa, dopo essere uscito tutto: visibile, ma non arriva
-      flight.lossAt = txEnd + propagationDelay * this.rng.range(0.35, 0.65);
+      flight.lossAt = txEnd + propagationDelay * fate.range(0.35, 0.65);
       handle = this.scheduler.schedule(flight.lossAt, () => this.finish(flight, 'lost'));
     } else {
       handle = this.scheduler.schedule(flight.arriveAt, () => this.finish(flight, 'arrived'));

@@ -6,7 +6,14 @@ import {
   PROPAGATION_DELAY,
   transmissionTimeFor,
 } from './distance';
-import { defaultConfig, type ProtocolId, type SimConfig } from '../core';
+import {
+  decodeActions,
+  defaultConfig,
+  encodeActions,
+  type ProtocolId,
+  type ScenarioAction,
+  type SimConfig,
+} from '../core';
 import { paletteIds, type PaletteId } from './palettes';
 import type { Lang } from './i18n';
 
@@ -16,6 +23,11 @@ export interface UiState {
   palette: PaletteId;
   lang: Lang;
   speed: number;
+  /** Azioni dell'utente sui frame, ripetute a ogni "Ricomincia". */
+  actions: ScenarioAction[];
+  view: 'windows' | 'diagram';
+  /** Esempio aperto dal menu Esempi: mostra il suo riquadro "Cosa osservare". */
+  example?: string;
 }
 
 export const defaultUiState: UiState = {
@@ -36,6 +48,8 @@ export const defaultUiState: UiState = {
   palette: 'rame',
   lang: 'it',
   speed: 1,
+  actions: [],
+  view: 'windows',
 };
 
 const protocolIds: ProtocolId[] = ['saw', 'gbn', 'sr'];
@@ -55,6 +69,10 @@ export function encodeState(s: UiState): string {
     lang: s.lang,
     v: String(s.speed),
   });
+  // solo se servono, per tenere corti i link senza scenario
+  if (s.actions.length) q.set('x', encodeActions(s.actions));
+  if (s.view === 'diagram') q.set('vista', 'd');
+  if (s.example) q.set('es', s.example);
   return q.toString();
 }
 
@@ -92,5 +110,8 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     lang: lang === 'en' || lang === 'it' ? lang : base.lang,
     // `lez=1` (modalità lezione, rimossa) nei link vecchi viene ignorato
     speed: num('v', base.speed, 0.25, 16),
+    actions: decodeActions(q.get('x')),
+    view: q.get('vista') === 'd' ? 'diagram' : 'windows',
+    ...(/^[a-z0-9-]{1,40}$/.test(q.get('es') ?? '') ? { example: q.get('es')! } : {}),
   };
 }

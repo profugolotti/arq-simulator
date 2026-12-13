@@ -16,6 +16,15 @@ describe('RNG con seme', () => {
       expect(x).toBeLessThan(1);
     }
   });
+  it('fork: stesse chiavi, stessi numeri, qualunque cosa sia stata estratta prima', () => {
+    const a = createRng(7);
+    const b = createRng(7);
+    b.next();
+    b.next();
+    expect(a.fork([0, 3, 1]).next()).toBe(b.fork([0, 3, 1]).next());
+    expect(a.fork([0, 3, 1]).next()).not.toBe(a.fork([0, 3, 2]).next());
+    expect(createRng(8).fork([0, 3, 1]).next()).not.toBe(a.fork([0, 3, 1]).next());
+  });
   it('chance(0) è sempre falso, chance(1) sempre vero', () => {
     const r = createRng(1);
     for (let i = 0; i < 100; i++) {

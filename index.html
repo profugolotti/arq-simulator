@@ -16,7 +16,7 @@
         <h1 data-i18n="app.title">Simulatore ARQ</h1>
 
         <div class="field-inline">
-          <label for="protocol" data-i18n="protocol.label">Protocollo</label>
+          <label for="protocol" class="sr-only" data-i18n="protocol.label">Protocollo</label>
           <select id="protocol">
             <option value="saw" data-i18n="protocol.saw">Stop-and-Wait</option>
             <option value="gbn" data-i18n="protocol.gbn">Go-Back-N</option>
@@ -34,6 +34,14 @@
           </button>
         </div>
 
+        <select
+          id="examples"
+          class="examples-select"
+          data-i18n-aria="ex.menu"
+          data-i18n-title="ex.tip"
+        >
+          <option value="" data-i18n="ex.placeholder">Esempi…</option>
+        </select>
         <div class="btn-row">
           <button
             id="play"
@@ -164,6 +172,28 @@
 
       <div class="layout">
         <main class="main">
+          <section
+            id="example-note"
+            class="card example-note"
+            aria-labelledby="example-title"
+            hidden
+          >
+            <div class="example-text">
+              <p class="example-kicker" data-i18n="ex.observe">Cosa osservare</p>
+              <h2 id="example-title"></h2>
+              <p id="example-body"></p>
+              <p id="example-done" class="example-done" data-i18n="ex.done" hidden></p>
+            </div>
+            <button
+              id="example-close"
+              type="button"
+              class="btn-icon"
+              data-i18n-aria="ex.close"
+              data-i18n-title="ex.close"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </section>
           <section class="card stage" data-i18n-aria="stage.label" aria-label="Animazione">
             <div class="view-header">
               <div class="tabs view-tabs" role="tablist" data-i18n-aria="view.tabs">
@@ -210,14 +240,6 @@
                   </button>
                 </div>
                 <button
-                  id="dg-follow"
-                  type="button"
-                  class="btn-small"
-                  data-i18n="dg.follow"
-                  data-i18n-title="dg.follow.tip"
-                  hidden
-                ></button>
-                <button
                   id="dg-export"
                   type="button"
                   class="btn-small"
@@ -253,39 +275,102 @@
               hidden
             >
               <div id="diagram-head" class="diagram-head"></div>
-              <div
-                id="diagram-scroll"
-                class="diagram-scroll"
-                tabindex="0"
-                data-i18n-aria="dg.label"
-              ></div>
+              <div class="diagram-body">
+                <div
+                  id="diagram-scroll"
+                  class="diagram-scroll"
+                  tabindex="0"
+                  data-i18n-aria="dg.label"
+                ></div>
+                <button
+                  id="dg-to-start"
+                  type="button"
+                  class="dg-jump dg-jump-up"
+                  data-i18n-aria="dg.toStart"
+                  data-i18n-title="dg.toStart"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 19V5M6 11l6-6 6 6" />
+                  </svg>
+                </button>
+                <button
+                  id="dg-to-end"
+                  type="button"
+                  class="dg-jump dg-jump-down"
+                  data-i18n-aria="dg.toEnd"
+                  data-i18n-title="dg.toEnd"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M6 13l6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </section>
 
-          <dl class="stats" id="stats"></dl>
-
-          <section class="card log" aria-labelledby="log-title">
-            <div class="log-head">
-              <h2 id="log-title" data-i18n="log.title">Registro eventi</h2>
-              <label
-                ><input type="checkbox" data-filter="sender" checked />
-                <span data-i18n="log.sender"></span
-              ></label>
-              <label
-                ><input type="checkbox" data-filter="receiver" checked />
-                <span data-i18n="log.receiver"></span
-              ></label>
-              <label
-                ><input type="checkbox" data-filter="channel" checked />
-                <span data-i18n="log.channel"></span
-              ></label>
-              <div class="spacer"></div>
-              <button id="export" type="button" class="btn-small" data-i18n="log.export">
-                Esporta JSON
-              </button>
+          <section class="card info" data-i18n-aria="info.tabs" aria-label="Statistiche e registro">
+            <div class="view-header">
+              <div class="tabs view-tabs" role="tablist" data-i18n-aria="info.tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  id="info-tab-stats"
+                  class="tab"
+                  aria-controls="info-stats"
+                  data-i18n="info.stats"
+                >
+                  Statistiche
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="info-tab-log"
+                  class="tab"
+                  aria-controls="info-log"
+                  data-i18n="log.title"
+                >
+                  Registro eventi
+                </button>
+              </div>
+              <div id="log-tools" class="view-tools log-tools" hidden>
+                <label
+                  ><input type="checkbox" data-filter="sender" checked />
+                  <span data-i18n="log.sender"></span
+                ></label>
+                <label
+                  ><input type="checkbox" data-filter="receiver" checked />
+                  <span data-i18n="log.receiver"></span
+                ></label>
+                <label
+                  ><input type="checkbox" data-filter="channel" checked />
+                  <span data-i18n="log.channel"></span
+                ></label>
+                <button id="export" type="button" class="btn-small" data-i18n="log.export">
+                  Esporta JSON
+                </button>
+              </div>
             </div>
-            <ol id="log" class="log-list"></ol>
-            <p id="log-empty" class="log-empty" data-i18n="log.empty"></p>
+            <div
+              id="info-stats"
+              class="info-panel"
+              role="tabpanel"
+              aria-labelledby="info-tab-stats"
+            >
+              <dl class="stats" id="stats"></dl>
+            </div>
+            <div
+              id="info-log"
+              class="info-panel"
+              role="tabpanel"
+              aria-labelledby="info-tab-log"
+              tabindex="0"
+              hidden
+            >
+              <ol id="log" class="log-list"></ol>
+              <p id="log-empty" class="log-empty" data-i18n="log.empty"></p>
+            </div>
           </section>
           <div id="announcer" class="sr-only" aria-live="polite"></div>
         </main>
@@ -295,6 +380,18 @@
           <div id="params"></div>
           <div id="warning" role="status" class="warning"></div>
           <p class="note" data-i18n="params.resetNote"></p>
+          <span id="scenario" class="scenario-chip" data-i18n-title="scenario.tip" hidden>
+            <span id="scenario-count"></span>
+            <button
+              id="scenario-clear"
+              type="button"
+              class="chip-clear"
+              data-i18n-aria="scenario.clear"
+              data-i18n-title="scenario.clear"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+            </button>
+          </span>
           <button id="copy-link" type="button" class="btn-outline" data-i18n="params.copyLink">
             Copia link scenario
           </button>

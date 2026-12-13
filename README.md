@@ -34,8 +34,14 @@ npm run build        # sito statico in dist/
   qualcosa da provare; quello accanto alla **distanza** spiega tempi, utilizzo e casi reali.
 - Per LIM e proiettore basta lo zoom del browser (Ctrl +). Le quattro palette, scelte dal menu
   di strisce colorate in alto a destra, comprendono una scura e una ad alto contrasto.
-- **Copia link scenario**: il link contiene protocollo, parametri, seme, palette e lingua.
-  Chi lo apre ritrova lo stesso esperimento.
+- Le azioni sui frame vengono **registrate** ("Scenario: 3 azioni registrate" nel pannello
+  Parametri): **Ricomincia** le ripete sugli stessi frame, anche dopo aver cambiato protocollo,
+  così lo stesso guasto si confronta in Go-Back-N e in Selective Repeat. La ✕ le cancella.
+- Il menu **Esempi** apre scenari pronti con un riquadro "Cosa osservare"; gli stessi esempi
+  partono dai "Prova tu" della spiegazione delle tecniche.
+- **Copia link scenario**: il link contiene protocollo, parametri, seme, azioni registrate, vista,
+  palette e lingua. Chi lo apre ritrova lo stesso esperimento.
+- Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.
 
 ## Struttura
 

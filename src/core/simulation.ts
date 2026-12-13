@@ -2,6 +2,7 @@ import { Channel, type ChannelConfig, type FaultRule, type Flight } from '../cha
 import { EventBus } from './events';
 import { protocols } from './protocols';
 import { createRng } from './rng';
+import { ACTION_FACTOR, type ScenarioAction } from './scenario';
 import { type EventHandle, Scheduler } from './scheduler';
 import type {
   EndpointContext,
@@ -115,6 +116,7 @@ export class Simulation {
   private readonly timers = new Map<string, { info: TimerInfo; handle: EventHandle }>();
 
   private lastFactor = 1;
+  private script: ScenarioAction[] = [];
   private lastAutoAt = -Infinity;
   private autoOn = false;
   private backlog = 0;
@@ -155,6 +157,7 @@ export class Simulation {
             if (f.frame.retransmission) this.stats.retransmissions++;
           } else this.stats.acksSent++;
           this.emit({ type: 'frame-sent', t: this.now, flight: { ...f } });
+          this.runScript(f);
         },
         onArrive: (f) => {
           this.emit({ type: 'frame-arrived', t: this.now, flight: { ...f } });
@@ -266,6 +269,34 @@ export class Simulation {
   retimeFlight(id: number, factor: number): boolean {
     this.lastFactor = factor;
     return this.channel.retime(id, factor);
+  }
+
+  /**
+   * Azioni di uno scenario: ognuna si applica quando il frame indicato raggiunge il suo punto
+   * del viaggio. Va impostata prima dei primi invii.
+   */
+  setScript(actions: readonly ScenarioAction[]): void {
+    this.script = [...actions];
+  }
+
+  /** Le azioni dello scenario per il volo appena partito, una dopo l'altra. */
+  private runScript(f: Flight): void {
+    const todo = this.script.filter(
+      (a) => a.kind === f.frame.kind && a.column === f.column && a.attempt === f.attempt,
+    );
+    const next = (i: number): void => {
+      const a = todo[i];
+      // il volo può essere già finito (perso, arrivato): le azioni restanti non servono
+      const live = a && this.channel.flights().find((x) => x.id === f.id);
+      if (!a || !live) return;
+      const at = Math.max(this.now, live.txStart + a.progress * (live.arriveAt - live.txStart));
+      this.scheduler.schedule(at, () => {
+        if (a.op === 'drop') this.dropFlight(f.id);
+        else this.retimeFlight(f.id, ACTION_FACTOR[a.op]);
+        next(i + 1);
+      });
+    };
+    next(0);
   }
 
   /** Guasto programmato (scenari e test): es. "perdi il primo frame dati con seq 2". */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWindowUnsafe, normalizeConfig, defaultConfig } from '../../src/core';
-import { delivered, makeSim, range } from '../helpers';
+import { delivered, events, makeSim, range } from '../helpers';
 
 describe('Simulation', () => {
   it('stesso seme, stessa simulazione (anche con perdite casuali)', () => {
@@ -143,5 +143,28 @@ describe('Simulation', () => {
     expect(isWindowUnsafe({ ...defaultConfig, protocol: 'gbn', seqBits: 2, window: 4 })).toBe(true);
     expect(isWindowUnsafe({ ...defaultConfig, protocol: 'sr', seqBits: 3, window: 4 })).toBe(false);
     expect(isWindowUnsafe({ ...defaultConfig, protocol: 'sr', seqBits: 3, window: 5 })).toBe(true);
+  });
+});
+
+describe('perdite casuali legate all’identità del frame', () => {
+  it('con lo stesso seme Go-Back-N e Selective Repeat perdono gli stessi frame dati', () => {
+    const lostFirst = (protocol: 'gbn' | 'sr') => {
+      const sim = makeSim({
+        protocol,
+        seqBits: 3,
+        window: 4,
+        seed: 11,
+        channel: { propagationDelay: 1000, transmissionTime: 0, lossData: 0.25, lossAck: 0 },
+      });
+      sim.offer(30);
+      sim.runUntilIdle();
+      return events(sim, 'frame-lost')
+        .filter((e) => e.flight.frame.kind === 'data' && e.flight.attempt === 1)
+        .map((e) => e.flight.column)
+        .sort((x, y) => x - y);
+    };
+    const gbn = lostFirst('gbn');
+    expect(gbn.length).toBeGreaterThan(3);
+    expect(lostFirst('sr')).toEqual(gbn);
   });
 });

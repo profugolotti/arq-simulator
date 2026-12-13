@@ -67,6 +67,16 @@ describe('stato nell’URL', () => {
     expect(decodeState('#p=sr&lez=1')).toEqual(decodeState('#p=sr'));
     expect(encodeState(decodeState('#lez=1'))).not.toContain('lez');
   });
+  it('azioni dello scenario, vista ed esempio nel link (solo se servono)', () => {
+    const s = decodeState('#p=gbn&x=xd2.1.500_fa4.1.250&vista=d&es=gbn-perdita');
+    expect(s.actions).toHaveLength(2);
+    expect(s.view).toBe('diagram');
+    expect(s.example).toBe('gbn-perdita');
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    const plain = encodeState(defaultUiState);
+    expect(plain).not.toMatch(/(^|&)(x|vista|es)=/);
+    expect(decodeState('#es=<script>').example).toBeUndefined();
+  });
   it('velocità fino a ×16', () => {
     expect(decodeState('#v=16').speed).toBe(16);
     expect(decodeState('#v=64').speed).toBe(16);
@@ -101,6 +111,7 @@ describe('geometria', () => {
     frame: { kind: 'data', seq: 0 },
     from: 'sender',
     column: 0,
+    attempt: 1,
     txStart: 0,
     txEnd: 0,
     arriveAt: 1000,

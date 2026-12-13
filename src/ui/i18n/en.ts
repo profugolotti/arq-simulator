@@ -19,7 +19,13 @@ export const en: Messages = {
   'palette.contrasto': 'High contrast',
   'tip.play': 'Start or stop the flow of time (space bar)',
   'tip.step': 'Runs only the next event, then stops (right arrow)',
-  'tip.reset': 'Restart with the same parameters; random losses change',
+  'tip.reset':
+    'Restart with the same parameters: random losses change, unless there are recorded actions (then everything repeats identically)',
+  'scenario.one': 'Scenario: 1 recorded action',
+  'scenario.count': 'Scenario: {n} recorded actions',
+  'scenario.tip':
+    'Your actions on frames (drop, speed up, slow down) are recorded: Restart repeats them on the same frames, even after changing protocol, and the link contains them',
+  'scenario.clear': 'Clear the recorded actions',
   'tip.speed': 'Animation speed',
   'tip.legend': 'Colour and command legend (? key)',
   'legend.open': 'Open the legend',
@@ -73,7 +79,7 @@ export const en: Messages = {
     'Like utilization, but counts only frames delivered correctly to the upper layer: retransmissions keep the channel busy without carrying new data.',
   'stats.retx.tip': 'Retransmissions: count and percentage of data frames sent.',
   'stats.sent': 'Sent',
-  'stats.retx': 'Retransmitted',
+  'stats.retx': 'Retrans\u00ADmitted',
   'stats.acks': 'ACKs',
   'stats.lost': 'Lost',
   'stats.dropped': 'Deleted',
@@ -148,7 +154,7 @@ export const en: Messages = {
   'params.lossAck': 'ACK loss',
   'params.loss.help': 'Loss probability on the channel',
   'params.fixed': 'Fixed by the protocol',
-  'params.resetNote': 'Protocol, k, N, distance and seed restart the simulation.',
+  'params.resetNote': 'Protocol, k, N and distance restart the simulation.',
   'params.copyLink': 'Copy scenario link',
   'params.linkCopied': 'Link copied',
   'warn.safe': 'Safe window: with k = {k} the limit is N = {safe}.',
@@ -286,8 +292,8 @@ export const en: Messages = {
   'dg.label': 'Space-time diagram of the simulation; the event log reports the same facts as text',
   'dg.zoomIn': 'Enlarge the time scale',
   'dg.zoomOut': 'Shrink the time scale',
-  'dg.follow': 'Back to now',
-  'dg.follow.tip': 'Follow the current instant again',
+  'dg.toStart': 'Back to the start of the diagram',
+  'dg.toEnd': 'Go to the end: the diagram follows the simulation again',
   'dg.export': 'Export SVG',
   'dg.export.tip': 'Save the whole diagram, from t = 0 to now, as an SVG image',
   'dg.data': 'seq {seq}',
@@ -300,6 +306,7 @@ export const en: Messages = {
   'dg.note.receiver.outOfOrder': '{seq} discarded',
   'dg.note.receiver.outOfWindow': '{seq} out of window',
   'dg.note.receiver.deliver': 'delivers #{from}…#{last}',
+  'dg.wrongShort': 'wrong delivery',
   'dg.note.wrongDelivery': 'WRONG DELIVERY: {payload} instead of {expected}',
   'dg.tip.sent': 'sent at t = {t} s',
   'dg.tip.arrived': 'arrived at t = {t} s',
@@ -329,6 +336,44 @@ export const en: Messages = {
   'dg.explain.expected':
     'The sequence number the receiver is waiting for: it accepts only that one and discards the others.',
   'dg.header':
-    '{protocol} · k = {k} · N = {n} · a = {a} · timeout {to} s · data loss {ld} · ACK loss {la} · seed {seed}',
+    '{protocol} · k = {k} · N = {n} · a = {a} · timeout {to} s · data loss {ld} · ACK loss {la}',
   'dg.headerTime': 'ARQ Simulator · space-time diagram from t = 0 to t = {t} s',
+  'info.tabs': 'Statistics and log',
+  'info.stats': 'Statistics',
+  'ex.menu': 'Examples',
+  'ex.placeholder': 'Examples…',
+  'ex.tip':
+    'Ready-made scenarios: parameters and actions already set, with a box explaining what to watch',
+  'ex.observe': 'What to watch',
+  'ex.close': 'Close the example explanation',
+  'ph.try.open': '▶ See the example',
+  'ex.done':
+    'End of the example: the simulation is paused so you can study it. Press Start to go on.',
+  'ex.saw-distanza.title': 'Stop-and-Wait: how much distance matters',
+  'ex.saw-distanza.text':
+    'With a = 1 the sender transmits for a third of the cycle: theoretical U 33 %. Set Distance (in frames) to 12 in the Parameters panel: the frame takes an ever smaller part of the cycle and U drops to 4 %.',
+  'ex.saw-frame-perso.title': 'Stop-and-Wait: a lost frame',
+  'ex.saw-frame-perso.text':
+    'Data frame 1 is dropped halfway. The receiver gets nothing and does not answer: the sender’s timer expires and frame 1 is sent again (dashed border in the diagram).',
+  'ex.saw-ack-perso.title': 'Stop-and-Wait: a lost ACK',
+  'ex.saw-ack-perso.text':
+    'Frame 1 arrives, but its ACK is dropped. At the timeout the sender retransmits frame 1: the receiver recognises it as a duplicate, discards it and repeats the ACK.',
+  'ex.gbn-finestra.title': 'Go-Back-N: how much the window matters',
+  'ex.gbn-finestra.text':
+    'With N = 1 Go-Back-N behaves like Stop-and-Wait: theoretical U about 8 %. Raise Window N up to 7 and watch theoretical U and Measured utilisation grow.',
+  'ex.gbn-perdita.title': 'Go-Back-N: a frame lost in the middle of the window',
+  'ex.gbn-perdita.text':
+    'Frame 2 is dropped. Frames 3, 4 and 5 arrive out of order: the receiver discards them and repeats ACK 1 (dup). At the timeout the sender retransmits 2 and every frame after it.',
+  'ex.gbn-finestra-errata.title': 'Go-Back-N: window too large',
+  'ex.gbn-finestra-errata.text':
+    'k = 2 (seq 0…3) and N = 4, one above the safe maximum. The receiver accepts frames 0…3, but their ACKs are dropped. The sender retransmits the old 0…3: the receiver now expects seq 0 of the new frame and accepts the old 0 in its place. Wrong delivery (red box).',
+  'ex.sr-perdita.title': 'Selective Repeat: a lost frame',
+  'ex.sr-perdita.text':
+    'The same fault as in the Go-Back-N example: frame 2 is dropped. Frames 3, 4 and 5 are buffered and get their own ACK; only the timer of 2 expires, and only 2 is resent. When it arrives, the receiver delivers 2…5 together.',
+  'ex.sr-confronto.title': 'Go-Back-N versus Selective Repeat, with losses',
+  'ex.sr-confronto.text':
+    'It starts in Go-Back-N with 20 % of data frames lost and stops by itself after a minute: note Retransmitted and Useful efficiency. Then choose Selective Repeat in the protocol menu: the simulation restarts with the same losses (exactly the same frames are lost) and stops again after a minute, so the comparison is fair.',
+  'ex.sr-finestra-errata.title': 'Selective Repeat: window too large',
+  'ex.sr-finestra-errata.text':
+    'k = 3 (seq 0…7) and N = 5, above the safe maximum of 4. The receiver accepts frames 0…4 and moves its window to 5 6 7 0 1, but the ACKs are dropped. The sender retransmits the old frame 0: for the receiver seq 0 is inside the window, so it keeps it as if it were the new frame 8. Wrong delivery.',
 };

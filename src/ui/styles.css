@@ -482,12 +482,16 @@ input[type='checkbox'] {
 .stats {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.info-panel {
+  container-type: inline-size;
 }
 
 .stats div {
-  background: var(--surface);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 10px 14px;
@@ -527,26 +531,46 @@ input[type='checkbox'] {
   cursor: help;
 }
 
-.log {
-  padding: 14px 18px;
+/* riquadro abbastanza largo: tutto su una riga, contatori più compatti delle metriche */
+@container (min-width: 880px) {
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1.25fr)) repeat(8, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .stats div {
+    padding: 8px 10px;
+  }
+
+  .stats div:not(.metric) {
+    padding: 8px 6px 8px 8px;
+  }
+
+  .stats div:not(.metric) dt {
+    font-size: 0.6875rem;
+    line-height: 1.25;
+  }
+
+  .stats div:not(.metric) dd {
+    font-size: 1.25rem;
+  }
+
+  .stats .metric dd {
+    font-size: 1.4rem;
+  }
 }
 
-.log-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 8px;
-  font-size: 0.8125rem;
+/* statistiche e registro nello stesso riquadro, a schede */
+.info-panel {
+  padding: 14px 16px 16px;
 }
 
-.log-head label {
+.log-tools label {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.log h2,
 .params h2 {
   margin: 0;
   font-size: 1rem;
@@ -560,7 +584,7 @@ input[type='checkbox'] {
   font-family: var(--mono);
   font-size: 0.8125rem;
   line-height: 1.7;
-  max-height: 260px;
+  max-height: 220px;
   overflow-y: auto;
 }
 
@@ -1110,6 +1134,53 @@ input[type='checkbox'] {
   display: block;
 }
 
+.diagram-body {
+  position: relative;
+}
+
+/* frecce in sovrimpressione: alla fine (se la vista non segue) e all'inizio (se lontani) */
+.dg-jump {
+  position: absolute;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  cursor: pointer;
+}
+
+.dg-jump[hidden] {
+  display: none;
+}
+
+.dg-jump:hover {
+  background: var(--soft);
+}
+
+.dg-jump svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dg-jump-up {
+  top: 10px;
+}
+
+.dg-jump-down {
+  bottom: 12px;
+}
+
 .diagram-scroll {
   overflow-y: auto;
   overflow-x: hidden;
@@ -1117,4 +1188,116 @@ input[type='checkbox'] {
 
 .diagram-svg {
   display: block;
+}
+
+/* Scenario: azioni registrate, con la ✕ per cancellarle */
+.scenario-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.params .scenario-chip {
+  margin-bottom: 10px;
+}
+
+.scenario-chip[hidden] {
+  display: none;
+}
+
+.chip-clear {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chip-clear:hover {
+  background: var(--border);
+  color: var(--ink);
+}
+
+.chip-clear svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* Esempi: menu nella barra e riquadro "Cosa osservare" sopra l'area centrale */
+.examples-select {
+  width: 8.25rem;
+}
+
+.example-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 12px 14px 18px;
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.example-note[hidden] {
+  display: none;
+}
+
+.example-text {
+  flex: 1;
+}
+
+.example-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.example-note h2 {
+  margin: 2px 0 4px;
+  font-size: 1rem;
+}
+
+.example-note p:not(.example-kicker) {
+  margin: 0;
+  max-width: 75ch;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.try-list li + li {
+  margin-top: 6px;
+}
+
+.try-open {
+  height: 28px;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.example-note .example-done {
+  margin-top: 6px;
+  font-weight: 700;
+}
+
+.example-done[hidden] {
+  display: none;
 }

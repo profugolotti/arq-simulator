@@ -1,6 +1,7 @@
 import type { ProtocolId } from '../core';
 import { html, list, NS, section, setupTabs, svgEl, svgText, type Tr } from './help-dom';
 import type { MessageKey } from './i18n';
+import { exampleTitle, TRY_EXAMPLES } from './examples';
 
 /**
  * Diagrammi spazio-tempo dei tre protocolli con una perdita. Stesse convenzioni del simulatore:
@@ -199,9 +200,29 @@ export interface ProtocolHelpInput {
   a: string;
   n: number;
   u: string;
+  /** Apre l'esempio di un "Prova tu". */
+  onExample: (id: string) => void;
 }
 
 const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr'];
+
+/** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
+function tryList(p: ProtocolId, t: Tr, onExample: (id: string) => void): HTMLElement {
+  const ul = document.createElement('ul');
+  ul.className = 'try-list';
+  TRY_EXAMPLES[p].forEach((id, i) => {
+    const li = html('li', t(`ph.${p}.try${i + 1}` as MessageKey));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-small try-open';
+    btn.textContent = t('ph.try.open');
+    btn.setAttribute('aria-label', `${t('ph.try.open')}: ${t(exampleTitle(id))}`);
+    btn.addEventListener('click', () => onExample(id));
+    li.append(' ', btn);
+    ul.append(li);
+  });
+  return ul;
+}
 
 function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   const k = (s: string) => `ph.${p}.${s}` as MessageKey;
@@ -216,7 +237,7 @@ function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
     section(t, 'ph.seq.title', html('p', t(k('seq')))),
     section(t, 'ph.eff.title', ...eff),
     section(t, 'ph.pro.title', list(t, [k('pro'), k('con')])),
-    section(t, 'ph.try.title', list(t, [k('try1'), k('try2'), k('try3')])),
+    section(t, 'ph.try.title', tryList(p, t, input.onExample)),
   ];
 }
 

@@ -18,7 +18,13 @@ export const it = {
   'palette.contrasto': 'Alto contrasto',
   'tip.play': 'Avvia o ferma lo scorrere del tempo (barra spaziatrice)',
   'tip.step': 'Esegue solo il prossimo evento e si ferma (freccia destra)',
-  'tip.reset': 'Ricomincia con gli stessi parametri; le perdite casuali cambiano',
+  'tip.reset':
+    'Ricomincia con gli stessi parametri: le perdite casuali cambiano, salvo che ci siano azioni registrate (allora si ripete tutto identico)',
+  'scenario.one': 'Scenario: 1 azione registrata',
+  'scenario.count': 'Scenario: {n} azioni registrate',
+  'scenario.tip':
+    'Le tue azioni sui frame (elimina, accelera, rallenta) sono registrate: Ricomincia le ripete sugli stessi frame, anche cambiando protocollo, e il link le contiene',
+  'scenario.clear': 'Cancella le azioni registrate',
   'tip.speed': 'Velocità dell’animazione',
   'tip.legend': 'Legenda di colori e comandi (tasto ?)',
   'legend.open': 'Apri la legenda',
@@ -148,7 +154,7 @@ export const it = {
   'params.lossAck': 'Perdita ACK',
   'params.loss.help': 'Probabilità di perdita sul canale',
   'params.fixed': 'Fissato dal protocollo',
-  'params.resetNote': 'Protocollo, k, N, distanza e seme fanno ripartire la simulazione.',
+  'params.resetNote': 'Protocollo, k, N e distanza fanno ripartire la simulazione.',
   'params.copyLink': 'Copia link scenario',
   'params.linkCopied': 'Link copiato',
   'warn.safe': 'Finestra sicura: con k = {k} il limite è N = {safe}.',
@@ -285,8 +291,8 @@ export const it = {
     'Diagramma spazio-tempo della simulazione; il registro eventi riporta gli stessi fatti come testo',
   'dg.zoomIn': 'Ingrandisci la scala del tempo',
   'dg.zoomOut': 'Riduci la scala del tempo',
-  'dg.follow': 'Torna ad adesso',
-  'dg.follow.tip': 'Riprende a seguire l’istante corrente',
+  'dg.toStart': 'Torna all’inizio del diagramma',
+  'dg.toEnd': 'Vai alla fine: il diagramma torna a seguire la simulazione',
   'dg.export': 'Esporta SVG',
   'dg.export.tip': 'Salva tutto il diagramma, da t = 0 ad adesso, come immagine SVG',
   'dg.data': 'seq {seq}',
@@ -299,6 +305,7 @@ export const it = {
   'dg.note.receiver.outOfOrder': '{seq} scartato',
   'dg.note.receiver.outOfWindow': '{seq} fuori finestra',
   'dg.note.receiver.deliver': 'consegna #{from}…#{last}',
+  'dg.wrongShort': 'consegna errata',
   'dg.note.wrongDelivery': 'CONSEGNA ERRATA: {payload} al posto di {expected}',
   'dg.tip.sent': 'partito a t = {t} s',
   'dg.tip.arrived': 'arrivato a t = {t} s',
@@ -327,8 +334,46 @@ export const it = {
   'dg.explain.expected':
     'Il numero di sequenza che il receiver attende: accetta solo quello, gli altri li scarta.',
   'dg.header':
-    '{protocol} · k = {k} · N = {n} · a = {a} · timeout {to} s · perdita dati {ld} · perdita ACK {la} · seme {seed}',
+    '{protocol} · k = {k} · N = {n} · a = {a} · timeout {to} s · perdita dati {ld} · perdita ACK {la}',
   'dg.headerTime': 'Simulatore ARQ · diagramma spazio-tempo da t = 0 a t = {t} s',
+  'info.tabs': 'Statistiche e registro',
+  'info.stats': 'Statistiche',
+  'ex.menu': 'Esempi',
+  'ex.placeholder': 'Esempi…',
+  'ex.tip':
+    'Scenari pronti: parametri e azioni già impostati, con un riquadro che spiega cosa osservare',
+  'ex.observe': 'Cosa osservare',
+  'ex.close': 'Chiudi la spiegazione dell’esempio',
+  'ph.try.open': '▶ Guarda l’esempio',
+  'ex.done':
+    'Fine dell’esempio: la simulazione è in pausa, così puoi studiarla con calma. Avvia per proseguire.',
+  'ex.saw-distanza.title': 'Stop-and-Wait: quanto conta la distanza',
+  'ex.saw-distanza.text':
+    'Con a = 1 il sender trasmette per un terzo del ciclo: U teorico 33 %. Porta la Distanza (in frame) a 12 nel pannello Parametri: il frame occupa una parte sempre più piccola del ciclo e U scende al 4 %.',
+  'ex.saw-frame-perso.title': 'Stop-and-Wait: un frame perso',
+  'ex.saw-frame-perso.text':
+    'Il frame dati 1 viene eliminato a metà strada. Il receiver non riceve nulla e non risponde: il timer del sender scade e il frame 1 riparte (bordo tratteggiato nel diagramma).',
+  'ex.saw-ack-perso.title': 'Stop-and-Wait: un ACK perso',
+  'ex.saw-ack-perso.text':
+    'Il frame 1 arriva, ma il suo ACK viene eliminato. Al timeout il sender ritrasmette il frame 1: il receiver lo riconosce come duplicato, lo scarta e ripete l’ACK.',
+  'ex.gbn-finestra.title': 'Go-Back-N: quanto conta la finestra',
+  'ex.gbn-finestra.text':
+    'Con N = 1 Go-Back-N si comporta come Stop-and-Wait: U teorico circa 8 %. Porta la Finestra N fino a 7 e guarda crescere U teorico e Utilizzo misurato.',
+  'ex.gbn-perdita.title': 'Go-Back-N: un frame perso in mezzo alla finestra',
+  'ex.gbn-perdita.text':
+    'Il frame 2 viene eliminato. I frame 3, 4 e 5 arrivano fuori ordine: il receiver li scarta e ripete l’ACK 1 (dup). Al timeout il sender ritrasmette il 2 e tutti quelli dopo.',
+  'ex.gbn-finestra-errata.title': 'Go-Back-N: finestra troppo grande',
+  'ex.gbn-finestra-errata.text':
+    'k = 2 (seq 0…3) e N = 4, uno oltre il massimo sicuro. Il receiver accetta i frame 0…3, ma i loro ACK vengono eliminati. Il sender ritrasmette i vecchi 0…3: il receiver ora attende il seq 0 del frame nuovo e accetta il vecchio 0 al suo posto. Consegna errata (casella rossa).',
+  'ex.sr-perdita.title': 'Selective Repeat: un frame perso',
+  'ex.sr-perdita.text':
+    'Lo stesso guasto dell’esempio Go-Back-N: il frame 2 viene eliminato. I frame 3, 4 e 5 vanno nel buffer e ricevono il loro ACK; scade solo il timer del 2, che riparte da solo. Quando arriva, il receiver consegna 2…5 insieme.',
+  'ex.sr-confronto.title': 'Go-Back-N contro Selective Repeat, con perdite',
+  'ex.sr-confronto.text':
+    'Parte in Go-Back-N con il 20 % dei frame dati persi e si ferma da sola dopo un minuto: annota Ritrasmessi ed Efficienza utile. Poi scegli Selective Repeat nel menu del protocollo: la simulazione riparte con le stesse perdite (si perdono proprio gli stessi frame) e si ferma di nuovo dopo un minuto, così il confronto è equo.',
+  'ex.sr-finestra-errata.title': 'Selective Repeat: finestra troppo grande',
+  'ex.sr-finestra-errata.text':
+    'k = 3 (seq 0…7) e N = 5, oltre il massimo sicuro 4. Il receiver accetta i frame 0…4 e sposta la finestra su 5 6 7 0 1, ma gli ACK vengono eliminati. Il sender ritrasmette il vecchio frame 0: per il receiver il seq 0 è dentro la finestra e lo tiene come se fosse il nuovo frame 8. Consegna errata.',
 };
 
 export type MessageKey = keyof typeof it;

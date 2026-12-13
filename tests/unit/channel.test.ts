@@ -102,4 +102,13 @@ describe('Channel', () => {
     scheduler.runUntil(5000);
     expect(log.map((l) => l.split(':')[0])).toEqual(['lost', 'arrive']);
   });
+
+  it('conta le trasmissioni di ogni frame per stazione, tipo e colonna', () => {
+    const { ch } = setup();
+    const a = ch.transmit('sender', { kind: 'data', seq: 0 }, 0);
+    const b = ch.transmit('sender', { kind: 'data', seq: 0 }, 0);
+    const c = ch.transmit('receiver', { kind: 'ack', seq: 0 }, 0);
+    const d = ch.transmit('sender', { kind: 'data', seq: 1 }, 1);
+    expect([a.attempt, b.attempt, c.attempt, d.attempt]).toEqual([1, 2, 1, 1]);
+  });
 });

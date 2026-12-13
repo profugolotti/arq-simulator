@@ -23,7 +23,13 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
   await expect(page.locator('#time')).toHaveText('t = 0,00 s');
   await page.getByRole('button', { name: 'Avvia' }).click();
   await expect(page.locator('#time')).not.toHaveText('t = 0,00 s');
+  // statistiche e registro condividono un riquadro: il registro è nella seconda scheda
+  await expect(page.locator('#log')).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: 'Sender' })).toBeHidden();
+  await page.getByRole('tab', { name: 'Registro eventi' }).click();
   await expect(page.locator('#log li').first()).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Sender' })).toBeVisible();
+  await expect(page.locator('#stats')).toBeHidden();
   await page.getByRole('button', { name: 'Pausa' }).click();
   const t = await page.locator('#time').textContent();
   await page.waitForTimeout(300);
@@ -56,6 +62,62 @@ test('clic sinistro elimina un frame, clic destro lo accelera', async ({ page })
   await expect(page.locator('#log')).toContainText('accelerato');
   await frames.first().click({ button: 'middle' });
   await expect(page.locator('#log')).toContainText('rallentato');
+
+  // le azioni sono registrate nello scenario (anche nel link) e Ricomincia le ripete
+  await expect(page.locator('#scenario')).toHaveText('Scenario: 3 azioni registrate');
+  expect(page.url()).toMatch(/[#&]x=xd0\.1\.\d+_fd1\.1\.\d+_sd1\.1\.\d+/);
+  await page.getByRole('button', { name: 'Ricomincia' }).click();
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(stat(page, 'Eliminati')).toHaveText('1');
+  await expect(page.locator('#log')).toContainText('rallentato');
+  await page.getByRole('button', { name: 'Pausa' }).click();
+  // la ✕ le cancella: Ricomincia torna a partire pulito
+  await page.getByRole('button', { name: 'Cancella le azioni registrate' }).click();
+  await expect(page.locator('#scenario')).toBeHidden();
+  expect(page.url()).not.toMatch(/[#&]x=/);
+});
+
+test('menu Esempi, riquadro "Cosa osservare" e "Prova tu"', async ({ page }) => {
+  await page.goto('/#p=saw&v=8');
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('gbn-perdita');
+  const note = page.locator('#example-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('Go-Back-N: un frame perso in mezzo alla finestra');
+  await expect(page.locator('#protocol')).toHaveValue('gbn');
+  await expect(page.getByRole('tab', { name: 'Diagramma' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(page.url()).toContain('es=gbn-perdita');
+  expect(page.url()).toContain('vista=d');
+  // la velocità resta quella scelta
+  await expect(page.locator('#speed')).toHaveValue('8');
+  await expect(stat(page, 'Eliminati')).toHaveText('1');
+  expect((await new AxeBuilder({ page }).include('#example-note').analyze()).violations).toEqual(
+    [],
+  );
+
+  // a fenomeno concluso si ferma da solo, per lasciare il tempo di studiarlo
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#time')).toHaveText('t = 12,00 s');
+  await expect(page.getByRole('button', { name: 'Avvia' })).toBeVisible();
+
+  // il link riapre l'esempio con il suo riquadro
+  await page.reload();
+  await expect(note).toContainText('Go-Back-N: un frame perso');
+  await page.getByRole('button', { name: 'Chiudi la spiegazione dell’esempio' }).click();
+  await expect(note).toBeHidden();
+  expect(page.url()).not.toContain('es=');
+
+  // "Prova tu" nella spiegazione delle tecniche apre l'esempio corrispondente
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  await page.getByRole('tab', { name: 'Selective Repeat' }).click();
+  await page
+    .getByRole('button', { name: /Guarda l’esempio: Selective Repeat: finestra troppo grande/ })
+    .click();
+  await expect(page.locator('#protocol-help')).not.toBeVisible();
+  await expect(note).toContainText('Selective Repeat: finestra troppo grande');
+  await expect(stat(page, 'Errori consegna')).not.toHaveText('0', { timeout: 15_000 });
 });
 
 test('passare da Stop-and-Wait a Go-Back-N ripristina k e N scelti', async ({ page }) => {
@@ -293,23 +355,30 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   // i comandi del diagramma stanno sulla riga delle schede e solo in questa vista
   await expect(page.getByRole('button', { name: 'Esporta SVG' })).toBeVisible();
 
-  // scorrendo all'indietro la vista smette di seguire; "Torna ad adesso" la riattiva
+  // scorrendo all'indietro la vista smette di seguire: la freccia in basso torna alla fine,
+  // quella in alto (lontano dall'inizio) torna a t = 0
   await page.waitForTimeout(2500);
   await page.getByRole('button', { name: 'Pausa' }).click();
-  const follow = page.getByRole('button', { name: 'Torna ad adesso' });
-  await expect(follow).toBeHidden();
-  await page.locator('#diagram-scroll').evaluate((e) => (e.scrollTop = 0));
+  const toEnd = page.getByRole('button', { name: /Vai alla fine/ });
+  const toStart = page.getByRole('button', { name: 'Torna all’inizio del diagramma' });
+  await expect(toEnd).toBeHidden();
   await page.getByRole('button', { name: 'Ingrandisci la scala del tempo' }).click();
-  await expect(follow).toBeVisible();
-  await follow.click();
-  await expect(follow).toBeHidden();
+  await page.getByRole('button', { name: 'Ingrandisci la scala del tempo' }).click();
+  await page.getByRole('button', { name: 'Ingrandisci la scala del tempo' }).click();
+  await expect(toStart).toBeVisible();
+  await toStart.click();
+  await expect(page.locator('#diagram-scroll')).toHaveJSProperty('scrollTop', 0);
+  await expect(toEnd).toBeVisible();
+  await expect(toStart).toBeHidden();
+  await toEnd.click();
+  await expect(toEnd).toBeHidden();
 
   // esportazione: SVG autonomo con i colori della palette scritti nel file
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Esporta SVG' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('arq-gbn-seed1.svg');
+  expect(download.suggestedFilename()).toBe('arq-gbn-diagramma.svg');
   const path = await download.path();
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(path, 'utf-8');

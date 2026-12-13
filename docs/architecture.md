@@ -40,8 +40,26 @@ un evento `delivered` con `correct: false`.
   (`Channel.lastTxEnd`), non quando entra in coda: come nel libro, "il timer parte quando il frame
   è stato trasmesso".
 - La sorte di un frame si decide all'invio: regole di guasto programmate (`addFault`), poi la
-  perdita casuale con l'RNG con seme. Un frame perso sparisce a metà strada, così è visibile.
+  perdita casuale. Un frame perso sparisce a metà strada, così è visibile.
+- La perdita casuale non segue l'ordine degli invii: per ogni frame si ricava un generatore
+  dal seme e dalla sua identità (stazione, tipo, colonna, n-esima trasmissione: `Flight.attempt`)
+  con `Rng.fork`. Con lo stesso seme Go-Back-N e Selective Repeat perdono gli stessi frame.
 - Comandi utente: `drop(id)` elimina, `retime(id, fattore)` accelera o rallenta (può riordinare).
+
+## Scenari ed esempi (F3c)
+
+Uno scenario è una lista di `ScenarioAction` (`src/core/scenario.ts`): elimina, accelera o
+rallenta il frame identificato da tipo, colonna e n-esima trasmissione, quando ha percorso una
+certa frazione del suo viaggio (0 = inizio della trasmissione, 1 = arrivo). Non c'è l'istante
+virtuale né l'id del volo: così la stessa azione vale anche cambiando protocollo.
+`Simulation.setScript` le applica quando il frame parte; più azioni sullo stesso frame si
+applicano in ordine, ognuna sul viaggio già modificato dalle precedenti, come quando le ha fatte
+l'utente. La UI registra ogni azione dell'utente (`actionOf`) e la mette nel link (`x=`, forma
+compatta `xd3.1.500`).
+
+Gli esempi (`src/ui/examples.ts`) sono link con un testo "Cosa osservare"; quelli con una
+consegna errata eliminano gli ACK di proposito, così il fenomeno avviene sempre.
+`tests/unit/examples.test.ts` verifica che ogni esempio mostri ciò che promette.
 
 ## Eventi
 

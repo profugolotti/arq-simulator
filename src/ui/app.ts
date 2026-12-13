@@ -1,5 +1,7 @@
 import {
+  actionOf,
   isWindowUnsafe,
+  type ActionOp,
   MetricsMeter,
   modulus,
   propagationRatio,
@@ -20,6 +22,7 @@ import { PalettePicker } from './palette-picker';
 import { buildLegend } from './legend';
 import { buildDistanceHelp } from './distance-help';
 import { buildProtocolHelp } from './protocol-help';
+import { EXAMPLES, exampleById, exampleText, exampleTitle } from './examples';
 import { DiagramModel } from './diagram-model';
 import {
   DiagramView,
@@ -178,6 +181,9 @@ export class App {
   private diagram!: DiagramModel;
   private diagramView!: DiagramView;
   private view: 'windows' | 'diagram' = 'windows';
+  private selectView!: (view: 'windows' | 'diagram') => void;
+  /** Istante in cui fermarsi da soli: la fine dell'esempio aperto. */
+  private stopAt: number | undefined;
   private dg = { zoom: ZOOM_INITIAL };
   private paramInputs = new Map<
     string,
@@ -187,13 +193,14 @@ export class App {
   constructor() {
     this.ui = decodeState(location.hash);
     this.stage = new Stage($('stage-host'), {
-      drop: (id) => this.sim.dropFlight(id),
-      retime: (id, factor) => this.sim.retimeFlight(id, factor),
+      drop: (id) => this.userAction(id, 'drop'),
+      retime: (id, factor) => this.userAction(id, factor > 1 ? 'faster' : 'slower'),
     });
     this.stage.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.buildParams();
     this.bindControls();
     this.bindDiagram();
+    this.buildExamplesMenu();
     this.applyPalette();
     this.placeRowLabels();
     this.applyLang();
@@ -201,6 +208,7 @@ export class App {
     // (così uno scenario condiviso si ripete identico).
     if (!new URLSearchParams(location.hash.replace(/^#/, '')).has('s')) this.newSeed();
     this.restart();
+    this.showExample();
     requestAnimationFrame((ts) => this.frame(ts));
   }
 
@@ -209,6 +217,93 @@ export class App {
   }
 
   // ---- simulazione ---------------------------------------------------------------
+
+  /** Azione dell'utente su un frame: si esegue e si registra nello scenario. */
+  private userAction(id: number, op: ActionOp): void {
+    const f = this.sim.snapshot().flights.find((x) => x.id === id);
+    if (!f) return;
+    const action = actionOf(f, this.sim.now, op);
+    const ok =
+      op === 'drop'
+        ? this.sim.dropFlight(id)
+        : this.sim.retimeFlight(id, op === 'faster' ? 2 : 0.5);
+    if (!ok) return;
+    this.ui.actions.push(action);
+    this.showScenario();
+    this.updateUrl();
+  }
+
+  /**
+   * Apre un esempio: parametri, azioni e vista dal suo link; palette, lingua e velocità restano
+   * quelle in uso. Parte subito.
+   */
+  private loadExample(id: string): void {
+    const ex = exampleById(id);
+    if (!ex) return;
+    const next = decodeState('#' + ex.hash);
+    this.ui = {
+      ...next,
+      palette: this.ui.palette,
+      lang: this.ui.lang,
+      speed: this.ui.speed,
+      example: id,
+    };
+    $<HTMLSelectElement>('protocol').value = this.ui.config.protocol;
+    this.selectView(this.ui.view);
+    this.restart();
+    this.showExample();
+    this.setPlaying(true);
+  }
+
+  /** Riquadro "Cosa osservare" dell'esempio aperto. */
+  private showExample(): void {
+    const ex = exampleById(this.ui.example);
+    $('example-note').hidden = !ex;
+    if (!ex) return;
+    $('example-title').dataset.i18n = exampleTitle(ex.id);
+    $('example-body').dataset.i18n = exampleText(ex.id);
+    $('example-title').textContent = this.t(exampleTitle(ex.id));
+    $('example-body').textContent = this.t(exampleText(ex.id));
+  }
+
+  /** Voci del menu Esempi, raggruppate per protocollo. */
+  private buildExamplesMenu(): void {
+    const menu = $<HTMLSelectElement>('examples');
+    for (const p of ['saw', 'gbn', 'sr'] as const) {
+      const group = document.createElement('optgroup');
+      group.dataset.i18nLabel = `protocol.${p}`;
+      group.label = this.t(`protocol.${p}`);
+      for (const ex of EXAMPLES.filter((e) => e.protocol === p)) {
+        const o = document.createElement('option');
+        o.value = ex.id;
+        o.dataset.i18n = exampleTitle(ex.id);
+        o.textContent = this.t(exampleTitle(ex.id));
+        group.append(o);
+      }
+      menu.append(group);
+    }
+    menu.addEventListener('change', () => {
+      const id = menu.value;
+      // il menu torna sulla voce "Esempi…": è un elenco di comandi, non uno stato
+      menu.value = '';
+      this.loadExample(id);
+    });
+    $('example-close').addEventListener('click', () => {
+      this.ui.example = undefined;
+      this.stopAt = undefined;
+      this.showExample();
+      this.updateUrl();
+      menu.focus();
+    });
+  }
+
+  /** Contatore delle azioni registrate accanto ai comandi. */
+  private showScenario(): void {
+    const n = this.ui.actions.length;
+    $('scenario').hidden = n === 0;
+    $('scenario-count').textContent =
+      n === 1 ? this.t('scenario.one') : this.t('scenario.count', { n });
+  }
 
   private newSeed(): void {
     this.ui.config.seed = Math.floor(Math.random() * 1_000_000);
@@ -234,6 +329,12 @@ export class App {
     this.entries = [];
     $('log').replaceChildren();
     this.stage.resetView();
+    // con un esempio aperto, a ogni ripartenza ci si ferma di nuovo alla sua conclusione
+    this.stopAt = exampleById(this.ui.example)?.stopAt;
+    $('example-done').hidden = true;
+    // le azioni registrate si ripetono sugli stessi frame (prima dei primi invii)
+    this.sim.setScript(this.ui.actions);
+    this.showScenario();
     // sorgente sempre pronta: la finestra si riempie da sola, il ritmo lo dà la velocità
     this.sim.setAutoEmission(true);
     this.refreshParams();
@@ -330,7 +431,16 @@ export class App {
   private frame(ts: number): void {
     const dt = this.lastTs ? Math.min(100, ts - this.lastTs) : 0;
     this.lastTs = ts;
-    if (this.playing) this.sim.advanceBy(dt * this.ui.speed * TIME_SCALE);
+    if (this.playing) {
+      const target = this.sim.now + dt * this.ui.speed * TIME_SCALE;
+      if (this.stopAt !== undefined && target >= this.stopAt) {
+        // fine dell'esempio: si ferma esattamente lì, per lasciare il tempo di studiarlo
+        this.sim.advanceTo(this.stopAt);
+        this.stopAt = undefined;
+        this.setPlaying(false);
+        $('example-done').hidden = false;
+      } else this.sim.advanceTo(target);
+    }
     this.render();
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -394,17 +504,29 @@ export class App {
   private bindDiagram(): void {
     const scroller = $('diagram-scroll');
     scroller.style.height = `${G.height}px`;
-    this.diagramView = new DiagramView(scroller, $('diagram-head'), (follow) => {
-      $('dg-follow').hidden = follow;
+    this.diagramView = new DiagramView(scroller, $('diagram-head'), (nav) => {
+      $('dg-to-end').hidden = !nav.toEnd;
+      $('dg-to-start').hidden = !nav.toStart;
     });
     const tabs = [
       $<HTMLButtonElement>('view-tab-windows'),
       $<HTMLButtonElement>('view-tab-diagram'),
     ];
-    setupTabs(tabs, [$('view-windows'), $('view-diagram')], 0, (i) => {
+    const onView = (i: number) => {
       this.view = i === 0 ? 'windows' : 'diagram';
+      this.ui.view = this.view;
       $('view-tools').hidden = i === 0;
+    };
+    const select = setupTabs(tabs, [$('view-windows'), $('view-diagram')], 0, (i) => {
+      onView(i);
+      this.updateUrl();
     });
+    this.selectView = (view) => {
+      const i = view === 'diagram' ? 1 : 0;
+      select(i);
+      onView(i);
+    };
+    this.selectView(this.ui.view);
     const zoom = (delta: number) => {
       const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, this.dg.zoom + delta));
       if (next === this.dg.zoom) return;
@@ -415,7 +537,8 @@ export class App {
     };
     $('dg-zoom-in').addEventListener('click', () => zoom(1));
     $('dg-zoom-out').addEventListener('click', () => zoom(-1));
-    $('dg-follow').addEventListener('click', () => this.diagramView.setFollow(true));
+    $('dg-to-end').addEventListener('click', () => this.diagramView.toEnd());
+    $('dg-to-start').addEventListener('click', () => this.diagramView.toStart());
     $('dg-export').addEventListener('click', () => this.exportSvg());
   }
 
@@ -433,7 +556,6 @@ export class App {
         to: formatSeconds(c.timeout, lang, 1),
         ld: formatPercent(c.channel.lossData, lang),
         la: formatPercent(c.channel.lossAck, lang),
-        seed: c.seed,
       }),
     ];
     const text = exportDiagram(
@@ -447,7 +569,7 @@ export class App {
     const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `arq-${c.protocol}-seed${c.seed}.svg`;
+    a.download = `arq-${c.protocol}-diagramma.svg`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -598,9 +720,16 @@ export class App {
     });
     $('reset').addEventListener('click', () => {
       this.setPlaying(false);
-      // nuovo seme: perdite diverse a ogni ripartenza; il link registra quello in uso
-      this.newSeed();
+      // senza azioni registrate, nuovo seme: perdite diverse a ogni ripartenza. Con uno scenario
+      // si ripete tutto identico, perdite casuali comprese. Il link registra il seme in uso.
+      if (this.ui.actions.length === 0) this.newSeed();
       this.restart();
+    });
+    $('scenario-clear').addEventListener('click', () => {
+      this.ui.actions = [];
+      this.showScenario();
+      this.updateUrl();
+      $('reset').focus();
     });
 
     const speed = $<HTMLSelectElement>('speed');
@@ -651,6 +780,13 @@ export class App {
       );
 
     $('export').addEventListener('click', () => this.exportLog());
+    // statistiche e registro condividono un riquadro: si sceglie con le schede
+    setupTabs(
+      [$<HTMLButtonElement>('info-tab-stats'), $<HTMLButtonElement>('info-tab-log')],
+      [$('info-stats'), $('info-log')],
+      0,
+      (i) => ($('log-tools').hidden = i === 0),
+    );
     $('copy-link').addEventListener('click', () => {
       void navigator.clipboard?.writeText(location.href).then(() => {
         $('copy-link').textContent = this.t('params.linkCopied');
@@ -813,6 +949,9 @@ export class App {
     document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((e) => {
       e.title = this.t(e.dataset.i18nTitle as MessageKey);
     });
+    document.querySelectorAll<HTMLOptGroupElement>('[data-i18n-label]').forEach((e) => {
+      e.label = this.t(e.dataset.i18nLabel as MessageKey);
+    });
     this.setPlaying(this.playing);
     this.palettePicker.update(this.ui.palette, (k) => this.t(k));
   }
@@ -852,6 +991,10 @@ export class App {
         a: oneDecimal(a, lang),
         n: c.window,
         u: formatPercent(theoreticalUtilization(c.window, a), lang),
+        onExample: (id) => {
+          $<HTMLDialogElement>('protocol-help').close();
+          this.loadExample(id);
+        },
       }),
     );
     const dialog = $<HTMLDialogElement>('protocol-help');
@@ -867,7 +1010,7 @@ export class App {
     const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `arq-${this.sim.config.protocol}-seed${this.sim.config.seed}.json`;
+    a.download = `arq-${this.sim.config.protocol}-registro.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
