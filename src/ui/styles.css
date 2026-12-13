@@ -425,6 +425,18 @@ input[type='checkbox'] {
   stroke: var(--ink);
 }
 
+/* etichetta temporanea sotto una casella del receiver (duplicato scartato) */
+.dup-note text {
+  text-anchor: start;
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
 .timer .track {
   fill: var(--surface);
   stroke: var(--track);

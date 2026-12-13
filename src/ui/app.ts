@@ -12,7 +12,7 @@ import { G, flightY, initialAnchor, reanchor, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes, type PaletteId } from './palettes';
 import { buildLegend } from './legend';
-import { Stage, type Ghost } from './stage';
+import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -122,6 +122,7 @@ export class App {
   private anchors = new Map<number, Anchor>();
   private lastFlight = new Map<number, Flight>();
   private ghosts: Ghost[] = [];
+  private notes: Note[] = [];
   private wrong = new Set<number>();
   private deliveredCount = 0;
   private entries: LogEntry[] = [];
@@ -172,6 +173,7 @@ export class App {
     this.anchors.clear();
     this.lastFlight.clear();
     this.ghosts = [];
+    this.notes = [];
     this.wrong.clear();
     this.deliveredCount = 0;
     this.entries = [];
@@ -215,6 +217,19 @@ export class App {
         this.forget(e.flight.id);
         break;
       }
+      case 'trace':
+        // il receiver scarta un duplicato e ripete l'ACK: lo si segnala sotto la sua casella.
+        // Si tiene solo l'ultimo, così in una raffica le etichette non si sovrappongono.
+        if (e.code === 'receiver.duplicate' && e.params.abs !== undefined) {
+          this.notes = [
+            {
+              column: Number(e.params.abs),
+              text: this.t('stage.duplicate', { seq: e.params.seq }),
+              until: e.t + Math.max(1200, this.sim.config.channel.propagationDelay * 0.8),
+            },
+          ];
+        }
+        break;
       case 'delivered':
         if (!e.correct) this.wrong.add(this.deliveredCount);
         this.deliveredCount++;
@@ -241,12 +256,14 @@ export class App {
     const snap = this.sim.snapshot();
     const now = snap.now;
     this.ghosts = this.ghosts.filter((g) => g.until > now);
+    this.notes = this.notes.filter((n) => n.until > now);
     const c = this.sim.config;
     this.stage.render({
       snap,
       seqBits: c.seqBits,
       anchors: this.anchors,
       ghosts: this.ghosts,
+      notes: this.notes,
       wrong: this.wrong,
       windowLabel: this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 }),
       frameLabel: (f) =>

@@ -10,7 +10,7 @@ export const G = {
   frameH: 44,
   senderY: 84,
   receiverY: 460,
-  height: 540,
+  height: 550,
   gutter: 120,
 } as const;
 

@@ -148,3 +148,13 @@ test('i comandi hanno un suggerimento', async ({ page }) => {
   await page.locator('#lang').selectOption('en');
   await expect(page.locator('#step')).toHaveAttribute('title', /next event/);
 });
+
+test('un duplicato al receiver viene segnalato sopra la casella', async ({ page }) => {
+  // tutti gli ACK persi: il sender ritrasmette, il receiver scarta e ripete l'ACK
+  await page.goto('/#p=sr&la=1&v=4&s=1');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('.dup-note text').first()).toHaveText(/già ricevuto → ACK \d/, {
+    timeout: 10_000,
+  });
+  await expect(page.locator('#log')).toContainText('scartato, ripete l’ACK');
+});

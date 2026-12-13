@@ -104,7 +104,9 @@ export const en: Messages = {
   'trace.sender.timeout': 'TIMEOUT on frame #{abs}',
   'trace.receiver.accept': 'DATA seq {seq} accepted as #{abs}',
   'trace.receiver.buffer': 'DATA seq {seq} out of order: buffered as #{abs}',
-  'trace.receiver.duplicate': 'DATA seq {seq} duplicate: repeats the ACK',
+  'trace.receiver.duplicate':
+    'DATA seq {seq} already received (#{abs}): discarded, repeats ACK {seq}',
+  'stage.duplicate': 'already received → ACK {seq}',
   'trace.receiver.outOfOrder': 'DATA seq {seq} out of order: discarded',
   'trace.receiver.outOfWindow': 'DATA seq {seq} outside the window: ignored',
   'trace.receiver.deliver': 'delivers to the upper layer #{from}…#{last}',

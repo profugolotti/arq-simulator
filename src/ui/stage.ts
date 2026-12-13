@@ -27,11 +27,19 @@ export interface Ghost {
   reason: 'lost' | 'dropped';
 }
 
+/** Breve etichetta sotto una casella del receiver (per esempio un duplicato). */
+export interface Note {
+  column: number;
+  text: string;
+  until: number;
+}
+
 export interface StageInput {
   snap: Snapshot;
   seqBits: number;
   anchors: ReadonlyMap<number, Anchor>;
   ghosts: readonly Ghost[];
+  notes: readonly Note[];
   wrong: ReadonlySet<number>;
   /** Etichette già tradotte. */
   windowLabel: string;
@@ -63,7 +71,7 @@ export class Stage {
   private receiverWin: SVGRectElement;
   private winLabel: SVGTextElement;
   private gutterMask: SVGRectElement;
-  private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'timer', Keyed>;
+  private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'note' | 'timer', Keyed>;
   private viewX = -VIEW_PAD;
   private viewTarget = -VIEW_PAD;
   private slide: { from: number; start: number } | null = null;
@@ -87,7 +95,14 @@ export class Stage {
     // copre la colonna delle etichette SENDER/RECEIVER: le caselle scorrono "sotto"
     this.gutterMask = el('rect', { class: 'gutter-mask', y: 0, height: G.height }, this.svg);
     const pool = (): Keyed => ({ map: new Map(), used: new Set() });
-    this.pools = { sSlot: pool(), rSlot: pool(), flight: pool(), ghost: pool(), timer: pool() };
+    this.pools = {
+      sSlot: pool(),
+      rSlot: pool(),
+      flight: pool(),
+      ghost: pool(),
+      note: pool(),
+      timer: pool(),
+    };
     host.appendChild(this.svg);
     // il menu contestuale e lo scroll col tasto centrale disturberebbero accelera/rallenta
     this.svg.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -288,6 +303,19 @@ export class Stage {
       g.setAttribute('transform', `translate(${colX(gh.flight.column) + 1} ${gh.y})`);
     }
     this.end('ghost');
+
+    this.begin('note');
+    for (const n of input.notes) {
+      const g = this.take('note', `${n.column}:${n.until}`, () => {
+        const g = el('g', { class: 'dup-note' }, this.gFlights);
+        el('text', { x: 0, y: 0 }, g);
+        return g;
+      });
+      (g.firstChild as SVGTextElement).textContent = n.text;
+      // sotto la casella del receiver, allineata al suo bordo sinistro
+      g.setAttribute('transform', `translate(${colX(n.column)} ${G.receiverY + G.slotH + 25})`);
+    }
+    this.end('note');
   }
 
   private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
