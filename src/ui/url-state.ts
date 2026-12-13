@@ -7,8 +7,10 @@ import {
   transmissionTimeFor,
 } from './distance';
 import {
+  ADVANCED_MAX,
   decodeActions,
   defaultConfig,
+  JITTER_MAX,
   encodeActions,
   type ProtocolId,
   type ScenarioAction,
@@ -39,6 +41,10 @@ export const defaultUiState: UiState = {
       propagationDelay: PROPAGATION_DELAY,
       transmissionTime: transmissionTimeFor(DISTANCE.initial),
       ackTransmissionTime: 0,
+      // canale avanzato spento: nel link compaiono solo i valori diversi da zero
+      jitter: 0,
+      reorder: 0,
+      duplicate: 0,
     },
     // poco più del tempo di andata e ritorno: dopo una perdita si aspetta poco
     timeout: autoTimeout(DISTANCE.initial),
@@ -69,7 +75,11 @@ export function encodeState(s: UiState): string {
     lang: s.lang,
     v: String(s.speed),
   });
-  // solo se servono, per tenere corti i link senza scenario
+  // solo se servono, per tenere corti i link senza scenario (e uguali a quelli di prima di F4)
+  const ch = c.channel;
+  if ((ch.jitter ?? 0) > 0) q.set('j', String(ch.jitter));
+  if ((ch.reorder ?? 0) > 0) q.set('r', String(ch.reorder));
+  if ((ch.duplicate ?? 0) > 0) q.set('d', String(ch.duplicate));
   if (s.actions.length) q.set('x', encodeActions(s.actions));
   if (s.view === 'diagram') q.set('vista', 'd');
   if (s.example) q.set('es', s.example);
@@ -104,6 +114,9 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
         transmissionTime: transmissionTimeFor(a),
         lossData: num('ld', c.channel.lossData, 0, 1),
         lossAck: num('la', c.channel.lossAck, 0, 1),
+        jitter: num('j', c.channel.jitter ?? 0, 0, JITTER_MAX),
+        reorder: num('r', c.channel.reorder ?? 0, 0, ADVANCED_MAX),
+        duplicate: num('d', c.channel.duplicate ?? 0, 0, ADVANCED_MAX),
       },
     },
     palette: pal && paletteIds.includes(pal) ? pal : base.palette,

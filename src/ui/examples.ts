@@ -16,6 +16,8 @@ export interface Example {
    * lasciare il tempo di studiarlo. Assente negli esempi in cui si cambiano i parametri.
    */
   stopAt?: number;
+  /** Esempio del canale avanzato: nel menu sta nel suo gruppo, non in quello del protocollo. */
+  advanced?: boolean;
 }
 
 /** "elimina gli ACK delle colonne from…to alla prima trasmissione, a metà strada" */
@@ -75,6 +77,39 @@ export const EXAMPLES: Example[] = [
     hash: `p=sr&k=3&n=5&a=2&${NO_LOSS}&x=${dropAcks(0, 4)}&vista=d`,
     // subito dopo la consegna errata (12,75 s)
     stopAt: 13_000,
+  },
+  // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
+  {
+    id: 'saw-jitter',
+    protocol: 'saw',
+    advanced: true,
+    hash: `p=saw&a=5.5&to=3500&ld=0&la=0&j=0.5&s=1&vista=d`,
+    // timeout prematuro (3,8 s), duplicato scartato (4,9 s), ACK ripetuto ignorato (6,3 s)
+    stopAt: 6_500,
+  },
+  {
+    id: 'adv-riordino',
+    protocol: 'gbn',
+    advanced: true,
+    hash: `p=gbn&k=4&n=4&a=5.5&ld=0&la=0&r=0.3&s=2`,
+    // un minuto, per leggere le statistiche
+    stopAt: 60_000,
+  },
+  {
+    id: 'adv-copie',
+    protocol: 'sr',
+    advanced: true,
+    hash: `p=sr&k=4&n=4&a=5.5&ld=0&la=0&d=0.3&s=4&vista=d`,
+    // copia scartata dal receiver (2,2 s), ACK copiato ignorato dal sender (3,7 s)
+    stopAt: 4_000,
+  },
+  {
+    id: 'sr-giro',
+    protocol: 'sr',
+    advanced: true,
+    hash: `p=sr&k=3&n=4&a=5.5&ld=0&la=0&r=0.3&s=6&vista=d`,
+    // il vecchio frame 0 entra nel buffer come #8 (7,06 s) ed è consegnato (7,14 s)
+    stopAt: 7_500,
   },
 ];
 

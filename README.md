@@ -7,7 +7,7 @@ Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F2**: motore e interfaccia grafica completi. Prossima fase: diagramma spazio-tempo, metriche e scenari (F3).
+> Stato: **fase F4**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari e canale avanzato. Prossima fase: TCP minimo (F5).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -41,13 +41,16 @@ npm run build        # sito statico in dist/
   partono dai "Prova tu" della spiegazione delle tecniche.
 - **Copia link scenario**: il link contiene protocollo, parametri, seme, azioni registrate, vista,
   palette e lingua. Chi lo apre ritrova lo stesso esperimento.
+- La sezione **Canale avanzato** (in fondo ai Parametri) aggiunge jitter, riordino e copie dei
+  frame e degli ACK: si vedono timeout prematuri, frame fuori ordine e, con finestre al limite,
+  numeri di sequenza che fanno il giro. Gli esempi relativi stanno nel gruppo "Canale avanzato".
 - Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.
 
 ## Struttura
 
 ```text
 src/core/       motore: scheduler a eventi, orologio virtuale, RNG con seme, protocolli (senza DOM)
-src/channel/    canale: ritardo, tempo di trasmissione, perdite, guasti programmati, drop/accelera
+src/channel/    canale: ritardo, tempo di trasmissione, perdite, jitter, riordino, copie, guasti, drop/accelera
 src/ui/         interfaccia: area SVG, controller, palette, i18n IT/EN, stato nell'URL
 tests/unit/     test di unità e scenari didattici
 tests/integration/  test di proprietà (fast-check)

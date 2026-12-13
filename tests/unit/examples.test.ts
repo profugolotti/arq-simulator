@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Simulation } from '../../src/core';
+import { isWrapRisk, Simulation } from '../../src/core';
 import { EXAMPLES, TRY_EXAMPLES, exampleById } from '../../src/ui/examples';
 import { decodeState } from '../../src/ui/url-state';
 import { delivered, events, retransmitted } from '../helpers';
@@ -90,5 +90,62 @@ describe('esempi pronti', () => {
         .sort((x, y) => x - y);
     expect(lost(gbn).length).toBeGreaterThan(3);
     expect(lost(sr)).toEqual(lost(gbn));
+  });
+});
+
+describe('esempi del canale avanzato', () => {
+  const stats = (sim: Simulation) => sim.snapshot().stats;
+
+  it('hanno tutti una pausa automatica e stanno nel loro gruppo', () => {
+    const adv = EXAMPLES.filter((e) => e.advanced);
+    expect(adv.map((e) => e.id)).toEqual(['saw-jitter', 'adv-riordino', 'adv-copie', 'sr-giro']);
+    for (const e of adv) expect(e.stopAt).toBeGreaterThan(0);
+  });
+
+  it('Stop-and-Wait con jitter: timeout prematuro, duplicato scartato, ACK ignorato', () => {
+    const sim = run('saw-jitter');
+    const s = stats(sim);
+    expect(s.lost).toBe(0);
+    expect(s.timeouts).toBeGreaterThan(0);
+    expect(s.retransmittedArrived).toBeGreaterThan(0);
+    expect(s.multipleArrivals).toBeGreaterThan(0);
+    expect(traces(sim, 'receiver.duplicate').length).toBeGreaterThan(0);
+    expect(traces(sim, 'sender.ackIgnored').length).toBeGreaterThan(0);
+    expect(s.deliveryErrors).toBe(0);
+  });
+
+  it('riordino: Selective Repeat ritrasmette meno e consegna di più, nessuno sbaglia', () => {
+    const ex = exampleById('adv-riordino')!;
+    const runAs = (protocol: 'gbn' | 'sr') => {
+      const ui = decodeState('#' + ex.hash.replace('p=gbn', `p=${protocol}`));
+      expect(isWrapRisk(ui.config)).toBe(false);
+      const sim = new Simulation(structuredClone(ui.config));
+      sim.setAutoEmission(true);
+      sim.advanceTo(ex.stopAt!);
+      return stats(sim);
+    };
+    const gbn = runAs('gbn');
+    const sr = runAs('sr');
+    expect(gbn.lost + sr.lost).toBe(0);
+    expect(sr.retransmissions).toBeLessThan(gbn.retransmissions);
+    expect(sr.delivered).toBeGreaterThan(gbn.delivered);
+    expect(gbn.deliveryErrors + sr.deliveryErrors).toBe(0);
+  });
+
+  it('copie: il receiver scarta la copia, il sender ignora l’ACK copiato', () => {
+    const sim = run('adv-copie');
+    expect(isWrapRisk(sim.config)).toBe(false);
+    expect(stats(sim).copies).toBeGreaterThan(0);
+    expect(traces(sim, 'receiver.duplicate').length).toBeGreaterThan(0);
+    expect(traces(sim, 'sender.ackIgnored').length).toBeGreaterThan(0);
+    expect(stats(sim).deliveryErrors).toBe(0);
+  });
+
+  it('giro dei numeri: senza perdite un frame vecchio è consegnato come nuovo', () => {
+    const sim = run('sr-giro');
+    expect(isWrapRisk(sim.config)).toBe(true);
+    expect(stats(sim).lost).toBe(0);
+    expect(stats(sim).deliveryErrors).toBeGreaterThan(0);
+    expect(traces(sim, 'receiver.buffer').some((e) => e.params.abs === 8)).toBe(true);
   });
 });

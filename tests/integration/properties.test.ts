@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { isWrapRisk, protocols, type ProtocolId, type SimConfig } from '../../src/core';
+import {
+  isWrapRisk,
+  maxRoundTrip,
+  protocols,
+  type ProtocolId,
+  type SimConfig,
+} from '../../src/core';
 import { delivered, dropData, makeSim, range } from '../helpers';
 
 /**
@@ -153,6 +159,46 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
         },
       ),
       { numRuns: 150 },
+    );
+  });
+
+  it('jitter senza perdite: con timeout ≥ maxRoundTrip nessun timer scade', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          seqBits: fc.integer({ min: 2, max: 4 }),
+          windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
+          jitter: fc.double({ min: 0, max: 0.5, noNaN: true }),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const channel = {
+            propagationDelay,
+            transmissionTime: propagationDelay / p.a,
+            ackTransmissionTime: 0,
+            lossData: 0,
+            lossAck: 0,
+            jitter: p.jitter,
+          };
+          const safe = protocols[protocol].safeWindow(p.seqBits);
+          const base = {
+            protocol,
+            seed: p.seed,
+            seqBits: p.seqBits,
+            window: 1 + Math.floor(p.windowPick * safe * 0.999),
+            ratePerMinute: Infinity,
+            channel,
+          };
+          const timeout = maxRoundTrip({ ...base, timeout: 0 } as SimConfig) + 1;
+          const sim = makeSim({ ...base, timeout });
+          sim.setAutoEmission(true);
+          sim.advanceTo(40_000);
+          expect(sim.snapshot().stats.timeouts).toBe(0);
+        },
+      ),
+      { numRuns: 60 },
     );
   });
 

@@ -408,4 +408,16 @@ export const en: Messages = {
   'ex.sr-finestra-errata.title': 'Selective Repeat: window too large',
   'ex.sr-finestra-errata.text':
     'k = 3 (seq 0…7) and N = 5, above the safe maximum of 4. The receiver accepts frames 0…4 and moves its window to 5 6 7 0 1, but the ACKs are dropped. The sender retransmits the old frame 0: for the receiver seq 0 is inside the window, so it keeps it as if it were the new frame 8. Wrong delivery.',
+  'ex.saw-jitter.title': 'Stop-and-Wait: variable delay (jitter)',
+  'ex.saw-jitter.text':
+    'No frame is lost, but every trip takes a little more or less time (jitter ± 50 %). The timeout (3.5 s) is just above the average round trip (3 s): the ACK of frame 0 arrives late, the timer expires and the sender retransmits a frame that had already arrived. The receiver discards the duplicate and repeats the ACK, which the sender ignores. Look at “Resent, already arrived” and “Arrived more than once”. TCP avoids this waste by adapting the timeout to the measured times (RTO).',
+  'ex.adv-riordino.title': 'Go-Back-N versus Selective Repeat, with reordering',
+  'ex.adv-riordino.text':
+    'No losses, but the channel randomly delays 30 % of frames and ACKs, which arrive after frames sent later. Go-Back-N discards out-of-order frames and retransmits the whole window at the timeout. After a minute note Retransmitted and Delivered, then choose Selective Repeat in the protocol menu: same delays on the same frames, but out-of-order frames go into the buffer. With k = 4 the window N = 4 is safe even with reordering.',
+  'ex.adv-copie.title': 'Selective Repeat: duplicated frames and ACKs',
+  'ex.adv-copie.text':
+    'Sometimes the channel also delivers a copy (dotted border) of a frame or an ACK. The receiver recognises the copy by its sequence number: it discards it and repeats the ACK. The sender ignores the ACK it already received. No data is delivered twice.',
+  'ex.sr-giro.title': 'Selective Repeat: an old frame taken for a new one',
+  'ex.sr-giro.text':
+    'k = 3 and N = 4, the safe maximum, no losses, but with reordering. ACK 0 is late: the timer expires and the retransmitted frame 0 is delayed in turn. Meanwhile the sequence numbers wrap around: when it arrives, the receiver keeps it as frame #8, which carries the same number 0. Wrong delivery (red slot). The limit N ≤ 2^(k−1) holds only if the channel keeps the order; TCP adds a maximum segment lifetime in the network (MSL).',
 };

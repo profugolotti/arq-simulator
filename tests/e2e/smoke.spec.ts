@@ -449,3 +449,16 @@ test('diagramma: la copia del canale è a puntini e non ripete l’etichetta di 
   const sent = Number(await stat(page, 'Inviati').textContent());
   expect(labels).toBe(sent);
 });
+
+test('canale avanzato nel link: la sezione si apre da sola e i valori tornano nel link', async ({
+  page,
+}) => {
+  await page.goto('/#p=gbn&k=4&n=4&j=0.2&r=0.1&d=0.3');
+  await expect(page.locator('#advanced')).toHaveAttribute('open');
+  await expect(page.getByLabel('Jitter')).toHaveValue('0.2');
+  await expect(page.getByLabel('Duplicazione')).toHaveValue('0.3');
+  await expect(page).toHaveURL(/[#&]j=0\.2(&|$)/);
+  await expect(page).toHaveURL(/[#&]r=0\.1(&|$)/);
+  await page.getByLabel('Duplicazione').fill('0');
+  await expect(page).not.toHaveURL(/[#&]d=/);
+});

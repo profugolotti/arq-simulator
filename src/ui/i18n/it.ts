@@ -407,6 +407,18 @@ export const it = {
   'ex.sr-finestra-errata.title': 'Selective Repeat: finestra troppo grande',
   'ex.sr-finestra-errata.text':
     'k = 3 (seq 0…7) e N = 5, oltre il massimo sicuro 4. Il receiver accetta i frame 0…4 e sposta la finestra su 5 6 7 0 1, ma gli ACK vengono eliminati. Il sender ritrasmette il vecchio frame 0: per il receiver il seq 0 è dentro la finestra e lo tiene come se fosse il nuovo frame 8. Consegna errata.',
+  'ex.saw-jitter.title': 'Stop-and-Wait: ritardo variabile (jitter)',
+  'ex.saw-jitter.text':
+    'Nessun frame va perso, ma ogni viaggio dura un po’ di più o di meno (jitter ± 50 %). Il timeout (3,5 s) è poco più del tempo medio di andata e ritorno (3 s): l’ACK del frame 0 arriva tardi, il timer scade e il sender ritrasmette un frame già arrivato. Il receiver scarta il duplicato e ripete l’ACK, che il sender ignora. Guarda “Ritrasmessi già arrivati” e “Arrivati più volte”. TCP evita questo spreco adattando il timeout ai tempi misurati (RTO).',
+  'ex.adv-riordino.title': 'Go-Back-N contro Selective Repeat, con riordino',
+  'ex.adv-riordino.text':
+    'Nessuna perdita, ma il canale ritarda a caso il 30 % dei frame e degli ACK, che arrivano dopo frame partiti più tardi. Go-Back-N scarta i frame fuori ordine e al timeout ritrasmette tutta la finestra. Dopo un minuto annota Ritrasmessi e Consegnati, poi scegli Selective Repeat nel menu del protocollo: stessi ritardi sugli stessi frame, ma quelli fuori ordine vanno nel buffer. Con k = 4 la finestra N = 4 è sicura anche con il riordino.',
+  'ex.adv-copie.title': 'Selective Repeat: frame e ACK duplicati',
+  'ex.adv-copie.text':
+    'Il canale a volte consegna anche una copia (bordo a puntini) di un frame o di un ACK. Il receiver riconosce la copia dal numero di sequenza: la scarta e ripete l’ACK. Il sender ignora l’ACK già ricevuto. Nessun dato viene consegnato due volte.',
+  'ex.sr-giro.title': 'Selective Repeat: un frame vecchio scambiato per nuovo',
+  'ex.sr-giro.text':
+    'k = 3 e N = 4, il massimo sicuro, nessuna perdita, ma con il riordino. L’ACK 0 è in ritardo: il timer scade e il frame 0 ritrasmesso viene a sua volta ritardato. Intanto i numeri di sequenza fanno il giro: quando arriva, il receiver lo tiene come frame #8, che porta lo stesso numero 0. Consegna errata (casella rossa). Il limite N ≤ 2^(k−1) vale solo se il canale non cambia l’ordine; TCP aggiunge un tempo di vita massimo dei segmenti in rete (MSL).',
 };
 
 export type MessageKey = keyof typeof it;

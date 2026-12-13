@@ -117,11 +117,13 @@ export function isWindowUnsafe(cfg: SimConfig): boolean {
   return n.window > protocols[n.protocol].safeWindow(n.seqBits);
 }
 
-/** Durata massima di andata e ritorno di un frame con il canale avanzato (timer escluso). */
+/**
+ * Tempo massimo fra l'uscita dell'ultimo bit di un frame (quando parte il suo timer) e l'arrivo
+ * del suo ACK, con jitter e riordino. Se il timeout è più breve può scadere troppo presto.
+ */
 export function maxRoundTrip(cfg: SimConfig): Time {
   const c = cfg.channel;
   return (
-    c.transmissionTime +
     (c.ackTransmissionTime ?? c.transmissionTime) +
     2 * c.propagationDelay * (1 + (c.jitter ?? 0)) +
     2 * ((c.reorder ?? 0) > 0 ? REORDER_EXTRA.max * reorderUnit(c) : 0)

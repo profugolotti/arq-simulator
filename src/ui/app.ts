@@ -1,5 +1,6 @@
 import {
   actionOf,
+  ADVANCED_MAX,
   isAdvancedChannel,
   isWindowUnsafe,
   isWrapRisk,
@@ -187,7 +188,7 @@ const PARAMS: ParamDef[] = [
     label: 'params.reorder',
     help: 'params.reorder.help',
     min: 0,
-    max: () => 0.5,
+    max: () => ADVANCED_MAX,
     step: 0.05,
     get: (c) => c.channel.reorder ?? 0,
     set: (c, v) => (c.channel.reorder = v),
@@ -200,7 +201,7 @@ const PARAMS: ParamDef[] = [
     label: 'params.duplicate',
     help: 'params.duplicate.help',
     min: 0,
-    max: () => 0.5,
+    max: () => ADVANCED_MAX,
     step: 0.05,
     get: (c) => c.channel.duplicate ?? 0,
     set: (c, v) => (c.channel.duplicate = v),
@@ -322,11 +323,19 @@ export class App {
   /** Voci del menu Esempi, raggruppate per protocollo. */
   private buildExamplesMenu(): void {
     const menu = $<HTMLSelectElement>('examples');
-    for (const p of ['saw', 'gbn', 'sr'] as const) {
+    // un gruppo per protocollo, più quello del canale avanzato
+    const groups = [
+      ...(['saw', 'gbn', 'sr'] as const).map((p) => ({
+        label: `protocol.${p}` as MessageKey,
+        items: EXAMPLES.filter((e) => e.protocol === p && !e.advanced),
+      })),
+      { label: 'params.advanced' as MessageKey, items: EXAMPLES.filter((e) => e.advanced) },
+    ];
+    for (const { label, items } of groups) {
       const group = document.createElement('optgroup');
-      group.dataset.i18nLabel = `protocol.${p}`;
-      group.label = this.t(`protocol.${p}`);
-      for (const ex of EXAMPLES.filter((e) => e.protocol === p)) {
+      group.dataset.i18nLabel = label;
+      group.label = this.t(label);
+      for (const ex of items) {
         const o = document.createElement('option');
         o.value = ex.id;
         o.dataset.i18n = exampleTitle(ex.id);

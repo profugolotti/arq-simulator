@@ -121,11 +121,12 @@ describe('avvisi del canale avanzato', () => {
     }) as SimConfig;
 
   it('RTT massimo: jitter e riordino in entrambe le direzioni', () => {
-    expect(maxRoundTrip(cfg({}, {}))).toBe(4500);
-    expect(maxRoundTrip(cfg({}, { jitter: 0.5 }))).toBe(6500);
-    expect(maxRoundTrip(cfg({}, { reorder: 0.1 }))).toBe(4500 + 2 * 4 * 500);
+    // dal momento in cui parte il timer: il tempo di trasmissione del frame dati non conta
+    expect(maxRoundTrip(cfg({}, {}))).toBe(4000);
+    expect(maxRoundTrip(cfg({}, { jitter: 0.5 }))).toBe(6000);
+    expect(maxRoundTrip(cfg({}, { reorder: 0.1 }))).toBe(4000 + 2 * 4 * 500);
     // la copia non ritarda l'originale
-    expect(maxRoundTrip(cfg({}, { duplicate: 0.5 }))).toBe(4500);
+    expect(maxRoundTrip(cfg({}, { duplicate: 0.5 }))).toBe(4000);
   });
 
   it('con il solo jitter l’ordine resta: i numeri di sequenza non fanno il giro', () => {

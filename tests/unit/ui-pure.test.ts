@@ -77,6 +77,24 @@ describe('stato nell’URL', () => {
     expect(plain).not.toMatch(/(^|&)(x|vista|es)=/);
     expect(decodeState('#es=<script>').example).toBeUndefined();
   });
+  it('canale avanzato nel link: solo valori diversi da zero, entro i limiti', () => {
+    const s = decodeState('#p=gbn&j=0.3&r=0.2&d=0.1');
+    expect(s.config.channel).toMatchObject({ jitter: 0.3, reorder: 0.2, duplicate: 0.1 });
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    const plain = encodeState(defaultUiState);
+    expect(plain).not.toMatch(/(^|&)(j|r|d)=/);
+    // i link creati prima del canale avanzato lo lasciano spento
+    expect(decodeState('#p=gbn&ld=0.1').config.channel).toMatchObject({
+      jitter: 0,
+      reorder: 0,
+      duplicate: 0,
+    });
+    expect(decodeState('#j=9&r=-1&d=abc').config.channel).toMatchObject({
+      jitter: 0.5,
+      reorder: 0,
+      duplicate: 0,
+    });
+  });
   it('velocità fino a ×16', () => {
     expect(decodeState('#v=16').speed).toBe(16);
     expect(decodeState('#v=64').speed).toBe(16);

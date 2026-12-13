@@ -5,7 +5,7 @@
 | **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
 | **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
 | **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in corso      |
+| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
 | **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
 
@@ -192,6 +192,13 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
   nell'identità delle azioni registrate. Quattro nuovi esempi: Stop-and-Wait con jitter (timeout
   prematuro), Go-Back-N contro Selective Repeat con riordino (k = 4, N = 4: entrambi sicuri),
   duplicazione, Selective Repeat con riordino e k = 3, N = 4 (frame vecchio scambiato per nuovo).
+- **Timeout automatico e jitter** (scoperto nel passo 4): il timer parte a fine trasmissione,
+  quindi il margine del timeout automatico (T_tx più il 15 %, arrotondato) assorbe il jitter.
+  Alla distanza iniziale il solo jitter fa scadere il timer solo oltre ± 33 %; l'esempio
+  "Stop-and-Wait: jitter" usa un timeout di 3,5 s, poco più del tempo medio di andata e ritorno.
+- **Esempi** in un gruppo "Canale avanzato" del menu: Stop-and-Wait con jitter, Go-Back-N contro
+  Selective Repeat con riordino, copie in Selective Repeat, frame vecchio scambiato per nuovo.
+  Semi scelti perché il fenomeno compaia presto; ognuno si ferma da solo.
 - **Ordine di lavoro**: canale e test → interfaccia (pausa per la revisione) → link e scenari →
   esempi e documentazione.
 

@@ -11,7 +11,7 @@
  │   │  Sender  │◄──────────────────►│ Receiver │   protocolli (plugin)  │
  │   └────┬─────┘                     └────▲─────┘                      │
  │        ▼             Channel            │                            │
- │   ritardo · tempo di trasmissione · perdite · guasti · drop/accelera │
+ │   ritardo · L/R · perdite · jitter · riordino · copie · guasti      │
  │                          Scheduler (orologio virtuale)               │
  └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -46,6 +46,34 @@ un evento `delivered` con `correct: false`.
   con `Rng.fork`. Con lo stesso seme Go-Back-N e Selective Repeat perdono gli stessi frame.
 - Comandi utente: `drop(id)` elimina, `retime(id, fattore)` accelera o rallenta (può riordinare).
 
+## Canale avanzato (F4)
+
+Tre fenomeni, ognuno con un generatore proprio ricavato dall'identità del frame (`Rng.fork` con
+una chiave in più: 1 jitter, 2 riordino, 3 copia, 4 perdita della copia). Con i tre valori a zero
+non si estrae nulla di nuovo e i link creati prima di F4 si ripetono identici: lo verificano i
+file di riferimento di `tests/integration/replay.test.ts`.
+
+- **Jitter** (`jitter`, al più `JITTER_MAX` = 0,5): il viaggio dura T_prop·(1 ± j). Per ogni
+  direzione il canale ricorda l'arrivo dell'ultimo frame "normale" e nessun frame arriva prima:
+  l'ordine resta, quindi i protocolli restano corretti con qualunque jitter (test di proprietà).
+- **Riordino** (`reorder`): con quella probabilità il frame riceve un ritardo extra di 2–4 T_tx
+  (T_tx dei frame dati anche per gli ACK; T_prop/4 se L/R = 0) e viene superato da quelli partiti
+  dopo. `Flight.reordered` lo segnala al registro.
+- **Copie** (`duplicate`): il canale crea un secondo volo con `copy: true`, stessa identità
+  (`attempt` non cambia) e arrivo 0,2–1 T_prop dopo l'arrivo normale dell'originale. La copia non
+  occupa la stazione, non conta negli invii né nell'utilizzo, non è soggetta alle regole di guasto;
+  un'azione dello scenario la distingue con `copy` (forma compatta con una `c` finale).
+- **Statistiche** calcolate sul canale, per colonna, indipendenti dal protocollo:
+  `retransmittedArrived` (ritrasmissioni di frame di cui una trasmissione precedente è arrivata,
+  anche dopo) e `multipleArrivals`.
+- **Avvisi**: `maxRoundTrip` è il tempo massimo fra la fine della trasmissione (quando parte il
+  timer) e l'arrivo dell'ACK; un timeout più breve può scadere troppo presto. `isWrapRisk` dice se
+  un frame o un ACK in ritardo può arrivare quando i numeri di sequenza hanno fatto il giro: il
+  ritardo massimo fuori ordine supera il tempo per trasmettere n = 2^k − W_s − W_r + 1 frame (il
+  minimo che il sender deve inviare dopo una ritrasmissione perché il receiver torni ad aspettare
+  lo stesso numero). Il test di proprietà verifica la consegna corretta quando `isWrapRisk` è
+  falso; un test mostra il fallimento quando è vero.
+
 ## Scenari ed esempi (F3c)
 
 Uno scenario è una lista di `ScenarioAction` (`src/core/scenario.ts`): elimina, accelera o
@@ -58,7 +86,9 @@ l'utente. La UI registra ogni azione dell'utente (`actionOf`) e la mette nel lin
 compatta `xd3.1.500`).
 
 Gli esempi (`src/ui/examples.ts`) sono link con un testo "Cosa osservare"; quelli con una
-consegna errata eliminano gli ACK di proposito, così il fenomeno avviene sempre.
+consegna errata eliminano gli ACK di proposito, così il fenomeno avviene sempre. Gli esempi
+del canale avanzato (gruppo a parte nel menu) usano invece un seme scelto perché il fenomeno
+compaia presto; i test controllano che avvenga.
 `tests/unit/examples.test.ts` verifica che ogni esempio mostri ciò che promette.
 
 ## Eventi
@@ -75,6 +105,9 @@ ricava frame, timer, note del receiver e posizioni delle finestre.
 
 - Frame rigido come nello stage: la testa precede la coda di T_tx; un `frame-retimed` cambia la
   velocità da `max(t, txEnd)`, come `Channel.retime`.
+- Con jitter e riordino il viaggio non dura T_prop: all'invio si aggiunge un cambio di velocità a
+  `txEnd`, così la linea arriva sulla stazione nell'istante deciso dal canale. Le copie sono a
+  puntini e non hanno l'etichetta di invio.
 - Nulla oltre `now`: perdita e arrivo sono decisi dal canale all'invio, ma compaiono solo con il
   loro evento; un timer si disegna dal suo avvio vero (`timer.start`, fine di L/R).
 - Un nuovo `timer-started` con lo stesso id chiude il precedente (il motore non emette uno stop).

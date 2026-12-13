@@ -38,6 +38,43 @@ describe('scenari: azioni registrate e ripetute', () => {
     expect(decodeActions('xd3.1.500_zz_xd1.0.5_xd1.1.2000_')).toEqual([actions[0]]);
   });
 
+  it('azione sulla copia del canale: una "c" finale, i link vecchi restano validi', () => {
+    const copy: ScenarioAction = {
+      op: 'drop',
+      kind: 'ack',
+      column: 2,
+      attempt: 1,
+      progress: 0.4,
+      copy: true,
+    };
+    expect(encodeActions([copy])).toBe('xa2.1.400c');
+    expect(decodeActions('xa2.1.400c')).toEqual([copy]);
+    expect(decodeActions('xa2.1.400')[0]!.copy).toBeUndefined();
+    expect(decodeActions('xa2.1.400cc')).toEqual([]);
+  });
+
+  it('un’azione sulla copia registrata si ripete dal link sulla stessa copia', () => {
+    const cfg = { protocol: 'sr' as const, seqBits: 4, window: 4, seed: 9 };
+    const channel = { duplicate: 0.5, transmissionTime: 100 } as never;
+    const a = makeSim({ ...cfg, channel });
+    a.offer(6);
+    a.advanceTo(600);
+    const f = a.snapshot().flights.find((x) => x.copy);
+    if (!f) throw new Error('nessuna copia in volo');
+    const recorded = [actionOf(f, a.now, 'drop')];
+    a.dropFlight(f.id);
+    a.runUntilIdle();
+
+    const b = makeSim({ ...cfg, channel });
+    b.setScript(decodeActions(encodeActions(recorded)));
+    b.offer(6);
+    b.runUntilIdle();
+    expect(story(b)).toEqual(story(a));
+    const dropped = events(b, 'frame-dropped');
+    expect(dropped).toHaveLength(1);
+    expect(dropped[0]!.flight.copy).toBe(true);
+  });
+
   it('ripetere le azioni registrate dà la stessa simulazione', () => {
     const cfg = { protocol: 'gbn' as const, seqBits: 3, window: 4 };
     const a = makeSim(cfg);

@@ -41,12 +41,15 @@ export function actionOf(f: Flight, now: Time, op: ActionOp): ScenarioAction {
 const OP_CODE: Record<ActionOp, string> = { drop: 'x', faster: 'f', slower: 's' };
 const MAX_ACTIONS = 200;
 
-/** Forma compatta per il link: "xd3.1.500_fa5.2.310" (azione, tipo, colonna, trasmissione, ‰). */
+/**
+ * Forma compatta per il link: "xd3.1.500_fa5.2.310" (azione, tipo, colonna, trasmissione, ‰);
+ * una "c" finale indica la copia creata dal canale ("xd3.1.500c").
+ */
 export function encodeActions(actions: readonly ScenarioAction[]): string {
   return actions
     .map(
       (a) =>
-        `${OP_CODE[a.op]}${a.kind === 'data' ? 'd' : 'a'}${a.column}.${a.attempt}.${Math.round(a.progress * 1000)}`,
+        `${OP_CODE[a.op]}${a.kind === 'data' ? 'd' : 'a'}${a.column}.${a.attempt}.${Math.round(a.progress * 1000)}${a.copy ? 'c' : ''}`,
     )
     .join('_');
 }
@@ -57,7 +60,7 @@ export function decodeActions(text: string | null | undefined): ScenarioAction[]
   const ops = Object.fromEntries(Object.entries(OP_CODE).map(([k, v]) => [v, k as ActionOp]));
   const out: ScenarioAction[] = [];
   for (const item of text.split('_').slice(0, MAX_ACTIONS)) {
-    const m = /^([xfs])([da])(\d{1,6})\.(\d{1,4})\.(\d{1,4})$/.exec(item);
+    const m = /^([xfs])([da])(\d{1,6})\.(\d{1,4})\.(\d{1,4})(c?)$/.exec(item);
     if (!m) continue;
     const permille = Number(m[5]);
     const attempt = Number(m[4]);
@@ -68,6 +71,7 @@ export function decodeActions(text: string | null | undefined): ScenarioAction[]
       column: Number(m[3]),
       attempt,
       progress: permille / 1000,
+      ...(m[6] ? { copy: true } : {}),
     });
   }
   return out;

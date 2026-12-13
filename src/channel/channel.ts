@@ -26,6 +26,8 @@ export interface ChannelConfig {
 
 /** Jitter massimo (frazione del ritardo di propagazione). */
 export const JITTER_MAX = 0.5;
+/** Probabilità massima di riordino e di duplicazione (limite dei controlli e dei link). */
+export const ADVANCED_MAX = 0.5;
 /** Ritardo extra di un frame riordinato, in tempi di trasmissione di un frame dati. */
 export const REORDER_EXTRA = { min: 2, max: 4 } as const;
 /** Ritardo della copia rispetto all'originale, in ritardi di propagazione. */
