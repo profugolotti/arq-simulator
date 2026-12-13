@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { protocols, type ProtocolId } from '../../src/core';
-import { delivered, makeSim, range } from '../helpers';
+import { delivered, dropData, makeSim, range } from '../helpers';
 
 /**
  * Proprietà fondamentale di ogni protocollo ARQ corretto: con finestra entro il limite,
@@ -47,6 +47,70 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
         },
       ),
       { numRuns: 150 },
+    );
+  });
+
+  it('senza perdite nessun timeout: il timer parte quando il frame è uscito', () => {
+    // sorgente satura: i frame della finestra aspettano in coda il loro turno di trasmissione
+    fc.assert(
+      fc.property(
+        fc.record({
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          seqBits: fc.integer({ min: 1, max: 5 }),
+          windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const transmissionTime = propagationDelay / p.a;
+          const safe = protocols[protocol].safeWindow(p.seqBits);
+          const sim = makeSim({
+            protocol,
+            seqBits: p.seqBits,
+            window: 1 + Math.floor(p.windowPick * safe * 0.999),
+            // poco più del tempo di andata e ritorno di un frame (ACK di lunghezza zero)
+            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+            ratePerMinute: Infinity,
+            channel: { propagationDelay, transmissionTime, ackTransmissionTime: 0 } as never,
+          });
+          sim.setAutoEmission(true);
+          sim.advanceTo(30_000);
+          const s = sim.snapshot().stats;
+          expect(s.timeouts).toBe(0);
+          expect(s.retransmissions).toBe(0);
+          expect(s.delivered).toBeGreaterThan(0);
+        },
+      ),
+      { numRuns: 60 },
+    );
+  });
+
+  it('una sola perdita, un solo timeout (anche con L/R lungo e finestra piena)', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          seqBits: fc.integer({ min: 2, max: 4 }),
+          lost: fc.integer({ min: 0, max: 5 }),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const transmissionTime = propagationDelay / p.a;
+          const sim = makeSim({
+            protocol,
+            seqBits: p.seqBits,
+            // finestra massima sicura: la coda di trasmissione è la più lunga possibile
+            window: protocols[protocol].safeWindow(p.seqBits),
+            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+            ratePerMinute: Infinity,
+            channel: { propagationDelay, transmissionTime, ackTransmissionTime: 0 } as never,
+          });
+          sim.addFault(dropData(p.lost));
+          sim.setAutoEmission(true);
+          sim.advanceTo(40_000);
+          expect(sim.snapshot().stats.timeouts).toBe(1);
+        },
+      ),
+      { numRuns: 60 },
     );
   });
 });

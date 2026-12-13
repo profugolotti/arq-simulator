@@ -81,6 +81,33 @@ describe('utilizzo misurato', () => {
     expect(m.retransmissionRatio).toBe(0);
   });
 
+  it('con ACK di lunghezza zero il misurato coincide con la formula del libro', () => {
+    const a = TP / TX;
+    const cycle = TX + 2 * TP;
+    const t = cycle * 30;
+    for (const window of [1, 4, 7]) {
+      const sim = new Simulation({
+        protocol: window === 1 ? 'saw' : 'gbn',
+        seqBits: 3,
+        window,
+        timeout: 4000,
+        ratePerMinute: Infinity,
+        channel: {
+          propagationDelay: TP,
+          transmissionTime: TX,
+          ackTransmissionTime: 0,
+          lossData: 0,
+          lossAck: 0,
+        },
+      });
+      const meter = new MetricsMeter(TX);
+      sim.bus.subscribe((e) => meter.push(e));
+      sim.setAutoEmission(true);
+      sim.advanceTo(t);
+      expect(meter.read(t).utilization).toBeCloseTo(theoreticalUtilization(window, a), 2);
+    }
+  });
+
   it('Go-Back-N con N = 13 satura il canale', () => {
     const m = run({ protocol: 'gbn', seqBits: 4, window: 13 }, 60_000).meter.read(60_000);
     expect(m.utilization).toBeGreaterThan(0.98);

@@ -34,7 +34,11 @@ un evento `delivered` con `correct: false`.
 ## Canale
 
 - Ogni direzione è un collegamento FIFO: un frame inizia a trasmettere quando il precedente è
-  uscito (`transmissionTime` = L/R), poi viaggia per `propagationDelay`.
+  uscito (`transmissionTime` = L/R; per gli ACK `ackTransmissionTime`, 0 nell'interfaccia), poi
+  viaggia per `propagationDelay`.
+- I timer dei protocolli partono quando il frame della stessa colonna è uscito dalla stazione
+  (`Channel.lastTxEnd`), non quando entra in coda: come nel libro, "il timer parte quando il frame
+  è stato trasmesso".
 - La sorte di un frame si decide all'invio: regole di guasto programmate (`addFault`), poi la
   perdita casuale con l'RNG con seme. Un frame perso sparisce a metà strada, così è visibile.
 - Comandi utente: `drop(id)` elimina, `retime(id, fattore)` accelera o rallenta (può riordinare).

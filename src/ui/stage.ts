@@ -1,8 +1,40 @@
 import type { Flight } from '../channel/channel';
 import type { Snapshot, TimerInfo } from '../core';
-import { colX, flightY, G, receiverSlotState, senderSlotState, type Anchor } from './geometry';
+import {
+  ACK,
+  colX,
+  flightBox,
+  G,
+  isMarker,
+  receiverSlotState,
+  senderSlotState,
+  type Anchor,
+  type Box,
+} from './geometry';
 
 const NS = 'http://www.w3.org/2000/svg';
+/** Altezza minima perché il numero di sequenza stia dentro il frame. */
+const MIN_LABEL_H = 16;
+
+/** Ascissa del frame: i dati occupano la colonna, l'ACK è un po' più largo e centrato. */
+const frameX = (f: Flight): number => colX(f.column) + 1 + (isMarker(f) ? ACK.x : 0);
+
+/** Adatta un frame dati alla parte visibile: rettangolo alto `h`, numero al centro. */
+function fitFrame(g: SVGGElement, f: Flight, h: number): void {
+  if (isMarker(f)) return;
+  const rect = g.firstChild as SVGRectElement;
+  const text = rect.nextSibling as SVGTextElement;
+  rect.setAttribute('height', String(h));
+  rect.setAttribute('rx', String(Math.min(6, h / 2)));
+  text.setAttribute('y', String(h / 2 + 5));
+  text.style.visibility = h < MIN_LABEL_H ? 'hidden' : '';
+}
+
+/** Crocetta di un frame perso, centrata in (cx, cy). */
+function crossPath(cx: number, cy: number): string {
+  const r = 8;
+  return `M${cx - r} ${cy - r} L${cx + r} ${cy + r} M${cx + r} ${cy - r} L${cx - r} ${cy + r}`;
+}
 /** Spazio fra la colonna delle etichette e la prima casella visibile. */
 const VIEW_PAD = 10;
 /** Durata dello scorrimento della vista (ms reali). */
@@ -22,7 +54,7 @@ function el<K extends keyof SVGElementTagNameMap>(
 /** Un frame scomparso (perso o eliminato) che resta visibile per un attimo. */
 export interface Ghost {
   flight: Flight;
-  y: number;
+  box: Box;
   until: number;
   reason: 'lost' | 'dropped';
 }
@@ -253,7 +285,8 @@ export class Stage {
     this.begin('timer');
     for (const t of timers) {
       const perFrame = t.id.startsWith('sr:');
-      const left = Math.max(0, t.deadline - now);
+      // il timer parte quando il frame è uscito: fino ad allora resta pieno
+      const left = Math.max(0, Math.min(t.deadline - now, t.deadline - t.start));
       const frac = left / Math.max(1, t.deadline - t.start);
       const g = this.take('timer', t.id, () => {
         const g = el(
@@ -286,8 +319,9 @@ export class Stage {
       const anchor = anchors.get(f.id);
       if (!anchor || snap.now < f.txStart) continue; // ancora in coda di trasmissione
       const g = this.take('flight', String(f.id), () => this.createFlight(f));
-      const y = flightY(f, anchor, snap.now);
-      g.setAttribute('transform', `translate(${colX(f.column) + 1} ${y})`);
+      const box = flightBox(f, anchor, snap.now);
+      g.setAttribute('transform', `translate(${frameX(f)} ${box.y})`);
+      fitFrame(g, f, box.h);
       g.setAttribute('aria-label', input.frameLabel(f));
     }
     this.end('flight');
@@ -298,10 +332,12 @@ export class Stage {
       const g = this.take('ghost', key, () => {
         const g = this.createFrameShape(gh.flight, this.gFlights);
         g.classList.add('ghost', `ghost-${gh.reason}`);
-        el('path', { d: 'M4 10 L24 34 M24 10 L4 34', class: 'cross' }, g);
+        fitFrame(g, gh.flight, gh.box.h);
+        const w = isMarker(gh.flight) ? ACK.w : G.frameW;
+        el('path', { d: crossPath(w / 2, gh.box.h / 2), class: 'cross' }, g);
         return g;
       });
-      g.setAttribute('transform', `translate(${colX(gh.flight.column) + 1} ${gh.y})`);
+      g.setAttribute('transform', `translate(${frameX(gh.flight)} ${gh.box.y})`);
     }
     this.end('ghost');
 
@@ -326,11 +362,18 @@ export class Stage {
     const dup = kind === 'ack' && f.frame.duplicate === true;
     const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}`;
     const g = el('g', { class: cls }, parent);
-    el('rect', { width: G.frameW, height: G.frameH, rx: kind === 'ack' ? 14 : 6 }, g);
-    // ACK duplicato: numero più in basso e la scritta "dup" sopra
-    const text = el('text', { x: G.frameW / 2, y: G.frameH / 2 + (dup ? 11 : 5), class: 'seq' }, g);
-    text.textContent = String(f.frame.seq);
-    if (dup) el('text', { x: G.frameW / 2, y: 16, class: 'dup' }, g).textContent = 'dup';
+    if (isMarker(f)) {
+      // ACK: pastiglia di misura fissa; se duplicato, il numero a sinistra e "dup" a destra
+      el('rect', { width: ACK.w, height: ACK.h, rx: ACK.h / 2 }, g);
+      const y = ACK.h / 2 + 5;
+      const x = dup ? ACK.numX : ACK.w / 2;
+      el('text', { x, y, class: 'seq' }, g).textContent = String(f.frame.seq);
+      if (dup) el('text', { x: ACK.dupX, y: y - 1, class: 'dup' }, g).textContent = 'dup';
+    } else {
+      // frame dati: l'altezza segue la posizione (vedi fitFrame)
+      el('rect', { width: G.frameW, height: 0, rx: 6 }, g);
+      el('text', { x: G.frameW / 2, y: 0, class: 'seq' }, g).textContent = String(f.frame.seq);
+    }
     return g;
   }
 

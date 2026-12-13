@@ -66,7 +66,7 @@ export const en: Messages = {
   'frame.retx': ', retransmission',
   'stats.theory': 'Theoretical U',
   'stats.theory.tip':
-    'Utilization from the textbook formula: U = N / (1 + 2a), at most 100 %. Here a = {a} (propagation / transmission time) and N = {n}. The formula ignores the ACK transmission time, so the measured utilization is slightly lower.',
+    'Utilization from the textbook formula: U = N / (1 + 2a), at most 100 %. Here a = {a} (distance in frames) and N = {n}. The simulator treats ACKs as zero-length: without losses the measured utilization tends to this value.',
   'stats.util': 'Measured utilization',
   'stats.util.tip':
     'Fraction of time the sender spends transmitting data frames, retransmissions included: total transmission time / elapsed time.',
@@ -95,11 +95,62 @@ export const en: Messages = {
   'params.window.help': 'Safe maximum: {safe}',
   'params.timeout': 'Timeout',
   'params.timeout.help': 'Shown by the ring on the sender',
+  'params.distance': 'Distance (in frames)',
+  'params.distance.help': 'L/R = {ttx} s · the timeout adapts',
+  'params.distance.info': 'Distance, times and utilization: explanation',
+  'dh.title': 'Distance, times and utilization',
+  'dh.close': 'Close the explanation',
+  'dh.intro':
+    'To get from sender to receiver a frame needs two different times: first it must be put on the channel bit by bit, then the signal must travel the distance.',
+  'dh.fig.label': 'Stop-and-Wait space-time diagram: a data frame and its ACK',
+  'dh.fig.time': 'time',
+  'dh.fig.caption':
+    'Stop-and-Wait in a space-time diagram (here a = 2). Time flows downwards: the frame is a slanted band, the zero-length ACK a line.',
+  'dh.times.title': 'The times',
+  'dh.ttx':
+    'T_{tx} = L / R: transmission time, to put all L bits of the frame on the channel at bit rate R (bit/s).',
+  'dh.tprop': 'T_{prop} = d / v: propagation time, for the signal to travel distance d at speed v.',
+  'dh.rtd': 'RTD ≈ 2·T_{prop}: round-trip delay of the signal.',
+  'dh.cycle':
+    'In Stop-and-Wait the sender transmits for T_{tx} and then waits for the ACK: a cycle lasts T_{tx} + 2·T_{prop}.',
+  'dh.u.title': 'The parameter a and utilization',
+  'dh.a':
+    'a = T_{prop} / T_{tx} = d·R / (v·L): the distance measured in frames, i.e. how many frames fit in a row between sender and receiver. It grows with distance, but also with bit rate.',
+  'dh.u': 'Stop-and-Wait: U = T_{tx} / (T_{tx} + 2·T_{prop}) = 1 / (1 + 2a).',
+  'dh.uN':
+    'With a window of N frames: U = min(1, N / (1 + 2a)). To keep the channel always busy you need N ≥ 1 + 2a.',
+  'dh.sim.title': 'In the simulator',
+  'dh.sim':
+    'T_{prop} is fixed (1.5 s), so the pace of the animation does not change: changing the distance changes L/R = T_{prop} / a, i.e. the length of frames on the channel. Now a = {a}, L/R = {ttx} s and N = {n}: U = {u}. The timeout adapts automatically (round trip + 15 %) and can then be changed by hand.',
+  'dh.hyp.title': 'Assumptions that simplify the formula',
+  'dh.hyp.v':
+    'Constant propagation speed: about 2·10⁸ m/s in copper and fibre, 3·10⁸ m/s in vacuum.',
+  'dh.hyp.l':
+    'All data frames as long as the MTU (1500 bytes). A shorter frame has a smaller T_{tx}, hence a larger a.',
+  'dh.hyp.ack':
+    'Zero-length ACKs, so their T_{tx} is negligible. In TCP the ACK can ride inside a data segment (piggybacking), and then the assumption no longer holds.',
+  'dh.hyp.proc': 'Negligible processing and queueing times.',
+  'dh.hyp.loss': 'No losses: with losses, retransmissions lower the useful efficiency.',
+  'dh.cases.title': 'Real cases (L = 1500 bytes)',
+  'dh.col.link': 'Link',
+  'dh.col.d': 'Distance',
+  'dh.col.r': 'Bit rate',
+  'dh.col.tprop': 'T_{prop}',
+  'dh.col.ttx': 'T_{tx}',
+  'dh.col.a': 'a',
+  'dh.col.u': 'Stop-and-Wait U',
+  'dh.col.n': 'N for U = 100 %',
+  'dh.case.lan': 'Ethernet LAN',
+  'dh.case.city': 'City fibre',
+  'dh.case.backbone': 'Fibre backbone',
+  'dh.case.satellite': 'Geostationary satellite',
+  'dh.cases.note':
+    'The simulator shows a between 1 and 12: city fibre fits, the other cases are off the scale. On a LAN even Stop-and-Wait uses almost all of the channel; on a backbone or via satellite you need huge windows, and therefore many sequence-number bits.',
   'params.lossData': 'Data frame loss',
   'params.lossAck': 'ACK loss',
   'params.loss.help': 'Loss probability on the channel',
   'params.fixed': 'Fixed by the protocol',
-  'params.resetNote': 'Protocol, k, N and seed restart the simulation.',
+  'params.resetNote': 'Protocol, k, N, distance and seed restart the simulation.',
   'params.copyLink': 'Copy scenario link',
   'params.linkCopied': 'Link copied',
   'warn.safe': 'Safe window: with k = {k} the limit is N = {safe}.',

@@ -68,14 +68,16 @@ export function formatSeconds(ms: number, lang: Lang, digits = 2): string {
   });
 }
 
-/** Percentuale nella lingua scelta: un decimale sotto il 10 %, "—" se non definita. */
+/**
+ * Percentuale nella lingua scelta: intera da 10 % in su, un decimale fra 1 % e 10 %,
+ * due cifre significative sotto l'1 % (per i casi reali, come 0,012 %); "—" se non definita.
+ */
 export function formatPercent(v: number, lang: Lang): string {
   if (!Number.isFinite(v)) return '—';
   const p = v * 100;
-  const digits = p > 0 && p < 10 ? 1 : 0;
-  const s = p.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  return `${s} %`;
+  const opts: Intl.NumberFormatOptions =
+    p > 0 && p < 1
+      ? { maximumSignificantDigits: 2 }
+      : { minimumFractionDigits: p > 0 && p < 10 ? 1 : 0, maximumFractionDigits: p < 10 ? 1 : 0 };
+  return `${p.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', opts)} %`;
 }

@@ -152,6 +152,27 @@ test('la legenda si apre col pulsante ? e col tasto ?, e segue il protocollo', a
   await expect(dialog).toBeHidden();
 });
 
+test('distanza in frame: il "?" apre la spiegazione, il timeout si adegua', async ({ page }) => {
+  await page.goto('/#p=saw&a=5.5&to=4000');
+  const distance = page.getByLabel('Distanza (in frame)');
+  await expect(distance).toHaveValue('5.5');
+  await distance.fill('1');
+  await distance.dispatchEvent('change');
+  await expect(page.getByLabel('Timeout')).toHaveValue('5500');
+  expect(page.url()).toContain('a=1');
+
+  await page.getByRole('button', { name: /Distanza, tempi e utilizzo/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Distanza, tempi e utilizzo' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Satellite geostazionario');
+  await expect(dialog).toContainText('a = 1,0');
+  expect((await new AxeBuilder({ page }).include('#distance-help').analyze()).violations).toEqual(
+    [],
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('i comandi hanno un suggerimento', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#step')).toHaveAttribute('title', /prossimo evento/);

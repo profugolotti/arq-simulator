@@ -363,8 +363,10 @@ export class Simulation {
       startTimer: (id, duration, column) => {
         const old = this.timers.get(id);
         if (old) this.scheduler.cancel(old.handle);
-        const info: TimerInfo = { id, start: this.now, deadline: this.now + duration, column };
-        const handle = this.scheduler.after(duration, () => {
+        // il timer parte quando il frame è uscito dalla stazione, non quando entra in coda
+        const start = Math.max(this.now, this.channel.lastTxEnd(side, column) ?? this.now);
+        const info: TimerInfo = { id, start, deadline: start + duration, column };
+        const handle = this.scheduler.schedule(start + duration, () => {
           this.timers.delete(id);
           this.stats.timeouts++;
           this.emit({ type: 'timeout', t: this.now, id });

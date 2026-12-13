@@ -12,10 +12,12 @@ import {
 } from '../core';
 import type { Flight } from '../channel/channel';
 import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
-import { G, flightY, initialAnchor, reanchor, type Anchor } from './geometry';
+import { G, flightBox, initialAnchor, reanchor, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes, type PaletteId } from './palettes';
 import { buildLegend } from './legend';
+import { buildDistanceHelp } from './distance-help';
+import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
 
@@ -43,12 +45,19 @@ interface ParamDef {
   /** true se cambiarlo fa ripartire la simulazione. */
   restart: boolean;
   fixed?: (c: SimConfig) => boolean;
-  helpParams?: (c: SimConfig) => Record<string, number>;
+  helpParams?: (c: SimConfig, lang: Lang) => Record<string, string | number>;
   kind?: 'range' | 'number';
+  /** Pulsante "?" accanto al nome: apre una finestra di spiegazione. */
+  info?: { label: MessageKey; open: (app: App) => void };
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
 const pct = (v: number) => `${Math.round(v * 100)} %`;
+const oneDecimal = (v: number, lang: Lang) =>
+  v.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 
 const PARAMS: ParamDef[] = [
   {
@@ -78,6 +87,24 @@ const PARAMS: ParamDef[] = [
     restart: true,
     fixed: (c) => protocols[c.protocol].fixedWindow !== undefined,
     helpParams: (c) => ({ safe: protocols[c.protocol].safeWindow(c.seqBits) }),
+  },
+  {
+    id: 'distance',
+    label: 'params.distance',
+    help: 'params.distance.help',
+    min: DISTANCE.min,
+    max: () => DISTANCE.max,
+    step: DISTANCE.step,
+    get: (c) => distanceOf(c.channel),
+    set: (c, v) => {
+      c.channel.transmissionTime = transmissionTimeFor(v);
+      // il timeout segue il nuovo tempo di andata e ritorno (poi si può cambiare a mano)
+      c.timeout = autoTimeout(v);
+    },
+    show: oneDecimal,
+    restart: true,
+    helpParams: (c, lang) => ({ ttx: formatSeconds(c.channel.transmissionTime, lang) }),
+    info: { label: 'params.distance.info', open: (app) => app.openDistanceHelp() },
   },
   {
     id: 'timeout',
@@ -220,7 +247,7 @@ export class App {
           const life = Math.max(1200, this.sim.config.channel.propagationDelay * 0.9);
           this.ghosts.push({
             flight: before,
-            y: flightY(before, a, e.t),
+            box: flightBox(before, a, e.t),
             until: e.t + life,
             reason: e.type === 'frame-lost' ? 'lost' : 'dropped',
           });
@@ -492,13 +519,15 @@ export class App {
       this.updateUrl();
     });
 
-    const legend = $<HTMLDialogElement>('legend');
     $('legend-open').addEventListener('click', () => this.openLegend());
-    $('legend-close').addEventListener('click', () => legend.close());
-    // clic sullo sfondo oscurato: chiude
-    legend.addEventListener('click', (e) => {
-      if (e.target === legend) legend.close();
-    });
+    for (const id of ['legend', 'distance-help']) {
+      const dialog = $<HTMLDialogElement>(id);
+      $(`${id}-close`).addEventListener('click', () => dialog.close());
+      // clic sullo sfondo oscurato: chiude
+      dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) dialog.close();
+      });
+    }
 
     const lang = $<HTMLSelectElement>('lang');
     lang.value = this.ui.lang;
@@ -550,8 +579,23 @@ export class App {
       const box = document.createElement('div');
       box.className = 'param';
       const id = `param-${p.id}`;
+      const head = document.createElement('div');
+      head.className = 'param-head';
       const label = document.createElement('label');
       label.htmlFor = id;
+      head.append(label);
+      if (p.info) {
+        const info = p.info;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-info';
+        btn.textContent = '?';
+        btn.dataset.i18nAria = info.label;
+        btn.dataset.i18nTitle = info.label;
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.addEventListener('click', () => info.open(this));
+        head.append(btn);
+      }
       const name = document.createElement('span');
       const out = p.kind === 'number' ? null : document.createElement('output');
       label.append(name);
@@ -568,7 +612,7 @@ export class App {
       help.className = 'help';
       help.id = `${id}-help`;
       input.setAttribute('aria-describedby', help.id);
-      box.append(label, input, help);
+      box.append(head, input, help);
       host.append(box);
       name.dataset.i18n = p.label;
       this.paramInputs.set(p.id, { input, out, help, box });
@@ -606,7 +650,9 @@ export class App {
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
-      ref.help.textContent = fixed ? this.t('params.fixed') : this.t(p.help, p.helpParams?.(c));
+      ref.help.textContent = fixed
+        ? this.t('params.fixed')
+        : this.t(p.help, p.helpParams?.(c, this.ui.lang));
     }
     this.refreshWarning();
   }
@@ -669,6 +715,24 @@ export class App {
   private openLegend(): void {
     $('legend-body').replaceChildren(...buildLegend((k) => this.t(k), this.ui.config.protocol));
     const dialog = $<HTMLDialogElement>('legend');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  /** Finestra "?" della distanza: modello, tempi, ipotesi e casi reali. */
+  openDistanceHelp(): void {
+    const lang = this.ui.lang;
+    const c = this.sim.config;
+    const a = distanceOf(c.channel);
+    $('distance-help-body').replaceChildren(
+      ...buildDistanceHelp((k, p) => this.t(k, p), {
+        lang,
+        a: oneDecimal(a, lang),
+        ttx: formatSeconds(c.channel.transmissionTime, lang),
+        n: c.window,
+        u: formatPercent(theoreticalUtilization(c.window, a), lang),
+      }),
+    );
+    const dialog = $<HTMLDialogElement>('distance-help');
     if (!dialog.open) dialog.showModal();
   }
 

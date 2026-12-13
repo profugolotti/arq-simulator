@@ -1,4 +1,11 @@
-import { PROPAGATION_DELAY, TRANSMISSION_TIME } from './geometry';
+import {
+  autoTimeout,
+  clampDistance,
+  DISTANCE,
+  distanceOf,
+  PROPAGATION_DELAY,
+  transmissionTimeFor,
+} from './distance';
 import { defaultConfig, type ProtocolId, type SimConfig } from '../core';
 import { paletteIds, type PaletteId } from './palettes';
 import type { Lang } from './i18n';
@@ -15,14 +22,15 @@ export interface UiState {
 export const defaultUiState: UiState = {
   config: {
     ...defaultConfig,
-    // L/R > 0: i frame della finestra escono uno dopo l'altro (raffica), non in parallelo
+    // L/R = T_prop / a: i frame della finestra escono uno dopo l'altro; ACK di lunghezza zero
     channel: {
       ...defaultConfig.channel,
       propagationDelay: PROPAGATION_DELAY,
-      transmissionTime: TRANSMISSION_TIME,
+      transmissionTime: transmissionTimeFor(DISTANCE.initial),
+      ackTransmissionTime: 0,
     },
-    // poco più del tempo di andata e ritorno (circa 3,5 s): dopo una perdita si aspetta poco
-    timeout: 4000,
+    // poco più del tempo di andata e ritorno: dopo una perdita si aspetta poco
+    timeout: autoTimeout(DISTANCE.initial),
     // sorgente satura: la finestra si riempie subito, frame dopo frame (non modificabile)
     ratePerMinute: Infinity,
   },
@@ -40,6 +48,7 @@ export function encodeState(s: UiState): string {
     p: c.protocol,
     k: String(c.seqBits),
     n: String(c.window),
+    a: String(distanceOf(c.channel)),
     to: String(c.timeout),
     ld: String(c.channel.lossData),
     la: String(c.channel.lossAck),
@@ -62,6 +71,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   };
   const c = base.config;
+  const a = clampDistance(num('a', distanceOf(c.channel), DISTANCE.min, DISTANCE.max));
   const p = q.get('p') as ProtocolId | null;
   const pal = q.get('pal') as PaletteId | null;
   const lang = q.get('lang');
@@ -71,10 +81,12 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       protocol: p && protocolIds.includes(p) ? p : c.protocol,
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),
-      timeout: num('to', c.timeout, 100, 120_000),
+      // senza `to=` (link scritti a mano, esempi) il timeout segue la distanza
+      timeout: num('to', q.has('a') ? autoTimeout(a) : c.timeout, 100, 120_000),
       seed: num('s', c.seed, 0, 2 ** 31),
       channel: {
         ...c.channel,
+        transmissionTime: transmissionTimeFor(a),
         lossData: num('ld', c.channel.lossData, 0, 1),
         lossAck: num('la', c.channel.lossAck, 0, 1),
       },

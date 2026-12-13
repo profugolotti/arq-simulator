@@ -7,6 +7,8 @@ export interface ChannelConfig {
   propagationDelay: Time;
   /** Tempo di trasmissione di un frame, L/R (ms). 0 = frame "puntiformi". */
   transmissionTime: Time;
+  /** Tempo di trasmissione di un ACK (ms); se assente vale come `transmissionTime`. */
+  ackTransmissionTime?: Time;
   /** Probabilità di perdita di un frame dati [0, 1]. */
   lossData: number;
   /** Probabilità di perdita di un ACK [0, 1]. */
@@ -68,7 +70,11 @@ export class Channel {
 
   transmit(from: Side, frame: Frame, column: number): Flight {
     const now = this.scheduler.now;
-    const { propagationDelay, transmissionTime } = this.config;
+    const { propagationDelay } = this.config;
+    const transmissionTime =
+      frame.kind === 'ack'
+        ? (this.config.ackTransmissionTime ?? this.config.transmissionTime)
+        : this.config.transmissionTime;
     const txStart = Math.max(now, this.busyUntil[from]);
     const txEnd = txStart + transmissionTime;
     this.busyUntil[from] = txEnd;
@@ -87,8 +93,8 @@ export class Channel {
     const lost = this.applyRules(flight) || this.rng.chance(p);
     let handle: EventHandle;
     if (lost) {
-      // il frame sparisce a metà strada circa: visibile, ma non arriva
-      flight.lossAt = txStart + (flight.arriveAt - txStart) * this.rng.range(0.35, 0.65);
+      // il frame sparisce a metà strada circa, dopo essere uscito tutto: visibile, ma non arriva
+      flight.lossAt = txEnd + propagationDelay * this.rng.range(0.35, 0.65);
       handle = this.scheduler.schedule(flight.lossAt, () => this.finish(flight, 'lost'));
     } else {
       handle = this.scheduler.schedule(flight.arriveAt, () => this.finish(flight, 'arrived'));
@@ -115,8 +121,10 @@ export class Channel {
     const entry = this.live.get(id);
     if (!entry || factor <= 0) return false;
     const { flight } = entry;
-    const now = this.scheduler.now;
-    const scale = (t: Time): Time => now + Math.max(0, t - now) / factor;
+    // si accelera solo il viaggio: la trasmissione (L/R) non si può abbreviare, quindi un frame
+    // non arriva mai prima che il suo ultimo bit sia uscito dalla stazione
+    const from = Math.max(this.scheduler.now, flight.txEnd);
+    const scale = (t: Time): Time => (t <= from ? t : from + (t - from) / factor);
     flight.arriveAt = scale(flight.arriveAt);
     this.scheduler.cancel(entry.handle);
     if (flight.lossAt !== undefined) {
@@ -131,6 +139,15 @@ export class Channel {
 
   addRule(rule: FaultRule): void {
     this.rules.push(rule);
+  }
+
+  /** Fine della trasmissione dell'ultimo frame inviato da `from` per la colonna `column`. */
+  lastTxEnd(from: Side, column: number): Time | undefined {
+    let end: Time | undefined;
+    for (const { flight } of this.live.values()) {
+      if (flight.from === from && flight.column === column) end = Math.max(end ?? 0, flight.txEnd);
+    }
+    return end;
   }
 
   /** Frame attualmente sul canale. */

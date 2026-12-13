@@ -61,8 +61,9 @@ export class GoBackNSender implements SenderProtocol {
   onTimeout(): void {
     if (this.base === this.nextSeq) return;
     this.ctx.trace('sender.timeout', { abs: this.base });
-    this.ctx.startTimer(TIMER, this.cfg.timeout, this.base);
     for (let a = this.base; a < this.nextSeq; a++) this.transmit(a, true);
+    // dopo le ritrasmissioni: il timer parte quando il frame base è uscito di nuovo
+    this.ctx.startTimer(TIMER, this.cfg.timeout, this.base);
   }
 
   view(): SenderView {

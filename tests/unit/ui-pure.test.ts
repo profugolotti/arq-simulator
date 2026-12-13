@@ -3,14 +3,30 @@ import { dictionaries, translate } from '../../src/ui/i18n';
 import { formatPercent } from '../../src/ui/format';
 import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state';
 import {
-  flightEnds,
-  flightY,
+  ACK,
+  CHANNEL,
+  FRAME_GAP,
+  flightBox,
+  frameLength,
   initialAnchor,
+  PX_PER_MS,
   reanchor,
   receiverSlotState,
   senderSlotState,
-  slotY,
 } from '../../src/ui/geometry';
+import {
+  autoTimeout,
+  clampDistance,
+  DISTANCE,
+  distanceOf,
+  formatBitrate,
+  formatDuration,
+  formatLength,
+  linkFigures,
+  PROPAGATION_DELAY,
+  REAL_CASES,
+  transmissionTimeFor,
+} from '../../src/ui/distance';
 import type { Flight } from '../../src/channel/channel';
 
 describe('i18n', () => {
@@ -85,33 +101,129 @@ describe('geometria', () => {
     ...over,
   });
 
-  it('il frame si muove linearmente dalla partenza all’arrivo', () => {
-    const f = flight();
-    const { y0, y1 } = flightEnds('sender');
-    const a = initialAnchor(f);
-    expect(flightY(f, a, 0)).toBe(y0);
-    expect(flightY(f, a, 500)).toBeCloseTo((y0 + y1) / 2);
-    expect(flightY(f, a, 2000)).toBe(y1);
+  const SPAN = CHANNEL.bottom - CHANNEL.top;
+  /** Frame dati che parte in 0, esce in `tx` e arriva dopo la propagazione. */
+  const data = (tx: number) => flight({ txStart: 0, txEnd: tx, arriveAt: tx + PROPAGATION_DELAY });
+
+  it('a frame in fila stanno fra sender e receiver', () => {
+    for (const a of [1, 5.5, 12]) {
+      const f = data(transmissionTimeFor(a));
+      expect(SPAN / (frameLength(f) + FRAME_GAP)).toBeCloseTo(a, 6);
+    }
   });
 
-  it('durante L/R il frame esce dalla casella, poi si propaga', () => {
-    const f = flight({ txStart: 0, txEnd: 200, arriveAt: 1200 });
-    const a = initialAnchor(f);
-    const { y0, y1 } = flightEnds('sender');
-    expect(flightY(f, a, 0)).toBe(slotY('sender'));
-    expect(flightY(f, a, 100)).toBeCloseTo((slotY('sender') + y0) / 2);
-    expect(flightY(f, a, 200)).toBe(y0);
-    expect(flightY(f, a, 700)).toBeCloseTo((y0 + y1) / 2);
+  it('durante L/R il frame esce dalla casella e si allunga, poi viaggia intero', () => {
+    const tx = transmissionTimeFor(5.5);
+    const f = data(tx);
+    const len = frameLength(f);
+    const an = initialAnchor(f);
+    expect(flightBox(f, an, 0)).toEqual({ y: CHANNEL.top, h: 0 });
+    expect(flightBox(f, an, tx / 2).h).toBeCloseTo(len / 2);
+    expect(flightBox(f, an, tx)).toEqual({ y: CHANNEL.top, h: len });
+    // dopo L/R la coda avanza alla velocità di propagazione
+    const later = flightBox(f, an, tx + 500);
+    expect(later.y).toBeCloseTo(CHANNEL.top + 500 * PX_PER_MS);
+    expect(later.h).toBeCloseTo(len);
+  });
+
+  it('all’arrivo la testa entra nel receiver e il frame si accorcia', () => {
+    const tx = transmissionTimeFor(1);
+    const f = data(tx);
+    const an = initialAnchor(f);
+    // a = 1: quando la coda lascia il sender la testa è (quasi) al receiver
+    expect(flightBox(f, an, tx).h).toBeCloseTo(SPAN - FRAME_GAP);
+    const mid = flightBox(f, an, tx + PROPAGATION_DELAY / 2);
+    expect(mid.y + mid.h).toBe(CHANNEL.bottom);
+    expect(mid.h).toBeCloseTo(SPAN / 2);
+    expect(flightBox(f, an, f.arriveAt).h).toBe(0);
+  });
+
+  it('l’ACK ha misura fissa e risale dal receiver al sender', () => {
+    const ack = flight({
+      frame: { kind: 'ack', seq: 0 },
+      from: 'receiver',
+      txStart: 0,
+      txEnd: 0,
+      arriveAt: PROPAGATION_DELAY,
+    });
+    const an = initialAnchor(ack);
+    expect(flightBox(ack, an, 0)).toEqual({ y: CHANNEL.bottom - ACK.h, h: ACK.h });
+    expect(flightBox(ack, an, PROPAGATION_DELAY)).toEqual({ y: CHANNEL.top, h: ACK.h });
   });
 
   it('dopo un retime il frame riparte dalla posizione corrente (nessun salto)', () => {
-    const f = flight();
-    const a = initialAnchor(f);
-    const yBefore = flightY(f, a, 400);
-    const a2 = reanchor(f, a, 400);
-    const faster = flight({ arriveAt: 700 });
-    expect(flightY(faster, a2, 400)).toBeCloseTo(yBefore);
-    expect(flightY(faster, a2, 700)).toBe(flightEnds('sender').y1);
+    const f = data(200);
+    const an = initialAnchor(f);
+    const before = flightBox(f, an, 800);
+    const an2 = reanchor(f, an, 800);
+    const faster = { ...f, arriveAt: 1000 };
+    expect(flightBox(faster, an2, 800)).toEqual(before);
+    expect(flightBox(faster, an2, 1000).h).toBe(0);
+  });
+
+  it('un retime durante L/R non anticipa la partenza della coda', () => {
+    const f = data(200);
+    const an = initialAnchor(f);
+    expect(reanchor(f, an, 100)).toBe(an);
+  });
+});
+
+describe('distanza in frame', () => {
+  it('arrotonda al passo e resta fra 1 e 12', () => {
+    expect(clampDistance(5.6)).toBe(5.5);
+    expect(clampDistance(0.2)).toBe(DISTANCE.min);
+    expect(clampDistance(40)).toBe(DISTANCE.max);
+    expect(clampDistance(NaN)).toBe(DISTANCE.initial);
+  });
+
+  it('a = T_prop / T_tx', () => {
+    const c = {
+      propagationDelay: 1500,
+      transmissionTime: transmissionTimeFor(3),
+      lossData: 0,
+      lossAck: 0,
+    };
+    expect(distanceOf(c)).toBe(3);
+  });
+
+  it('timeout automatico: andata e ritorno più il 15 %, al mezzo secondo', () => {
+    expect(autoTimeout(5.5)).toBe(4000);
+    expect(autoTimeout(1)).toBe(5500);
+    expect(autoTimeout(12)).toBe(4000);
+    for (const a of [1, 2, 5.5, 12]) {
+      expect(autoTimeout(a)).toBeGreaterThan(transmissionTimeFor(a) + 2 * PROPAGATION_DELAY);
+    }
+  });
+
+  it('la distanza viaggia nel link', () => {
+    const s = decodeState('#a=2');
+    expect(distanceOf(s.config.channel)).toBe(2);
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    expect(distanceOf(decodeState('#a=99').config.channel)).toBe(DISTANCE.max);
+    // senza timeout nel link si usa quello automatico; se c'è, si rispetta
+    expect(decodeState('#a=1').config.timeout).toBe(5500);
+    expect(decodeState('#a=1&to=4000').config.timeout).toBe(4000);
+  });
+
+  it('casi reali: a = d·R / (v·L)', () => {
+    const fig = Object.fromEntries(REAL_CASES.map((c) => [c.id, linkFigures(c)]));
+    expect(fig.lan!.a).toBeCloseTo(0.0417, 3);
+    expect(fig.lan!.fullWindow).toBe(2);
+    expect(fig.city!.a).toBeCloseTo(4.17, 2);
+    expect(fig.backbone!.a).toBeCloseTo(4167, 0);
+    expect(fig.satellite!.tprop).toBeCloseTo(0.24, 6);
+    expect(fig.satellite!.a).toBeCloseTo(200, 6);
+    expect(fig.satellite!.uSaw).toBeCloseTo(1 / 401, 6);
+  });
+
+  it('unità di misura', () => {
+    expect(formatDuration(0.5e-6, 'it')).toBe('0,5 µs');
+    expect(formatDuration(0.0012, 'en')).toBe('1.2 ms');
+    expect(formatDuration(0.24, 'it')).toBe('240 ms');
+    expect(formatLength(72_000e3, 'it')).toBe('72.000 km');
+    expect(formatLength(100, 'en')).toBe('100 m');
+    expect(formatBitrate(10e9, 'it')).toBe('10 Gb/s');
+    expect(formatBitrate(10e6, 'en')).toBe('10 Mb/s');
   });
 });
 
@@ -122,6 +234,8 @@ describe('formatPercent', () => {
     expect(formatPercent(0.576, 'it')).toBe('58 %');
     expect(formatPercent(0, 'it')).toBe('0 %');
     expect(formatPercent(1, 'en')).toBe('100 %');
+    expect(formatPercent(1 / 401, 'it')).toBe('0,25 %');
+    expect(formatPercent(0.00012, 'en')).toBe('0.012 %');
   });
 
   it('valore non definito', () => {

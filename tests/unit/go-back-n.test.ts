@@ -32,6 +32,28 @@ describe('Go-Back-N', () => {
     expect(events(sim, 'trace').filter((e) => e.code === 'receiver.outOfOrder')).toHaveLength(3);
   });
 
+  it('dopo un timeout il timer riparte quando il frame base ritrasmesso è uscito', () => {
+    // L/R lungo (a = 1): i 4 frame ritrasmessi escono uno dopo l'altro
+    const sim = makeSim({
+      protocol: 'gbn',
+      seqBits: 3,
+      window: 4,
+      timeout: 4000,
+      channel: { transmissionTime: 1000, ackTransmissionTime: 0 } as never,
+    });
+    sim.addFault(dropData(0));
+    sim.offer(4);
+    sim.runUntilIdle();
+    expect(sim.snapshot().stats.timeouts).toBe(1);
+    const timeout = events(sim, 'timeout')[0]!;
+    const restart = events(sim, 'timer-started').find((e) => e.t === timeout.t)!;
+    const resent = events(sim, 'frame-sent').find(
+      (e) => e.flight.column === 0 && e.flight.frame.retransmission,
+    )!;
+    expect(restart.timer.start).toBe(resent.flight.txEnd);
+    expect(delivered(sim)).toEqual(range(4));
+  });
+
   it('primo ACK perso: la finestra resta ferma finché l’ACK cumulativo successivo non la fa avanzare di 2', () => {
     const sim = makeSim({
       protocol: 'gbn',

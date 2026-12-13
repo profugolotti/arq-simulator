@@ -67,6 +67,24 @@ describe('Channel', () => {
     expect(log).toEqual(['drop:1@300']);
   });
 
+  it('retime durante L/R accelera solo il viaggio: niente arrivo prima dell’ultimo bit', () => {
+    const { scheduler, ch } = setup({ propagationDelay: 1500, transmissionTime: 1500 });
+    const f = ch.transmit('sender', { kind: 'data', seq: 0 }, 0);
+    scheduler.runUntil(300);
+    ch.retime(f.id, 2);
+    ch.retime(f.id, 2);
+    expect(f.txEnd).toBe(1500);
+    // restavano 1500 ms di propagazione dopo txEnd: ×4 → 375 ms
+    expect(f.arriveAt).toBe(1875);
+  });
+
+  it('un frame perso sparisce dopo essere uscito tutto, a metà strada circa', () => {
+    const { ch } = setup({ propagationDelay: 1500, transmissionTime: 1500, lossData: 1 });
+    const f = ch.transmit('sender', { kind: 'data', seq: 0 }, 0);
+    expect(f.lossAt).toBeGreaterThanOrEqual(1500 + 1500 * 0.35);
+    expect(f.lossAt).toBeLessThanOrEqual(1500 + 1500 * 0.65);
+  });
+
   it('retime accelera il tempo restante', () => {
     const { scheduler, ch, log } = setup();
     const f = ch.transmit('sender', { kind: 'data', seq: 0 }, 0);

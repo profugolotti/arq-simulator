@@ -1,5 +1,6 @@
 import type { Flight } from '../channel/channel';
 import type { ReceiverView, SenderView, Time } from '../core';
+import { PROPAGATION_DELAY } from './distance';
 
 /** Geometria dell'area di simulazione (unità SVG = px a scala 1). */
 export const G = {
@@ -7,7 +8,6 @@ export const G = {
   slotW: 30,
   slotH: 56,
   frameW: 28,
-  frameH: 44,
   senderY: 84,
   receiverY: 460,
   height: 550,
@@ -37,66 +37,85 @@ export function receiverSlotState(
   return 'outside';
 }
 
-/** Ordinata di partenza e di arrivo di un frame (bordo superiore del rettangolo). */
-export function flightEnds(from: Flight['from']): { y0: number; y1: number } {
-  const top = G.senderY + G.slotH + 4;
-  const bottom = G.receiverY - G.frameH - 4;
-  return from === 'sender' ? { y0: top, y1: bottom } : { y0: bottom, y1: top };
+/**
+ * Il canale: il frame esce sotto la casella del sender ed entra sopra quella del receiver.
+ * Un millisecondo di viaggio corrisponde sempre allo stesso numero di pixel, quindi un frame
+ * lungo T_tx occupa SPAN / a pixel: con a = 5,5 ne stanno in fila circa cinque e mezzo.
+ */
+export const CHANNEL = { top: G.senderY + G.slotH + 4, bottom: G.receiverY - 4 } as const;
+const SPAN = CHANNEL.bottom - CHANNEL.top;
+export const PX_PER_MS = SPAN / PROPAGATION_DELAY;
+/** Spazio visibile fra due frame consecutivi. */
+export const FRAME_GAP = 4;
+/**
+ * L'ACK ha lunghezza zero: lo si disegna come una pastiglia di misura fissa, centrata sulla
+ * colonna. Nel duplicato il numero sta a sinistra (numX) e la scritta "dup" a destra (dupX).
+ */
+export const ACK = { w: 36, h: 22, x: -3, numX: 11, dupX: 25 } as const;
+
+/** L'ACK (o un frame di lunghezza nulla) è un segnale puntiforme, disegnato a misura fissa. */
+export const isMarker = (f: Flight): boolean => f.frame.kind === 'ack' || frameLength(f) <= 0;
+
+/** Lunghezza del frame in pixel: proporzionale al tempo di trasmissione. */
+export function frameLength(f: Flight): number {
+  return Math.max(0, (f.txEnd - f.txStart) * PX_PER_MS - FRAME_GAP);
 }
 
 /**
- * Punto di ancoraggio di un frame: da (t0, y0) si muove in linea retta fino a (arriveAt, y1).
- * Quando il frame viene accelerato o rallentato si crea un nuovo ancoraggio nella posizione corrente,
- * così il frame non "salta".
+ * Punto di ancoraggio: da (t0, s0) la coda del frame (o l'ACK) avanza in linea retta fino
+ * all'altra stazione, dove arriva in `arriveAt`. `s` è la distanza percorsa dal bordo di
+ * partenza. Quando il frame viene accelerato o rallentato si crea un nuovo ancoraggio nella
+ * posizione corrente, così il frame non "salta".
  */
 export interface Anchor {
   t0: Time;
-  y0: number;
+  s0: number;
 }
 
-/** Posizione del frame dentro la casella della stazione che lo trasmette. */
-export function slotY(from: Flight['from']): number {
-  return from === 'sender'
-    ? G.senderY + (G.slotH - G.frameH) / 2
-    : G.receiverY + (G.slotH - G.frameH) / 2;
-}
-
-/** Il viaggio vero e proprio inizia quando l'ultimo bit è uscito (txEnd). */
+/** Il viaggio della coda inizia quando l'ultimo bit è uscito (txEnd). */
 export function initialAnchor(f: Flight): Anchor {
-  return { t0: f.txEnd, y0: flightEnds(f.from).y0 };
+  return { t0: f.txEnd, s0: 0 };
+}
+
+const travel = (f: Flight): number => (isMarker(f) ? SPAN - ACK.h : SPAN);
+
+/** Distanza percorsa dalla coda del frame (per l'ACK: dalla pastiglia). */
+export function tailDistance(f: Flight, anchor: Anchor, now: Time): number {
+  if (now <= anchor.t0) return anchor.s0;
+  const span = f.arriveAt - anchor.t0;
+  if (span <= 0) return travel(f);
+  const p = Math.min(1, (now - anchor.t0) / span);
+  return anchor.s0 + (travel(f) - anchor.s0) * p;
+}
+
+/** Rettangolo occupato dal frame sul canale (ordinata del bordo superiore e altezza). */
+export interface Box {
+  y: number;
+  h: number;
 }
 
 /**
- * Durante la trasmissione (txStart…txEnd) il frame esce dalla casella; poi si propaga fino
- * all'altra stazione. Così il frame successivo parte esattamente quando il precedente è uscito.
+ * Modello "testa e coda": durante la trasmissione (txStart…txEnd) il frame esce dalla casella
+ * e si allunga; poi viaggia con lunghezza costante; all'arrivo la testa entra nella casella
+ * dell'altra stazione e il frame si accorcia fino a sparire in `arriveAt`.
  */
-export function flightY(f: Flight, anchor: Anchor, now: Time): number {
-  const { y0, y1 } = flightEnds(f.from);
-  if (now < anchor.t0 && anchor.t0 === f.txEnd) {
-    const tx = f.txEnd - f.txStart;
-    const p = tx <= 0 ? 1 : Math.max(0, (now - f.txStart) / tx);
-    return slotY(f.from) + (y0 - slotY(f.from)) * p;
+export function flightBox(f: Flight, anchor: Anchor, now: Time): Box {
+  const tail = tailDistance(f, anchor, now);
+  if (isMarker(f)) {
+    const y = f.from === 'sender' ? CHANNEL.top + tail : CHANNEL.bottom - ACK.h - tail;
+    return { y, h: ACK.h };
   }
-  const span = f.arriveAt - anchor.t0;
-  if (span <= 0) return y1;
-  const p = Math.min(1, Math.max(0, (now - anchor.t0) / span));
-  return anchor.y0 + (y1 - anchor.y0) * p;
+  const len = frameLength(f);
+  const tx = f.txEnd - f.txStart;
+  const out = now < f.txEnd && tx > 0 ? len * Math.max(0, (now - f.txStart) / tx) : len;
+  const head = Math.min(SPAN, tail + out);
+  const h = Math.max(0, head - tail);
+  return f.from === 'sender' ? { y: CHANNEL.top + tail, h } : { y: CHANNEL.bottom - head, h };
 }
 
 /** Nuovo ancoraggio dopo un retime: la posizione resta quella attuale. */
 export function reanchor(before: Flight, anchor: Anchor, now: Time): Anchor {
-  return { t0: now, y0: flightY(before, anchor, now) };
+  // ancora in trasmissione: il viaggio della coda non è iniziato, cambia solo l'arrivo
+  if (now < before.txEnd) return anchor;
+  return { t0: now, s0: tailDistance(before, anchor, now) };
 }
-
-/**
- * Tempi del canale usati dall'interfaccia: non sono parametri modificabili.
- * La propagazione è fissa (il ritmo si regola con la velocità di simulazione) e il tempo di
- * trasmissione è quello che serve a far partire ogni frame appena il precedente è uscito,
- * con uno spazio minimo fra i due.
- */
-export const PROPAGATION_DELAY = 1500;
-const FRAME_GAP = 4;
-export const TRANSMISSION_TIME = Math.round(
-  (PROPAGATION_DELAY * (G.frameH + FRAME_GAP)) /
-    (flightEnds('sender').y1 - flightEnds('sender').y0),
-);

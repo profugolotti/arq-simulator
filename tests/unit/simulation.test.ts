@@ -17,6 +17,39 @@ describe('Simulation', () => {
     expect(run()).toEqual(run());
   });
 
+  it('il timer parte quando l’ultimo bit del frame è uscito, non quando entra in coda', () => {
+    const sim = makeSim({
+      protocol: 'sr',
+      window: 4,
+      timeout: 3000,
+      channel: { transmissionTime: 300 } as never,
+    });
+    sim.offer(4);
+    const started = sim.log.filter((e) => e.type === 'timer-started').map((e) => e.timer);
+    // il quarto frame esce dopo 4 × 300 ms
+    expect(started.map((t) => [t.column, t.start, t.deadline])).toEqual([
+      [0, 300, 3300],
+      [1, 600, 3600],
+      [2, 900, 3900],
+      [3, 1200, 4200],
+    ]);
+  });
+
+  it('ACK con tempo di trasmissione proprio (0 = istantaneo)', () => {
+    const sim = makeSim({
+      protocol: 'saw',
+      channel: { transmissionTime: 300, ackTransmissionTime: 0 } as never,
+    });
+    sim.offer(1);
+    sim.runUntilIdle();
+    const acks = sim.log.filter((e) => e.type === 'frame-sent' && e.flight.frame.kind === 'ack');
+    expect(acks.map((e) => e.type === 'frame-sent' && e.flight.txEnd - e.flight.txStart)).toEqual([
+      0,
+    ]);
+    // andata: 300 + 1000; ritorno: 0 + 1000
+    expect(sim.now).toBe(2300);
+  });
+
   it('la generazione automatica produce messaggi al ritmo richiesto', () => {
     const sim = makeSim({ protocol: 'gbn', window: 7, ratePerMinute: 60, totalMessages: 5 });
     sim.setAutoEmission(true);

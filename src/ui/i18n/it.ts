@@ -65,7 +65,7 @@ export const it = {
   'frame.retx': ', ritrasmissione',
   'stats.theory': 'U teorico',
   'stats.theory.tip':
-    "Utilizzo secondo la formula del libro: U = N / (1 + 2a), al massimo 100 %. Qui a = {a} (propagazione / tempo di trasmissione) e N = {n}. La formula trascura il tempo di trasmissione dell'ACK: per questo l'utilizzo misurato è un po' più basso.",
+    'Utilizzo secondo la formula del libro: U = N / (1 + 2a), al massimo 100 %. Qui a = {a} (distanza in frame) e N = {n}. Il simulatore considera l’ACK di lunghezza zero: senza perdite l’utilizzo misurato tende a questo valore.',
   'stats.util': 'Utilizzo misurato',
   'stats.util.tip':
     'Frazione del tempo in cui il sender trasmette frame dati, ritrasmissioni comprese: tempo di trasmissione totale / tempo trascorso.',
@@ -94,11 +94,63 @@ export const it = {
   'params.window.help': 'Massimo sicuro: {safe}',
   'params.timeout': 'Timeout',
   'params.timeout.help': 'Indicato dall’anello sul sender',
+  'params.distance': 'Distanza (in frame)',
+  'params.distance.help': 'L/R = {ttx} s · il timeout si adegua',
+  'params.distance.info': 'Distanza, tempi e utilizzo: spiegazione',
+  'dh.title': 'Distanza, tempi e utilizzo',
+  'dh.close': 'Chiudi la spiegazione',
+  'dh.intro':
+    'Per arrivare dal sender al receiver un frame impiega due tempi diversi: prima deve essere messo sul canale bit dopo bit, poi il segnale deve percorrere la distanza.',
+  'dh.fig.label': 'Diagramma spazio-tempo di Stop-and-Wait: un frame dati e il suo ACK',
+  'dh.fig.time': 'tempo',
+  'dh.fig.caption':
+    'Stop-and-Wait nel diagramma spazio-tempo (qui a = 2). Il tempo scorre verso il basso: il frame è una striscia inclinata, l’ACK di lunghezza zero una linea.',
+  'dh.times.title': 'I tempi',
+  'dh.ttx':
+    'T_{tx} = L / R: tempo di trasmissione, per mettere sul canale tutti gli L bit del frame alla velocità di trasmissione R (bit/s).',
+  'dh.tprop':
+    'T_{prop} = d / v: tempo di propagazione, perché il segnale percorra la distanza d alla velocità v.',
+  'dh.rtd': 'RTD ≈ 2·T_{prop}: ritardo di andata e ritorno (round-trip delay) del segnale.',
+  'dh.cycle':
+    'In Stop-and-Wait il sender trasmette per T_{tx} e poi aspetta l’ACK: un ciclo dura T_{tx} + 2·T_{prop}.',
+  'dh.u.title': 'Il parametro a e l’utilizzo',
+  'dh.a':
+    'a = T_{prop} / T_{tx} = d·R / (v·L): la distanza misurata in frame, cioè quanti frame stanno in fila fra sender e receiver. Cresce con la distanza, ma anche con il bitrate.',
+  'dh.u': 'Stop-and-Wait: U = T_{tx} / (T_{tx} + 2·T_{prop}) = 1 / (1 + 2a).',
+  'dh.uN':
+    'Con una finestra di N frame: U = min(1, N / (1 + 2a)). Per tenere il canale sempre occupato serve N ≥ 1 + 2a.',
+  'dh.sim.title': 'Nel simulatore',
+  'dh.sim':
+    'T_{prop} è fisso (1,5 s), così il ritmo dell’animazione non cambia: cambiando la distanza cambia L/R = T_{prop} / a, cioè la lunghezza dei frame sul canale. Ora a = {a}, L/R = {ttx} s e N = {n}: U = {u}. Il timeout si adegua da solo (andata e ritorno + 15 %) e si può poi cambiare a mano.',
+  'dh.hyp.title': 'Ipotesi che semplificano la formula',
+  'dh.hyp.v':
+    'Velocità di propagazione costante: circa 2·10⁸ m/s nel rame e nella fibra, 3·10⁸ m/s nel vuoto.',
+  'dh.hyp.l':
+    'Frame dati tutti lunghi quanto l’MTU (1500 byte). Un frame più corto ha T_{tx} minore, quindi a maggiore.',
+  'dh.hyp.ack':
+    'ACK di lunghezza zero, quindi con T_{tx} trascurabile. In TCP l’ACK può viaggiare dentro un segmento di dati (piggybacking) e allora l’ipotesi non vale più.',
+  'dh.hyp.proc': 'Tempi di elaborazione e di attesa nelle code trascurabili.',
+  'dh.hyp.loss': 'Nessuna perdita: con le perdite le ritrasmissioni abbassano l’efficienza utile.',
+  'dh.cases.title': 'Casi reali (L = 1500 byte)',
+  'dh.col.link': 'Collegamento',
+  'dh.col.d': 'Distanza',
+  'dh.col.r': 'Bitrate',
+  'dh.col.tprop': 'T_{prop}',
+  'dh.col.ttx': 'T_{tx}',
+  'dh.col.a': 'a',
+  'dh.col.u': 'U Stop-and-Wait',
+  'dh.col.n': 'N per U = 100 %',
+  'dh.case.lan': 'LAN Ethernet',
+  'dh.case.city': 'Fibra cittadina',
+  'dh.case.backbone': 'Dorsale in fibra',
+  'dh.case.satellite': 'Satellite geostazionario',
+  'dh.cases.note':
+    'Il simulatore mostra a fra 1 e 12: la fibra cittadina ci sta, gli altri casi sono fuori scala. Sulla LAN anche Stop-and-Wait usa quasi tutto il canale; sulla dorsale e via satellite servono finestre enormi, e quindi molti bit per i numeri di sequenza.',
   'params.lossData': 'Perdita frame dati',
   'params.lossAck': 'Perdita ACK',
   'params.loss.help': 'Probabilità di perdita sul canale',
   'params.fixed': 'Fissato dal protocollo',
-  'params.resetNote': 'Protocollo, k, N e seme fanno ripartire la simulazione.',
+  'params.resetNote': 'Protocollo, k, N, distanza e seme fanno ripartire la simulazione.',
   'params.copyLink': 'Copia link scenario',
   'params.linkCopied': 'Link copiato',
   'warn.safe': 'Finestra sicura: con k = {k} il limite è N = {safe}.',

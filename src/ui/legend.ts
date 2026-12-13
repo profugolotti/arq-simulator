@@ -1,5 +1,8 @@
 import type { ProtocolId } from '../core';
-import { G } from './geometry';
+import { ACK, G } from './geometry';
+
+/** Altezza di un frame dati nei campioni della legenda. */
+const FRAME_H = 44;
 import type { MessageKey } from './i18n';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -37,24 +40,28 @@ function shape(svg: SVGSVGElement, cls: string, w: number, h: number, rx: number
 const slot = (cls: string, label = '3') =>
   swatch(G.slotW, G.slotH, (svg) => shape(svg, `slot ${cls}`, G.slotW, G.slotH, 6, label));
 
-const frame = (cls: string, rx: number, label = '3', cross = false) =>
-  swatch(G.frameW, G.frameH, (svg) => {
-    const g = shape(svg, `flight ${cls}`, G.frameW, G.frameH, rx, label);
+const frame = (cls: string, label = '3', cross = false) =>
+  swatch(G.frameW, FRAME_H, (svg) => {
+    const g = shape(svg, `flight ${cls}`, G.frameW, FRAME_H, 6, label);
     if (cross) {
       const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', 'M4 10 L24 34 M24 10 L4 34');
+      p.setAttribute('d', 'M6 14 L22 30 M22 14 L6 30');
       p.setAttribute('class', 'cross');
       g.append(p);
     }
   });
 
+/** ACK: pastiglia di misura fissa come nell'area di simulazione. */
+const ack = () =>
+  swatch(ACK.w, ACK.h, (svg) => shape(svg, 'flight f-ack', ACK.w, ACK.h, ACK.h / 2, '1'));
+
 const dupAck = () =>
-  swatch(G.frameW, G.frameH, (svg) => {
-    const g = shape(svg, 'flight f-ack f-dup', G.frameW, G.frameH, 14, '1');
-    g.querySelector('text')!.setAttribute('y', String(G.frameH / 2 + 11));
+  swatch(ACK.w, ACK.h, (svg) => {
+    const g = shape(svg, 'flight f-ack f-dup', ACK.w, ACK.h, ACK.h / 2, '1');
+    g.querySelector('text')!.setAttribute('x', String(ACK.numX));
     const t = document.createElementNS(NS, 'text');
-    t.setAttribute('x', String(G.frameW / 2));
-    t.setAttribute('y', '16');
+    t.setAttribute('x', String(ACK.dupX));
+    t.setAttribute('y', String(ACK.h / 2 + 4));
     t.setAttribute('class', 'dup');
     t.textContent = 'dup';
     g.append(t);
@@ -129,11 +136,11 @@ export function buildLegend(t: Tr, protocol: ProtocolId): HTMLElement[] {
     ]),
     section(t('legend.receiver'), receiverRows),
     section(t('legend.frames'), [
-      [frame('f-data', 6), t('legend.f.data')],
-      [frame('f-ack', 14), t('legend.f.ack')],
+      [frame('f-data'), t('legend.f.data')],
+      [ack(), t('legend.f.ack')],
       [dupAck(), t('legend.f.dup')],
-      [frame('f-data f-retx', 6), t('legend.f.retx')],
-      [frame('f-data ghost ghost-lost', 6, '3', true), t('legend.f.lost')],
+      [frame('f-data f-retx'), t('legend.f.retx')],
+      [frame('f-data ghost ghost-lost', '3', true), t('legend.f.lost')],
     ]),
     section(t('legend.timers'), [
       sr ? [timer(true), t('legend.t.frame')] : [timer(false), t('legend.t.window')],
