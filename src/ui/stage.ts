@@ -1,0 +1,297 @@
+import type { Flight } from '../channel/channel';
+import type { Snapshot, TimerInfo } from '../core';
+import { colX, flightY, G, receiverSlotState, senderSlotState, type Anchor } from './geometry';
+
+const NS = 'http://www.w3.org/2000/svg';
+
+function el<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | number> = {},
+  parent?: Element,
+): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  parent?.appendChild(e);
+  return e;
+}
+
+/** Un frame scomparso (perso o eliminato) che resta visibile per un attimo. */
+export interface Ghost {
+  flight: Flight;
+  y: number;
+  until: number;
+  reason: 'lost' | 'dropped';
+}
+
+export interface StageInput {
+  snap: Snapshot;
+  seqBits: number;
+  anchors: ReadonlyMap<number, Anchor>;
+  ghosts: readonly Ghost[];
+  wrong: ReadonlySet<number>;
+  /** Etichette già tradotte. */
+  windowLabel: string;
+  frameLabel: (f: Flight) => string;
+  timerText: (msLeft: number) => string;
+}
+
+export interface StageHandlers {
+  drop(id: number): void;
+  retime(id: number, factor: number): void;
+}
+
+interface Keyed {
+  map: Map<string, SVGGElement>;
+  used: Set<string>;
+}
+
+/**
+ * Disegna la simulazione in SVG. È "stupida": riceve uno snapshot e lo rappresenta;
+ * le azioni dell'utente sui frame tornano al controller tramite `handlers`.
+ */
+export class Stage {
+  readonly svg: SVGSVGElement;
+  private gWindows: SVGGElement;
+  private gSlots: SVGGElement;
+  private gTimers: SVGGElement;
+  private gFlights: SVGGElement;
+  private senderWin: SVGRectElement;
+  private receiverWin: SVGRectElement;
+  private winLabel: SVGTextElement;
+  private gutterMask: SVGRectElement;
+  private pools: Record<'sSlot' | 'rSlot' | 'flight' | 'ghost' | 'timer', Keyed>;
+  private viewX = 0;
+  private winX = { s: 0, r: 0 };
+  private width = 800;
+  scale = 1;
+  reducedMotion = false;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly handlers: StageHandlers,
+  ) {
+    this.svg = el('svg', { class: 'stage-svg', 'aria-hidden': 'false', role: 'group' });
+    this.gWindows = el('g', {}, this.svg);
+    this.gSlots = el('g', {}, this.svg);
+    this.gTimers = el('g', {}, this.svg);
+    this.gFlights = el('g', {}, this.svg);
+    this.senderWin = el('rect', { class: 'win win-sender', rx: 10 }, this.gWindows);
+    this.receiverWin = el('rect', { class: 'win win-receiver', rx: 10 }, this.gWindows);
+    this.winLabel = el('text', { class: 'win-label', y: 22 }, this.gWindows);
+    // copre la colonna delle etichette SENDER/RECEIVER: le caselle scorrono "sotto"
+    this.gutterMask = el('rect', { class: 'gutter-mask', y: 0, height: G.height }, this.svg);
+    const pool = (): Keyed => ({ map: new Map(), used: new Set() });
+    this.pools = { sSlot: pool(), rSlot: pool(), flight: pool(), ghost: pool(), timer: pool() };
+    host.appendChild(this.svg);
+    // il menu contestuale e lo scroll col tasto centrale disturberebbero accelera/rallenta
+    this.svg.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.svg.addEventListener('auxclick', (e) => e.preventDefault());
+    this.svg.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault(); // niente autoscroll col tasto centrale (Windows)
+    });
+    new ResizeObserver(() => this.measure()).observe(host);
+    this.measure();
+  }
+
+  private measure(): void {
+    this.width = Math.max(320, this.host.clientWidth);
+  }
+
+  /** Riporta la vista all'inizio (dopo un reset). */
+  resetView(): void {
+    this.viewX = 0;
+    this.winX = { s: 0, r: 0 };
+  }
+
+  render(input: StageInput): void {
+    const { snap } = input;
+    const s = snap.sender;
+    const r = snap.receiver;
+    const worldW = this.width / this.scale - G.gutter;
+    const visibleCols = Math.floor(worldW / G.pitch);
+
+    // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
+    const target = colX(Math.max(0, s.base - 2));
+    this.viewX = this.ease(this.viewX, target, 0.15);
+    this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
+    this.svg.setAttribute('height', String(G.height * this.scale));
+
+    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter - 3 });
+
+    const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
+    const last = first + visibleCols + 2;
+    const m = 2 ** input.seqBits;
+
+    // finestre
+    this.winX.s = this.ease(this.winX.s, colX(s.base), 0.25);
+    this.winX.r = this.ease(this.winX.r, colX(r.base), 0.25);
+    const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 10;
+    this.setAttrs(this.senderWin, {
+      x: this.winX.s - 5,
+      y: G.senderY - 8,
+      width: winW(s.window),
+      height: G.slotH + 16,
+    });
+    this.setAttrs(this.receiverWin, {
+      x: this.winX.r - 5,
+      y: G.receiverY - 8,
+      width: winW(r.window),
+      height: G.slotH + 16,
+    });
+    this.winLabel.setAttribute('x', String(this.winX.s - 5));
+    this.winLabel.textContent = input.windowLabel;
+
+    // caselle
+    this.begin('sSlot');
+    this.begin('rSlot');
+    for (let abs = first; abs <= last; abs++) {
+      const sg = this.slot('sSlot', abs, G.senderY, true);
+      sg.setAttribute('class', `slot s-${senderSlotState(abs, s)}`);
+      (sg.childNodes[1] as SVGTextElement).textContent = String(abs % m);
+      const rg = this.slot('rSlot', abs, G.receiverY, false);
+      rg.setAttribute('class', `slot r-${receiverSlotState(abs, r, input.wrong)}`);
+      (rg.childNodes[1] as SVGTextElement).textContent = String(abs % m);
+    }
+    this.end('sSlot');
+    this.end('rSlot');
+
+    this.renderTimers(snap.timers, snap.now, input);
+    this.renderFlights(input);
+  }
+
+  private ease(current: number, target: number, k: number): number {
+    if (this.reducedMotion || Math.abs(target - current) < 0.5) return target;
+    return current + (target - current) * k;
+  }
+
+  private setAttrs(e: Element, attrs: Record<string, number | string>): void {
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  }
+
+  private begin(name: keyof Stage['pools']): void {
+    this.pools[name].used.clear();
+  }
+
+  private end(name: keyof Stage['pools']): void {
+    const p = this.pools[name];
+    for (const [k, g] of p.map) {
+      if (!p.used.has(k)) {
+        g.remove();
+        p.map.delete(k);
+      }
+    }
+  }
+
+  private take(name: keyof Stage['pools'], key: string, create: () => SVGGElement): SVGGElement {
+    const p = this.pools[name];
+    p.used.add(key);
+    let g = p.map.get(key);
+    if (!g) {
+      g = create();
+      p.map.set(key, g);
+    }
+    return g;
+  }
+
+  private slot(name: 'sSlot' | 'rSlot', abs: number, y: number, withIndex: boolean): SVGGElement {
+    return this.take(name, String(abs), () => {
+      const g = el('g', { transform: `translate(${colX(abs)} ${y})` }, this.gSlots);
+      el('rect', { width: G.slotW, height: G.slotH, rx: 6 }, g);
+      el('text', { x: G.slotW / 2, y: G.slotH / 2 + 6, class: 'seq' }, g);
+      if (withIndex) {
+        const idx = el('text', { x: G.slotW / 2, y: G.slotH + 22, class: 'idx' }, g);
+        idx.textContent = String(abs);
+      }
+      return g;
+    });
+  }
+
+  private renderTimers(timers: TimerInfo[], now: number, input: StageInput): void {
+    this.begin('timer');
+    for (const t of timers) {
+      const perFrame = t.id.startsWith('sr:');
+      const left = Math.max(0, t.deadline - now);
+      const frac = left / Math.max(1, t.deadline - t.start);
+      const g = this.take('timer', t.id, () => {
+        const g = el(
+          'g',
+          { class: perFrame ? 'timer timer-frame' : 'timer timer-window' },
+          this.gTimers,
+        );
+        const r = perFrame ? 7 : 17;
+        el('circle', { r, class: 'track' }, g);
+        el('circle', { r, class: 'arc', transform: 'rotate(-90)' }, g);
+        if (!perFrame) el('text', { y: 4, class: 'timer-text' }, g);
+        return g;
+      });
+      const r = perFrame ? 7 : 17;
+      const cx = perFrame ? colX(t.column) + G.slotW - 1 : colX(t.column) + G.slotW / 2;
+      const cy = perFrame ? G.senderY + 1 : G.senderY - 30;
+      g.setAttribute('transform', `translate(${cx} ${cy})`);
+      const arc = g.childNodes[1] as SVGCircleElement;
+      const c = 2 * Math.PI * r;
+      arc.setAttribute('stroke-dasharray', `${c * frac} ${c}`);
+      if (!perFrame) (g.childNodes[2] as SVGTextElement).textContent = input.timerText(left);
+    }
+    this.end('timer');
+  }
+
+  private renderFlights(input: StageInput): void {
+    const { snap, anchors } = input;
+    this.begin('flight');
+    for (const f of snap.flights) {
+      const anchor = anchors.get(f.id);
+      if (!anchor || snap.now < f.txStart) continue; // ancora in coda di trasmissione
+      const g = this.take('flight', String(f.id), () => this.createFlight(f));
+      const y = flightY(f, anchor, snap.now);
+      g.setAttribute('transform', `translate(${colX(f.column) + 1} ${y})`);
+      g.setAttribute('aria-label', input.frameLabel(f));
+    }
+    this.end('flight');
+
+    this.begin('ghost');
+    for (const gh of input.ghosts) {
+      const key = `${gh.flight.id}`;
+      const g = this.take('ghost', key, () => {
+        const g = this.createFrameShape(gh.flight, this.gFlights);
+        g.classList.add('ghost', `ghost-${gh.reason}`);
+        el('path', { d: 'M4 10 L24 34 M24 10 L4 34', class: 'cross' }, g);
+        return g;
+      });
+      g.setAttribute('transform', `translate(${colX(gh.flight.column) + 1} ${gh.y})`);
+    }
+    this.end('ghost');
+  }
+
+  private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
+    const kind = f.frame.kind;
+    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}`;
+    const g = el('g', { class: cls }, parent);
+    el('rect', { width: G.frameW, height: G.frameH, rx: kind === 'ack' ? 14 : 6 }, g);
+    const text = el('text', { x: G.frameW / 2, y: G.frameH / 2 + 5, class: 'seq' }, g);
+    text.textContent = String(f.frame.seq);
+    return g;
+  }
+
+  private createFlight(f: Flight): SVGGElement {
+    const g = this.createFrameShape(f, this.gFlights);
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('role', 'button');
+    g.dataset.flightId = String(f.id);
+    g.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType === 'touch' || e.button === 0) this.handlers.drop(f.id);
+      else if (e.button === 2) this.handlers.retime(f.id, 2);
+      else if (e.button === 1) this.handlers.retime(f.id, 0.5);
+    });
+    g.addEventListener('keydown', (e) => {
+      if (e.key === 'Delete' || e.key === 'Backspace') this.handlers.drop(f.id);
+      else if (e.key === '+' || e.key === '=') this.handlers.retime(f.id, 2);
+      else if (e.key === '-') this.handlers.retime(f.id, 0.5);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    return g;
+  }
+}

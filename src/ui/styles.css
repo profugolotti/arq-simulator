@@ -1,0 +1,631 @@
+/* I colori vengono dalle variabili CSS impostate dalla palette scelta (src/ui/palettes.ts). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 16px;
+}
+
+:root.lesson {
+  font-size: 20px;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- barra superiore ---------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+select {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-icon {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.btn-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.btn-primary .icon-play {
+  fill: currentColor;
+}
+
+.btn-primary .icon-pause,
+.playing .btn-primary .icon-play {
+  display: none;
+}
+
+.playing .btn-primary .icon-pause {
+  display: block;
+}
+
+.btn-outline {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 2px solid var(--accent);
+  background: transparent;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-small {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9375rem;
+  min-width: 9ch;
+}
+
+.spacer {
+  flex-grow: 1;
+}
+
+/* ---- impaginazione ------------------------------------------------------ */
+
+.layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 20px 24px;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 999 1 640px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+/* ---- area di simulazione ------------------------------------------------ */
+
+.stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.stage-host {
+  width: 100%;
+}
+
+.stage-svg {
+  display: block;
+  width: 100%;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.stage-labels {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 120px;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.row-label {
+  position: absolute;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  white-space: pre-line;
+  line-height: 1.35;
+}
+
+.row-label strong {
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+}
+
+.hint {
+  margin: 0;
+  padding: 0 16px 12px 120px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* elementi SVG */
+
+.slot rect {
+  stroke-width: 2;
+}
+
+.slot .seq,
+.flight .seq {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 16px;
+  text-anchor: middle;
+}
+
+.flight .seq {
+  font-size: 14px;
+}
+
+.slot .idx {
+  font-size: 11px;
+  text-anchor: middle;
+  fill: var(--muted);
+}
+
+.s-blocked rect,
+.r-outside rect {
+  fill: transparent;
+  stroke: var(--empty);
+  stroke-dasharray: 4 3;
+}
+
+.s-blocked .seq,
+.r-outside .seq {
+  fill: var(--empty-ink);
+}
+
+.s-usable rect {
+  fill: transparent;
+  stroke: var(--data);
+}
+
+.s-usable .seq {
+  fill: var(--ink);
+}
+
+.s-sent rect {
+  fill: var(--data);
+  stroke: var(--data-border);
+}
+
+.s-sent .seq {
+  fill: var(--data-ink);
+}
+
+.s-acked rect {
+  fill: var(--acked);
+  stroke: var(--acked-border);
+}
+
+.s-acked .seq {
+  fill: var(--acked-ink);
+}
+
+.r-expected rect {
+  fill: transparent;
+  stroke: var(--ink);
+}
+
+.r-expected .seq {
+  fill: var(--ink);
+}
+
+.r-buffered rect {
+  fill: var(--acked);
+  stroke: var(--acked-border);
+  stroke-dasharray: 6 3;
+}
+
+.r-buffered .seq {
+  fill: var(--acked-ink);
+}
+
+.r-delivered rect {
+  fill: var(--delivered);
+  stroke: var(--delivered);
+}
+
+.r-delivered .seq {
+  fill: var(--delivered-ink);
+}
+
+.r-error rect {
+  fill: var(--lost);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.r-error .seq {
+  fill: #ffffff;
+}
+
+.gutter-mask {
+  fill: var(--surface);
+}
+
+.win {
+  fill: var(--soft);
+  stroke-width: 3;
+}
+
+.win-sender {
+  stroke: var(--accent);
+}
+
+.win-receiver {
+  fill: transparent;
+  stroke: var(--ink);
+}
+
+.win-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.flight {
+  cursor: pointer;
+}
+
+.flight rect {
+  stroke-width: 2;
+}
+
+.f-data rect {
+  fill: var(--data);
+  stroke: var(--data-border);
+}
+
+.f-data .seq {
+  fill: var(--data-ink);
+}
+
+.f-data.f-retx rect {
+  fill: var(--surface);
+  stroke: var(--data);
+  stroke-width: 3;
+  stroke-dasharray: 5 3;
+}
+
+.f-data.f-retx .seq {
+  fill: var(--ink);
+}
+
+.f-ack rect {
+  fill: var(--ack);
+  stroke: var(--ack-border);
+}
+
+.f-ack .seq {
+  fill: var(--ack-ink);
+}
+
+.flight:focus-visible rect {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.ghost {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.ghost .cross {
+  stroke: var(--lost);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.ghost-dropped .cross {
+  stroke: var(--ink);
+}
+
+.timer .track {
+  fill: var(--surface);
+  stroke: var(--track);
+  stroke-width: 5;
+}
+
+.timer .arc {
+  fill: none;
+  stroke: var(--timer);
+  stroke-width: 5;
+}
+
+.timer-frame .track,
+.timer-frame .arc {
+  stroke-width: 4;
+}
+
+.timer-text {
+  font-size: 10px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--ink);
+}
+
+/* ---- statistiche e registro --------------------------------------------- */
+
+.stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+
+.stats div {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.stats dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats .bad dd {
+  color: var(--lost);
+}
+
+.log {
+  padding: 14px 18px;
+}
+
+.log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+}
+
+.log-head label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.log h2,
+.params h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.log-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.log-list li {
+  display: grid;
+  grid-template-columns: 8ch 10ch 1fr;
+  gap: 12px;
+}
+
+.log-list .t {
+  color: var(--muted);
+}
+
+.log-list .who {
+  font-weight: 700;
+}
+
+.log-list .src-sender .who {
+  color: var(--accent);
+}
+
+.log-list .src-channel .who {
+  color: var(--lost);
+}
+
+.log-list .important .msg {
+  font-weight: 700;
+}
+
+.log-list.hide-sender .src-sender,
+.log-list.hide-receiver .src-receiver,
+.log-list.hide-channel .src-channel {
+  display: none;
+}
+
+.log-empty {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* ---- parametri ---------------------------------------------------------- */
+
+.params {
+  flex: 1 1 300px;
+  max-width: 400px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.param {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.param label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.param output {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.param input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  min-height: 28px;
+}
+
+.param input[type='number'] {
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.param .help {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.param.disabled {
+  opacity: 0.55;
+}
+
+.warning {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+}
+
+.warning.unsafe {
+  border: 2px solid var(--lost);
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}

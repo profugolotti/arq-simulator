@@ -28,6 +28,19 @@ attendere l'approvazione. Le correzioni piccole e locali si possono fare diretta
   `setTimeout`...). Nessuna logica protocollare nella UI.
 - Testi del log: i protocolli emettono `TraceCode`, che la UI traduce.
 
+## Interfaccia (src/ui)
+
+- `app.ts` è il controller: possiede la `Simulation`, il ciclo `requestAnimationFrame` e il DOM.
+  `stage.ts` disegna in SVG ed è privo di logica: riceve lo snapshot e restituisce le azioni.
+- I colori sono variabili CSS generate dalla palette (`palettes.ts`). Non scrivere colori fissi
+  in CSS o SVG; aggiungere eventuali nuovi token a tutte e quattro le palette, e il test di contrasto
+  deve continuare a passare.
+- Ogni testo visibile passa da `i18n/it.ts` ed `en.ts`. Il test verifica chiavi e segnaposto uguali.
+- CSP restrittiva in `index.html`: niente script inline, niente risorse esterne, niente `data:`
+  (per questo `assetsInlineLimit: 0`). I font sono locali (@fontsource).
+- Per verifiche visive: `npm run build`, `vite preview`, screenshot con Playwright, e poi fermare
+  il server avviato.
+
 ## Test
 
 - Ogni comportamento di protocollo ha uno **scenario** in `tests/unit/<protocollo>.test.ts`

@@ -9,11 +9,12 @@
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
 | **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
 
-Note per F2:
+Note su F2:
 
-- Il renderer deve memorizzare un punto di ancoraggio (posizione e istante) quando un frame viene
-  accelerato o rallentato (`frame-retimed`): interpolare tra `txStart` e il nuovo `arriveAt` farebbe
-  "saltare" il frame.
+- Accelerare o rallentare un frame crea un nuovo punto di ancoraggio (`reanchor` in
+  `src/ui/geometry.ts`), così il frame riparte dalla posizione corrente senza saltare.
+- Il frame viene disegnato come un punto che va da `txStart` ad `arriveAt`. La durata di
+  trasmissione L/R si vedrà bene nel diagramma spazio-tempo (F3).
 
 Origine: unione del piano di refactoring precedente (documento locale, non nel repository) con le decisioni del
 13/12/2026. Rispetto al piano precedente sono state tolte le fasi di irrobustimento del codice

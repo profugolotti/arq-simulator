@@ -54,7 +54,7 @@ export type SimEvent =
   | { type: 'frame-arrived'; t: Time; flight: Flight }
   | { type: 'frame-lost'; t: Time; flight: Flight }
   | { type: 'frame-dropped'; t: Time; flight: Flight }
-  | { type: 'frame-retimed'; t: Time; flight: Flight }
+  | { type: 'frame-retimed'; t: Time; flight: Flight; factor?: number }
   | { type: 'timer-started'; t: Time; timer: TimerInfo }
   | { type: 'timer-stopped'; t: Time; id: string }
   | { type: 'timeout'; t: Time; id: string }
@@ -111,6 +111,8 @@ export class Simulation {
   private readonly receiver: ReceiverProtocol;
   private readonly timers = new Map<string, { info: TimerInfo; handle: EventHandle }>();
 
+  private lastFactor = 1;
+  private lastAutoAt = -Infinity;
   private backlog = 0;
   private generated = 0;
   private expectedPayload = 0;
@@ -164,7 +166,13 @@ export class Simulation {
           this.stats.dropped++;
           this.emit({ type: 'frame-dropped', t: this.now, flight: { ...f } });
         },
-        onRetimed: (f) => this.emit({ type: 'frame-retimed', t: this.now, flight: { ...f } }),
+        onRetimed: (f) =>
+          this.emit({
+            type: 'frame-retimed',
+            t: this.now,
+            flight: { ...f },
+            factor: this.lastFactor,
+          }),
       },
     );
     const d = protocols[this.config.protocol];
@@ -201,9 +209,17 @@ export class Simulation {
     return this.autoHandle !== null;
   }
 
+  /** Nuovo ritmo: la prossima emissione avviene un intervallo dopo l'ultima, non subito. */
   setRate(ratePerMinute: number): void {
     this.config.ratePerMinute = ratePerMinute;
-    if (this.autoEmission) this.setAutoEmission(true);
+    if (!this.autoEmission) return;
+    this.scheduler.cancel(this.autoHandle);
+    const next = Math.max(this.now, this.lastAutoAt + this.autoInterval());
+    this.scheduleAuto(next - this.now);
+  }
+
+  private autoInterval(): Time {
+    return 60_000 / Math.max(0.1, this.config.ratePerMinute);
   }
 
   /** Nuovo timeout: vale dal prossimo avvio di timer. */
@@ -212,9 +228,14 @@ export class Simulation {
     this.protocolCfg.timeout = timeout;
   }
 
+  /** Modifica il canale: vale per i frame inviati da ora in poi. */
+  setChannel(patch: Partial<ChannelConfig>): void {
+    Object.assign(this.channel.config, patch);
+    Object.assign(this.config.channel, patch);
+  }
+
   setLoss(lossData: number, lossAck: number): void {
-    this.channel.config.lossData = lossData;
-    this.channel.config.lossAck = lossAck;
+    this.setChannel({ lossData, lossAck });
   }
 
   dropFlight(id: number): boolean {
@@ -223,6 +244,7 @@ export class Simulation {
 
   /** Accelera (factor > 1) o rallenta (factor < 1) un frame in volo. */
   retimeFlight(id: number, factor: number): boolean {
+    this.lastFactor = factor;
     return this.channel.retime(id, factor);
   }
 
@@ -280,12 +302,13 @@ export class Simulation {
 
   private scheduleAuto(delay: Time): void {
     this.autoHandle = this.scheduler.after(delay, () => {
+      this.lastAutoAt = this.now;
       // l'applicazione "prova" a inviare: se c'è già un messaggio in attesa non ne accumula altri
       if (this.backlog === 0) this.offer(1);
       const exhausted =
         this.config.totalMessages !== undefined && this.generated >= this.config.totalMessages;
       if (exhausted) this.autoHandle = null;
-      else this.scheduleAuto(60_000 / Math.max(0.1, this.config.ratePerMinute));
+      else this.scheduleAuto(this.autoInterval());
     });
   }
 

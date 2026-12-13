@@ -7,23 +7,147 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     />
+    <meta name="description" content="Simulatore didattico di protocolli ARQ" />
     <title>Simulatore ARQ</title>
   </head>
   <body>
-    <main id="app">
-      <h1>Simulatore ARQ</h1>
-      <p>Anteprima del motore (fase F1). L'interfaccia grafica arriva nella fase F2.</p>
-      <label
-        >Protocollo
-        <select id="protocol">
-          <option value="saw">Stop-and-Wait</option>
-          <option value="gbn" selected>Go-Back-N</option>
-          <option value="sr">Selective Repeat</option>
-        </select>
-      </label>
-      <button id="run" type="button">Esegui scenario: frame 2 perso</button>
-      <ol id="log" aria-live="polite"></ol>
-    </main>
+    <div class="app">
+      <header class="toolbar">
+        <h1 data-i18n="app.title">Simulatore ARQ</h1>
+
+        <label class="field-inline">
+          <span data-i18n="protocol.label">Protocollo</span>
+          <select id="protocol">
+            <option value="saw" data-i18n="protocol.saw">Stop-and-Wait</option>
+            <option value="gbn" data-i18n="protocol.gbn">Go-Back-N</option>
+            <option value="sr" data-i18n="protocol.sr">Selective Repeat</option>
+          </select>
+        </label>
+
+        <div class="btn-row">
+          <button
+            id="play"
+            type="button"
+            class="btn-icon btn-primary"
+            data-i18n-aria="control.play"
+          >
+            <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 5l12 7-12 7z" />
+            </svg>
+            <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14M16 5v14" />
+            </svg>
+          </button>
+          <button id="step" type="button" class="btn-icon" data-i18n-aria="control.step">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14" /></svg>
+          </button>
+          <button id="reset" type="button" class="btn-icon" data-i18n-aria="control.reset">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" />
+            </svg>
+          </button>
+        </div>
+
+        <label class="field-inline">
+          <span data-i18n="control.speed">Velocità</span>
+          <select id="speed">
+            <option value="0.25">×0.25</option>
+            <option value="0.5">×0.5</option>
+            <option value="1">×1</option>
+            <option value="2">×2</option>
+            <option value="4">×4</option>
+          </select>
+        </label>
+
+        <button id="send" type="button" class="btn-outline" data-i18n="control.send">
+          + Invia un frame
+        </button>
+        <label class="field-inline">
+          <input id="auto" type="checkbox" checked />
+          <span data-i18n="control.auto">Invio automatico</span>
+        </label>
+
+        <span class="time" id="time" aria-live="off">t = 0,00 s</span>
+        <div class="spacer"></div>
+
+        <label class="field-inline">
+          <span data-i18n="control.palette">Palette</span>
+          <select id="palette">
+            <option value="rame" data-i18n="palette.rame">Ardesia e rame</option>
+            <option value="indaco" data-i18n="palette.indaco">Indaco e corallo</option>
+            <option value="notte" data-i18n="palette.notte">Notte</option>
+            <option value="contrasto" data-i18n="palette.contrasto">Alto contrasto</option>
+          </select>
+        </label>
+        <label class="field-inline">
+          <input id="lesson" type="checkbox" />
+          <span data-i18n="control.lesson">Modalità lezione</span>
+        </label>
+        <label class="field-inline">
+          <span data-i18n="control.language">Lingua</span>
+          <select id="lang">
+            <option value="it">IT</option>
+            <option value="en">EN</option>
+          </select>
+        </label>
+      </header>
+
+      <div class="layout">
+        <main class="main">
+          <section class="card stage" data-i18n-aria="stage.label" aria-label="Animazione">
+            <div class="stage-labels" aria-hidden="true">
+              <div class="row-label sender-label">
+                <strong data-i18n="stage.sender">SENDER</strong>
+                <span id="sender-info"></span>
+              </div>
+              <div class="row-label receiver-label">
+                <strong data-i18n="stage.receiver">RECEIVER</strong>
+                <span id="receiver-info"></span>
+              </div>
+            </div>
+            <div id="stage-host" class="stage-host"></div>
+            <p class="hint" data-i18n="stage.hint"></p>
+          </section>
+
+          <dl class="stats" id="stats"></dl>
+
+          <section class="card log" aria-labelledby="log-title">
+            <div class="log-head">
+              <h2 id="log-title" data-i18n="log.title">Registro eventi</h2>
+              <label
+                ><input type="checkbox" data-filter="sender" checked />
+                <span data-i18n="log.sender"></span
+              ></label>
+              <label
+                ><input type="checkbox" data-filter="receiver" checked />
+                <span data-i18n="log.receiver"></span
+              ></label>
+              <label
+                ><input type="checkbox" data-filter="channel" checked />
+                <span data-i18n="log.channel"></span
+              ></label>
+              <div class="spacer"></div>
+              <button id="export" type="button" class="btn-small" data-i18n="log.export">
+                Esporta JSON
+              </button>
+            </div>
+            <ol id="log" class="log-list"></ol>
+            <p id="log-empty" class="log-empty" data-i18n="log.empty"></p>
+          </section>
+          <div id="announcer" class="sr-only" aria-live="polite"></div>
+        </main>
+
+        <aside class="card params" aria-labelledby="params-title">
+          <h2 id="params-title" data-i18n="params.title">Parametri</h2>
+          <div id="params"></div>
+          <div id="warning" role="status" class="warning"></div>
+          <p class="note" data-i18n="params.resetNote"></p>
+          <button id="copy-link" type="button" class="btn-outline" data-i18n="params.copyLink">
+            Copia link scenario
+          </button>
+        </aside>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

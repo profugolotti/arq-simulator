@@ -7,7 +7,7 @@ Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F1**, motore di simulazione completo e testato. Interfaccia grafica in arrivo (F2).
+> Stato: **fase F2**: motore e interfaccia grafica completi. Prossima fase: diagramma spazio-tempo, metriche e scenari (F3).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 ## Avvio rapido
@@ -23,12 +23,22 @@ npm run check        # tipi + lint + formattazione + test (lo stesso controllo d
 npm run build        # sito statico in dist/
 ```
 
+## Uso in classe
+
+- **Avvia / Pausa** (o barra spaziatrice), **Avanza di un evento** (o freccia destra), velocità da ×0.25 a ×4.
+- Sui frame in volo: clic **sinistro** elimina, **destro** accelera ×2, **centrale** rallenta ÷2.
+  Sulla LIM un tocco elimina. Da tastiera: Tab sul frame, poi Canc, + o −.
+- **Modalità lezione** ingrandisce testi e animazione per il proiettore. Le quattro palette
+  comprendono una scura e una ad alto contrasto.
+- **Copia link scenario**: il link contiene protocollo, parametri, seme, palette e lingua.
+  Chi lo apre ritrova lo stesso esperimento.
+
 ## Struttura
 
 ```text
 src/core/       motore: scheduler a eventi, orologio virtuale, RNG con seme, protocolli (senza DOM)
 src/channel/    canale: ritardo, tempo di trasmissione, perdite, guasti programmati, drop/accelera
-src/ui/         interfaccia (fase F2)
+src/ui/         interfaccia: area SVG, controller, palette, i18n IT/EN, stato nell'URL
 tests/unit/     test di unità e scenari didattici
 tests/integration/  test di proprietà (fast-check)
 tests/e2e/      test end-to-end (Playwright)
@@ -40,6 +50,9 @@ docs/           architettura, roadmap, guida per aggiungere protocolli, decision
 Ispirato all'animazione _Go-Back-N / Selective Repeat_ di Johannes Kessler (TKN, TU Berlin, 2012)
 e alla sua traduzione italiana (2021). Il codice di questo progetto è stato **riscritto da zero** e
 non contiene parti di quelle versioni. Vedi [docs/adr/0001-riscrittura-e-licenza.md](docs/adr/0001-riscrittura-e-licenza.md).
+
+Font inclusi: Inter e JetBrains Mono, entrambi con licenza SIL Open Font License 1.1
+(pacchetti @fontsource).
 
 ## Licenza
 

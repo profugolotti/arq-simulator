@@ -27,6 +27,19 @@ describe('Simulation', () => {
     expect(delivered(sim)).toEqual(range(5));
   });
 
+  it('cambiare il ritmo non provoca un invio immediato e mantiene la fase', () => {
+    const sim = makeSim({ protocol: 'gbn', window: 7, ratePerMinute: 60 });
+    sim.setAutoEmission(true);
+    sim.advanceTo(500); // primo messaggio a t = 0
+    expect(sim.snapshot().sender.nextSeq).toBe(1);
+    sim.setRate(30); // intervallo 2 s: prossimo invio a t = 2000
+    sim.setRate(30);
+    sim.advanceTo(1999);
+    expect(sim.snapshot().sender.nextSeq).toBe(1);
+    sim.advanceTo(2000);
+    expect(sim.snapshot().sender.nextSeq).toBe(2);
+  });
+
   it('l’utente può eliminare un frame in volo', () => {
     const sim = makeSim({ protocol: 'saw' });
     sim.offer(1);

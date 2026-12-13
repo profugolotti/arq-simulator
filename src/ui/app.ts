@@ -1,0 +1,602 @@
+import {
+  isWindowUnsafe,
+  protocols,
+  Simulation,
+  type ProtocolId,
+  type SimConfig,
+  type SimEvent,
+} from '../core';
+import type { Flight } from '../channel/channel';
+import { formatEvent, formatSeconds, type LogEntry } from './format';
+import { G, flightY, initialAnchor, reanchor, type Anchor } from './geometry';
+import { translate, type Lang, type MessageKey } from './i18n';
+import { cssVariables, palettes, type PaletteId } from './palettes';
+import { Stage, type Ghost } from './stage';
+import { decodeState, encodeState, type UiState } from './url-state';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
+  const e = document.getElementById(id);
+  if (!e) throw new Error(`#${id} mancante`);
+  return e as T;
+};
+
+const MAX_LOG = 300;
+
+/** Descrizione di un controllo numerico del pannello parametri. */
+interface ParamDef {
+  id: string;
+  label: MessageKey;
+  help: MessageKey;
+  min: number;
+  max: (c: SimConfig) => number;
+  step: number;
+  get: (c: SimConfig) => number;
+  set: (c: SimConfig, v: number) => void;
+  show: (v: number, lang: Lang) => string;
+  /** true se cambiarlo fa ripartire la simulazione. */
+  restart: boolean;
+  fixed?: (c: SimConfig) => boolean;
+  helpParams?: (c: SimConfig) => Record<string, number>;
+  kind?: 'range' | 'number';
+}
+
+const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+
+const PARAMS: ParamDef[] = [
+  {
+    id: 'seqBits',
+    label: 'params.seqBits',
+    help: 'params.seqBits.help',
+    min: 1,
+    max: () => 8,
+    step: 1,
+    get: (c) => c.seqBits,
+    set: (c, v) => (c.seqBits = v),
+    show: (v) => String(v),
+    restart: true,
+    fixed: (c) => protocols[c.protocol].fixedSeqBits !== undefined,
+    helpParams: (c) => ({ max: 2 ** c.seqBits - 1 }),
+  },
+  {
+    id: 'window',
+    label: 'params.window',
+    help: 'params.window.help',
+    min: 1,
+    max: (c) => Math.min(64, 2 ** c.seqBits),
+    step: 1,
+    get: (c) => c.window,
+    set: (c, v) => (c.window = v),
+    show: (v) => String(v),
+    restart: true,
+    fixed: (c) => protocols[c.protocol].fixedWindow !== undefined,
+    helpParams: (c) => ({ safe: protocols[c.protocol].safeWindow(c.seqBits) }),
+  },
+  {
+    id: 'delay',
+    label: 'params.delay',
+    help: 'params.delay.help',
+    min: 200,
+    max: () => 10_000,
+    step: 100,
+    get: (c) => c.channel.propagationDelay,
+    set: (c, v) => (c.channel.propagationDelay = v),
+    show: sec,
+    restart: false,
+  },
+  {
+    id: 'tx',
+    label: 'params.tx',
+    help: 'params.tx.help',
+    min: 0,
+    max: () => 2000,
+    step: 50,
+    get: (c) => c.channel.transmissionTime,
+    set: (c, v) => (c.channel.transmissionTime = v),
+    show: sec,
+    restart: false,
+  },
+  {
+    id: 'timeout',
+    label: 'params.timeout',
+    help: 'params.timeout.help',
+    min: 500,
+    max: () => 30_000,
+    step: 100,
+    get: (c) => c.timeout,
+    set: (c, v) => (c.timeout = v),
+    show: sec,
+    restart: false,
+  },
+  {
+    id: 'lossData',
+    label: 'params.lossData',
+    help: 'params.loss.help',
+    min: 0,
+    max: () => 1,
+    step: 0.05,
+    get: (c) => c.channel.lossData,
+    set: (c, v) => (c.channel.lossData = v),
+    show: pct,
+    restart: false,
+  },
+  {
+    id: 'lossAck',
+    label: 'params.lossAck',
+    help: 'params.loss.help',
+    min: 0,
+    max: () => 1,
+    step: 0.05,
+    get: (c) => c.channel.lossAck,
+    set: (c, v) => (c.channel.lossAck = v),
+    show: pct,
+    restart: false,
+  },
+  {
+    id: 'rate',
+    label: 'params.rate',
+    help: 'params.rate.help',
+    min: 1,
+    max: () => 240,
+    step: 1,
+    get: (c) => c.ratePerMinute,
+    set: (c, v) => (c.ratePerMinute = v),
+    show: (v) => String(v),
+    restart: false,
+  },
+  {
+    id: 'seed',
+    label: 'params.seed',
+    help: 'params.seed.help',
+    min: 0,
+    max: () => 999_999,
+    step: 1,
+    get: (c) => c.seed,
+    set: (c, v) => (c.seed = v),
+    show: (v) => String(v),
+    restart: true,
+    kind: 'number',
+  },
+];
+
+/** Controller dell'interfaccia: possiede la simulazione, il ciclo di animazione e il DOM. */
+export class App {
+  private ui: UiState;
+  private sim!: Simulation;
+  private playing = false;
+  private stage: Stage;
+  private anchors = new Map<number, Anchor>();
+  private lastFlight = new Map<number, Flight>();
+  private ghosts: Ghost[] = [];
+  private wrong = new Set<number>();
+  private deliveredCount = 0;
+  private entries: LogEntry[] = [];
+  private lastTs = 0;
+  private unsubscribe: (() => void) | null = null;
+  private paramInputs = new Map<
+    string,
+    { input: HTMLInputElement; out: HTMLOutputElement | null; help: HTMLElement; box: HTMLElement }
+  >();
+
+  constructor() {
+    this.ui = decodeState(location.hash);
+    this.stage = new Stage($('stage-host'), {
+      drop: (id) => this.sim.dropFlight(id),
+      retime: (id, factor) => this.sim.retimeFlight(id, factor),
+    });
+    this.stage.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.buildParams();
+    this.bindControls();
+    this.applyPalette();
+    this.applyLesson();
+    this.applyLang();
+    this.restart();
+    requestAnimationFrame((ts) => this.frame(ts));
+  }
+
+  private t(key: MessageKey, params: Record<string, string | number | undefined> = {}): string {
+    return translate(this.ui.lang, key, params);
+  }
+
+  // ---- simulazione ---------------------------------------------------------------
+
+  private restart(): void {
+    this.unsubscribe?.();
+    // k e N scelti dall'utente restano nello stato della UI anche quando il protocollo li fissa
+    // (Stop-and-Wait): è la Simulation a normalizzare la propria copia.
+    const c = this.ui.config;
+    c.window = Math.min(c.window, 2 ** c.seqBits);
+    this.sim = new Simulation(structuredClone(c));
+    this.unsubscribe = this.sim.bus.subscribe((e) => this.onEvent(e));
+    this.anchors.clear();
+    this.lastFlight.clear();
+    this.ghosts = [];
+    this.wrong.clear();
+    this.deliveredCount = 0;
+    this.entries = [];
+    $('log').replaceChildren();
+    this.stage.resetView();
+    this.sim.setAutoEmission($<HTMLInputElement>('auto').checked);
+    this.refreshParams();
+    this.updateUrl();
+  }
+
+  private onEvent(e: SimEvent): void {
+    switch (e.type) {
+      case 'frame-sent':
+        this.anchors.set(e.flight.id, initialAnchor(e.flight));
+        this.lastFlight.set(e.flight.id, e.flight);
+        break;
+      case 'frame-retimed': {
+        const before = this.lastFlight.get(e.flight.id);
+        const a = this.anchors.get(e.flight.id);
+        if (before && a) this.anchors.set(e.flight.id, reanchor(before, a, e.t));
+        this.lastFlight.set(e.flight.id, e.flight);
+        break;
+      }
+      case 'frame-arrived':
+        this.forget(e.flight.id);
+        break;
+      case 'frame-lost':
+      case 'frame-dropped': {
+        const before = this.lastFlight.get(e.flight.id);
+        const a = this.anchors.get(e.flight.id);
+        if (before && a) {
+          const life = Math.max(400, this.sim.config.channel.propagationDelay * 0.3);
+          this.ghosts.push({
+            flight: before,
+            y: flightY(before, a, e.t),
+            until: e.t + life,
+            reason: e.type === 'frame-lost' ? 'lost' : 'dropped',
+          });
+        }
+        this.forget(e.flight.id);
+        break;
+      }
+      case 'delivered':
+        if (!e.correct) this.wrong.add(this.deliveredCount);
+        this.deliveredCount++;
+        break;
+    }
+    const entry = formatEvent(e, this.ui.lang);
+    if (entry) this.addLog(entry);
+  }
+
+  private forget(id: number): void {
+    this.anchors.delete(id);
+    this.lastFlight.delete(id);
+  }
+
+  private frame(ts: number): void {
+    const dt = this.lastTs ? Math.min(100, ts - this.lastTs) : 0;
+    this.lastTs = ts;
+    if (this.playing) this.sim.advanceBy(dt * this.ui.speed);
+    this.render();
+    requestAnimationFrame((t) => this.frame(t));
+  }
+
+  private render(): void {
+    const snap = this.sim.snapshot();
+    const now = snap.now;
+    this.ghosts = this.ghosts.filter((g) => g.until > now);
+    const c = this.sim.config;
+    this.stage.render({
+      snap,
+      seqBits: c.seqBits,
+      anchors: this.anchors,
+      ghosts: this.ghosts,
+      wrong: this.wrong,
+      windowLabel: this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 }),
+      frameLabel: (f) =>
+        f.frame.kind === 'data'
+          ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
+            (f.frame.retransmission ? this.t('frame.retx') : '')
+          : this.t('frame.ack', { seq: f.frame.seq }),
+      timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
+    });
+    $('time').textContent = this.t('stage.time', { t: formatSeconds(now, this.ui.lang) });
+    $('sender-info').textContent = this.t('stage.senderInfo', {
+      base: snap.sender.base,
+      next: snap.sender.nextSeq,
+    });
+    $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
+    this.renderStats(snap.stats);
+  }
+
+  private renderStats(s: ReturnType<Simulation['snapshot']>['stats']): void {
+    const items: [MessageKey, number, boolean][] = [
+      ['stats.sent', s.framesSent, false],
+      ['stats.retx', s.retransmissions, false],
+      ['stats.acks', s.acksSent, false],
+      ['stats.lost', s.lost, false],
+      ['stats.dropped', s.dropped, false],
+      ['stats.timeouts', s.timeouts, false],
+      ['stats.delivered', s.delivered, false],
+      ['stats.errors', s.deliveryErrors, s.deliveryErrors > 0],
+    ];
+    const dl = $('stats');
+    if (dl.children.length !== items.length) {
+      dl.replaceChildren(
+        ...items.map(() => {
+          const d = document.createElement('div');
+          d.append(document.createElement('dt'), document.createElement('dd'));
+          return d;
+        }),
+      );
+    }
+    items.forEach(([key, value, bad], i) => {
+      const d = dl.children[i] as HTMLElement;
+      d.className = bad ? 'bad' : '';
+      d.children[0]!.textContent = this.t(key);
+      const dd = d.children[1]!;
+      if (dd.textContent !== String(value)) dd.textContent = String(value);
+    });
+  }
+
+  // ---- registro ------------------------------------------------------------------
+
+  private addLog(entry: LogEntry): void {
+    this.entries.push(entry);
+    const li = this.logItem(entry);
+    const list = $('log');
+    list.prepend(li);
+    while (list.children.length > MAX_LOG) list.lastElementChild?.remove();
+    $('log-empty').hidden = true;
+    if (entry.important) $('announcer').textContent = entry.text;
+  }
+
+  private logItem(entry: LogEntry): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = `src-${entry.source}${entry.important ? ' important' : ''}`;
+    const span = (cls: string, text: string) => {
+      const s = document.createElement('span');
+      s.className = cls;
+      s.textContent = text;
+      return s;
+    };
+    li.append(
+      span('t', `${formatSeconds(entry.t, this.ui.lang)} s`),
+      span('who', this.t(`log.${entry.source}`)),
+      span('msg', entry.text),
+    );
+    return li;
+  }
+
+  /** Ritraduce il registro (cambio lingua) a partire dagli eventi grezzi. */
+  private rebuildLog(): void {
+    this.entries = this.sim.log
+      .map((e) => formatEvent(e, this.ui.lang))
+      .filter((e): e is LogEntry => e !== null);
+    const items = this.entries
+      .slice(-MAX_LOG)
+      .reverse()
+      .map((e) => this.logItem(e));
+    $('log').replaceChildren(...items);
+    $('log-empty').hidden = this.entries.length > 0;
+  }
+
+  // ---- controlli -----------------------------------------------------------------
+
+  private setPlaying(on: boolean): void {
+    this.playing = on;
+    document.body.classList.toggle('playing', on);
+    $('play').setAttribute('aria-label', this.t(on ? 'control.pause' : 'control.play'));
+    $('play').setAttribute('aria-pressed', String(on));
+  }
+
+  private bindControls(): void {
+    const protocol = $<HTMLSelectElement>('protocol');
+    protocol.value = this.ui.config.protocol;
+    protocol.addEventListener('change', () => {
+      this.ui.config.protocol = protocol.value as ProtocolId;
+      this.restart();
+    });
+
+    $('play').addEventListener('click', () => this.setPlaying(!this.playing));
+    $('step').addEventListener('click', () => {
+      this.setPlaying(false);
+      this.sim.step();
+    });
+    $('reset').addEventListener('click', () => {
+      this.setPlaying(false);
+      this.restart();
+    });
+
+    const speed = $<HTMLSelectElement>('speed');
+    speed.value = String(this.ui.speed);
+    speed.addEventListener('change', () => {
+      this.ui.speed = Number(speed.value);
+      this.updateUrl();
+    });
+
+    $('send').addEventListener('click', () => this.sim.offer(1));
+    $<HTMLInputElement>('auto').addEventListener('change', (e) =>
+      this.sim.setAutoEmission((e.target as HTMLInputElement).checked),
+    );
+
+    const palette = $<HTMLSelectElement>('palette');
+    palette.value = this.ui.palette;
+    palette.addEventListener('change', () => {
+      this.ui.palette = palette.value as PaletteId;
+      this.applyPalette();
+      this.updateUrl();
+    });
+
+    const lesson = $<HTMLInputElement>('lesson');
+    lesson.checked = this.ui.lesson;
+    lesson.addEventListener('change', () => {
+      this.ui.lesson = lesson.checked;
+      this.applyLesson();
+      this.updateUrl();
+    });
+
+    const lang = $<HTMLSelectElement>('lang');
+    lang.value = this.ui.lang;
+    lang.addEventListener('change', () => {
+      this.ui.lang = lang.value as Lang;
+      this.applyLang();
+      this.rebuildLog();
+      this.refreshParams();
+      this.updateUrl();
+    });
+
+    document
+      .querySelectorAll<HTMLInputElement>('[data-filter]')
+      .forEach((cb) =>
+        cb.addEventListener('change', () =>
+          $('log').classList.toggle(`hide-${cb.dataset.filter}`, !cb.checked),
+        ),
+      );
+
+    $('export').addEventListener('click', () => this.exportLog());
+    $('copy-link').addEventListener('click', () => {
+      void navigator.clipboard?.writeText(location.href).then(() => {
+        $('copy-link').textContent = this.t('params.linkCopied');
+        setTimeout(() => ($('copy-link').textContent = this.t('params.copyLink')), 1500);
+      });
+    });
+
+    // scorciatoie da tastiera, ignorate mentre si scrive in un campo
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement).tagName;
+      if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag) || e.ctrlKey || e.metaKey) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        this.setPlaying(!this.playing);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.setPlaying(false);
+        this.sim.step();
+      }
+    });
+  }
+
+  private buildParams(): void {
+    const host = $('params');
+    for (const p of PARAMS) {
+      const box = document.createElement('div');
+      box.className = 'param';
+      const id = `param-${p.id}`;
+      const label = document.createElement('label');
+      label.htmlFor = id;
+      const name = document.createElement('span');
+      const out = p.kind === 'number' ? null : document.createElement('output');
+      label.append(name);
+      if (out) {
+        out.htmlFor.add(id);
+        label.append(out);
+      }
+      const input = document.createElement('input');
+      input.id = id;
+      input.type = p.kind ?? 'range';
+      input.min = String(p.min);
+      input.step = String(p.step);
+      const help = document.createElement('div');
+      help.className = 'help';
+      help.id = `${id}-help`;
+      input.setAttribute('aria-describedby', help.id);
+      box.append(label, input, help);
+      host.append(box);
+      name.dataset.i18n = p.label;
+      this.paramInputs.set(p.id, { input, out, help, box });
+
+      input.addEventListener('input', () => {
+        const v = Number(input.value);
+        if (!Number.isFinite(v)) return;
+        p.set(this.ui.config, v);
+        if (out) out.value = p.show(v, this.ui.lang);
+        if (!p.restart) this.applyLive();
+      });
+      input.addEventListener('change', () => {
+        if (p.restart) this.restart();
+        else this.updateUrl();
+      });
+    }
+  }
+
+  /** Applica alla simulazione in corso i parametri che non richiedono un riavvio. */
+  private applyLive(): void {
+    const c = this.ui.config;
+    this.sim.setTimeout(c.timeout);
+    this.sim.setChannel({ ...c.channel });
+    if (c.ratePerMinute !== this.sim.config.ratePerMinute) this.sim.setRate(c.ratePerMinute);
+    this.refreshWarning();
+  }
+
+  private refreshParams(): void {
+    const c = this.ui.config;
+    for (const p of PARAMS) {
+      const ref = this.paramInputs.get(p.id)!;
+      const fixed = p.fixed?.(c) ?? false;
+      ref.input.max = String(p.max(c));
+      const value = p.get(fixed ? this.sim.config : c);
+      ref.input.value = String(value);
+      ref.input.disabled = fixed;
+      ref.box.classList.toggle('disabled', fixed);
+      if (ref.out) ref.out.value = p.show(value, this.ui.lang);
+      ref.help.textContent = fixed ? this.t('params.fixed') : this.t(p.help, p.helpParams?.(c));
+    }
+    this.refreshWarning();
+  }
+
+  private refreshWarning(): void {
+    const c = this.ui.config;
+    const box = $('warning');
+    const d = protocols[c.protocol];
+    if (d.fixedWindow !== undefined) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const unsafe = isWindowUnsafe(c);
+    box.classList.toggle('unsafe', unsafe);
+    box.textContent = this.t(unsafe ? 'warn.unsafe' : 'warn.safe', {
+      k: c.seqBits,
+      safe: d.safeWindow(c.seqBits),
+    });
+  }
+
+  private applyPalette(): void {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(cssVariables(palettes[this.ui.palette]))) {
+      root.style.setProperty(k, v);
+    }
+    root.style.colorScheme =
+      this.ui.palette === 'notte' || this.ui.palette === 'contrasto' ? 'dark' : 'light';
+  }
+
+  private applyLesson(): void {
+    document.documentElement.classList.toggle('lesson', this.ui.lesson);
+    this.stage.scale = this.ui.lesson ? 1.3 : 1;
+    const s = this.stage.scale;
+    (document.querySelector('.sender-label') as HTMLElement).style.top = `${G.senderY * s + 6}px`;
+    (document.querySelector('.receiver-label') as HTMLElement).style.top =
+      `${G.receiverY * s + 6}px`;
+  }
+
+  private applyLang(): void {
+    document.documentElement.lang = this.ui.lang;
+    document.title = this.t('app.title');
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((e) => {
+      e.textContent = this.t(e.dataset.i18n as MessageKey);
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((e) => {
+      e.setAttribute('aria-label', this.t(e.dataset.i18nAria as MessageKey));
+    });
+    this.setPlaying(this.playing);
+  }
+
+  private updateUrl(): void {
+    history.replaceState(null, '', `#${encodeState(this.ui)}`);
+  }
+
+  private exportLog(): void {
+    const data = JSON.stringify({ config: this.sim.config, events: this.sim.log }, null, 2);
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `arq-${this.sim.config.protocol}-seed${this.sim.config.seed}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}
