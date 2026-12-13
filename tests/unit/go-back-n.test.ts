@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  events,
+  dataSent,
+  delivered,
+  dropAck,
+  dropData,
+  makeSim,
+  range,
+  retransmitted,
+} from '../helpers';
+
+describe('Go-Back-N', () => {
+  it('senza perdite: pipelining fino a N frame, nessuna ritrasmissione', () => {
+    const sim = makeSim({ protocol: 'gbn', seqBits: 3, window: 4 });
+    sim.offer(8);
+    expect(sim.snapshot().flights).toHaveLength(4);
+    sim.runUntilIdle();
+    expect(dataSent(sim)).toEqual(range(8));
+    expect(delivered(sim)).toEqual(range(8));
+    expect(sim.snapshot().timers).toEqual([]);
+    expect(sim.snapshot().stats.timeouts).toBe(0);
+  });
+
+  it('frame 2 perso con N=4: allo scadere del timer si ritrasmettono 2,3,4,5', () => {
+    const sim = makeSim({ protocol: 'gbn', seqBits: 3, window: 4 });
+    sim.addFault(dropData(2));
+    sim.offer(6);
+    sim.runUntilIdle();
+    expect(retransmitted(sim)).toEqual([2, 3, 4, 5]);
+    expect(delivered(sim)).toEqual(range(6));
+    expect(events(sim, 'trace').filter((e) => e.code === 'receiver.outOfOrder')).toHaveLength(3);
+  });
+
+  it('ACK perso: l’ACK cumulativo successivo lo compensa, nessuna ritrasmissione', () => {
+    const sim = makeSim({ protocol: 'gbn', seqBits: 3, window: 4 });
+    sim.addFault(dropAck(1));
+    sim.offer(4);
+    sim.runUntilIdle();
+    expect(retransmitted(sim)).toEqual([]);
+    expect(delivered(sim)).toEqual(range(4));
+  });
+
+  it('i numeri di sequenza ricominciano da 0 dopo 2^k − 1', () => {
+    const sim = makeSim({ protocol: 'gbn', seqBits: 2, window: 3 });
+    sim.offer(6);
+    sim.runUntilIdle();
+    const seqs = events(sim, 'frame-sent')
+      .filter((e) => e.flight.frame.kind === 'data')
+      .map((e) => e.flight.frame.seq);
+    expect(seqs).toEqual([0, 1, 2, 3, 0, 1]);
+    expect(delivered(sim)).toEqual(range(6));
+  });
+
+  describe('limite della finestra N ≤ 2^k − 1', () => {
+    const scenario = (window: number) => {
+      const sim = makeSim({ protocol: 'gbn', seqBits: 2, window });
+      for (const a of range(window)) sim.addFault(dropAck(a)); // si perdono tutti gli ACK della prima finestra
+      sim.offer(window);
+      sim.runUntilIdle();
+      return sim;
+    };
+
+    it('con N = 3 (k = 2) la consegna resta corretta', () => {
+      expect(scenario(3).snapshot().stats.deliveryErrors).toBe(0);
+    });
+
+    it('con N = 4 = 2^k il receiver scambia le ritrasmissioni per frame nuovi', () => {
+      expect(scenario(4).snapshot().stats.deliveryErrors).toBeGreaterThan(0);
+    });
+  });
+});

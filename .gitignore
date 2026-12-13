@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+# Codice originale (Kessler 2012 / Liutcanov 2021): senza licenza, solo riferimento locale
+reference/
+*.zip
+.claude/settings.local.json
+
+# piano precedente dell'utente: resta locale
+Progetto_Refactoring*.md

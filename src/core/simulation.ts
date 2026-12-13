@@ -1,0 +1,341 @@
+import { Channel, type ChannelConfig, type FaultRule, type Flight } from '../channel/channel';
+import { EventBus } from './events';
+import { protocols } from './protocols';
+import { createRng } from './rng';
+import { type EventHandle, Scheduler } from './scheduler';
+import type {
+  EndpointContext,
+  ProtocolConfig,
+  ProtocolId,
+  ReceiverProtocol,
+  ReceiverView,
+  SenderProtocol,
+  SenderView,
+  Side,
+  Time,
+  TraceCode,
+  TraceParams,
+} from './types';
+
+export interface SimConfig {
+  protocol: ProtocolId;
+  seqBits: number;
+  window: number;
+  timeout: Time;
+  channel: ChannelConfig;
+  seed: number;
+  /** Messaggi al minuto generati dal livello applicativo in modalità automatica. */
+  ratePerMinute: number;
+  /** Se definito, il livello applicativo smette di generare dopo questo numero di messaggi. */
+  totalMessages?: number;
+}
+
+export interface TimerInfo {
+  id: string;
+  start: Time;
+  deadline: Time;
+  column: number;
+}
+
+export interface Stats {
+  framesSent: number;
+  retransmissions: number;
+  acksSent: number;
+  lost: number;
+  dropped: number;
+  timeouts: number;
+  delivered: number;
+  deliveryErrors: number;
+}
+
+/** Evento della simulazione: alimenta la UI, il registro eventi e i test. */
+export type SimEvent =
+  | { type: 'frame-sent'; t: Time; flight: Flight }
+  | { type: 'frame-arrived'; t: Time; flight: Flight }
+  | { type: 'frame-lost'; t: Time; flight: Flight }
+  | { type: 'frame-dropped'; t: Time; flight: Flight }
+  | { type: 'frame-retimed'; t: Time; flight: Flight }
+  | { type: 'timer-started'; t: Time; timer: TimerInfo }
+  | { type: 'timer-stopped'; t: Time; id: string }
+  | { type: 'timeout'; t: Time; id: string }
+  | { type: 'delivered'; t: Time; payload: number; expected: number; correct: boolean }
+  | { type: 'trace'; t: Time; side: Side; code: TraceCode; params: TraceParams };
+
+export interface Snapshot {
+  now: Time;
+  sender: SenderView;
+  receiver: ReceiverView;
+  flights: Flight[];
+  timers: TimerInfo[];
+  stats: Stats;
+  backlog: number;
+}
+
+export const defaultConfig: SimConfig = {
+  protocol: 'gbn',
+  seqBits: 3,
+  window: 4,
+  timeout: 5000,
+  channel: { propagationDelay: 2000, transmissionTime: 0, lossData: 0, lossAck: 0 },
+  seed: 1,
+  ratePerMinute: 60,
+};
+
+/** Applica i vincoli del protocollo (es. Stop-and-Wait: k=1, N=1; N ≤ 2^k). */
+export function normalizeConfig(cfg: SimConfig): SimConfig {
+  const d = protocols[cfg.protocol];
+  const seqBits = d.fixedSeqBits ?? Math.min(8, Math.max(1, Math.round(cfg.seqBits)));
+  const window = d.fixedWindow ?? Math.min(2 ** seqBits, Math.max(1, Math.round(cfg.window)));
+  return { ...cfg, seqBits, window };
+}
+
+/** true se la finestra supera il limite corretto per il protocollo e i bit scelti. */
+export function isWindowUnsafe(cfg: SimConfig): boolean {
+  const n = normalizeConfig(cfg);
+  return n.window > protocols[n.protocol].safeWindow(n.seqBits);
+}
+
+/**
+ * Una simulazione completa: livello applicativo, sender, canale, receiver.
+ * Avanza solo quando glielo si chiede (advanceTo / step): la UI decide velocità e pausa.
+ */
+export class Simulation {
+  readonly config: SimConfig;
+  readonly bus = new EventBus<SimEvent>();
+  readonly log: SimEvent[] = [];
+
+  private readonly scheduler = new Scheduler();
+  private readonly channel: Channel;
+  private readonly protocolCfg: ProtocolConfig;
+  private readonly sender: SenderProtocol;
+  private readonly receiver: ReceiverProtocol;
+  private readonly timers = new Map<string, { info: TimerInfo; handle: EventHandle }>();
+
+  private backlog = 0;
+  private generated = 0;
+  private expectedPayload = 0;
+  private autoHandle: EventHandle | null = null;
+  private readonly stats: Stats = {
+    framesSent: 0,
+    retransmissions: 0,
+    acksSent: 0,
+    lost: 0,
+    dropped: 0,
+    timeouts: 0,
+    delivered: 0,
+    deliveryErrors: 0,
+  };
+
+  constructor(config: Partial<SimConfig> = {}) {
+    this.config = normalizeConfig({
+      ...defaultConfig,
+      ...config,
+      channel: { ...defaultConfig.channel, ...config.channel },
+    });
+    const rng = createRng(this.config.seed);
+    this.protocolCfg = {
+      seqBits: this.config.seqBits,
+      window: this.config.window,
+      timeout: this.config.timeout,
+    };
+    this.channel = new Channel(
+      this.scheduler,
+      rng,
+      { ...this.config.channel },
+      {
+        onSent: (f) => {
+          if (f.frame.kind === 'data') {
+            this.stats.framesSent++;
+            if (f.frame.retransmission) this.stats.retransmissions++;
+          } else this.stats.acksSent++;
+          this.emit({ type: 'frame-sent', t: this.now, flight: { ...f } });
+        },
+        onArrive: (f) => {
+          this.emit({ type: 'frame-arrived', t: this.now, flight: { ...f } });
+          if (f.from === 'sender') this.receiver.onFrame(f.frame);
+          else this.sender.onFrame(f.frame);
+          this.pump();
+        },
+        onLost: (f) => {
+          this.stats.lost++;
+          this.emit({ type: 'frame-lost', t: this.now, flight: { ...f } });
+        },
+        onDropped: (f) => {
+          this.stats.dropped++;
+          this.emit({ type: 'frame-dropped', t: this.now, flight: { ...f } });
+        },
+        onRetimed: (f) => this.emit({ type: 'frame-retimed', t: this.now, flight: { ...f } }),
+      },
+    );
+    const d = protocols[this.config.protocol];
+    this.sender = d.createSender(this.context('sender'), this.protocolCfg);
+    this.receiver = d.createReceiver(this.context('receiver'), this.protocolCfg);
+  }
+
+  get now(): Time {
+    return this.scheduler.now;
+  }
+
+  // ---- comandi -------------------------------------------------------------------
+
+  /** Il livello applicativo consegna `n` messaggi al sender (inviati appena la finestra lo consente). */
+  offer(n = 1): void {
+    const room =
+      this.config.totalMessages === undefined
+        ? n
+        : Math.min(n, this.config.totalMessages - this.generated);
+    if (room <= 0) return;
+    this.backlog += room;
+    this.generated += room;
+    this.pump();
+  }
+
+  /** Generazione automatica a `ratePerMinute`: se il sender è bloccato il messaggio attende. */
+  setAutoEmission(on: boolean): void {
+    this.scheduler.cancel(this.autoHandle);
+    this.autoHandle = null;
+    if (on) this.scheduleAuto(0);
+  }
+
+  get autoEmission(): boolean {
+    return this.autoHandle !== null;
+  }
+
+  setRate(ratePerMinute: number): void {
+    this.config.ratePerMinute = ratePerMinute;
+    if (this.autoEmission) this.setAutoEmission(true);
+  }
+
+  /** Nuovo timeout: vale dal prossimo avvio di timer. */
+  setTimeout(timeout: Time): void {
+    this.config.timeout = timeout;
+    this.protocolCfg.timeout = timeout;
+  }
+
+  setLoss(lossData: number, lossAck: number): void {
+    this.channel.config.lossData = lossData;
+    this.channel.config.lossAck = lossAck;
+  }
+
+  dropFlight(id: number): boolean {
+    return this.channel.drop(id);
+  }
+
+  /** Accelera (factor > 1) o rallenta (factor < 1) un frame in volo. */
+  retimeFlight(id: number, factor: number): boolean {
+    return this.channel.retime(id, factor);
+  }
+
+  /** Guasto programmato (scenari e test): es. "perdi il primo frame dati con seq 2". */
+  addFault(rule: FaultRule): void {
+    this.channel.addRule(rule);
+  }
+
+  // ---- avanzamento ---------------------------------------------------------------
+
+  advanceTo(t: Time): void {
+    this.scheduler.runUntil(t);
+  }
+
+  advanceBy(dt: Time): void {
+    this.scheduler.runUntil(this.now + dt);
+  }
+
+  /** Esegue il prossimo evento (modalità passo-passo). */
+  step(): boolean {
+    return this.scheduler.runNext();
+  }
+
+  nextEventTime(): Time | undefined {
+    return this.scheduler.peekTime();
+  }
+
+  /** Nessun messaggio in attesa, niente in volo, tutto riscontrato. */
+  isIdle(): boolean {
+    const s = this.sender.view();
+    return this.backlog === 0 && s.base === s.nextSeq && this.channel.inFlight === 0;
+  }
+
+  /** Avanza finché la simulazione è ferma (generazione automatica esclusa) o fino a `maxTime`. */
+  runUntilIdle(maxTime: Time = 10_000_000): void {
+    while (!this.isIdle() && this.now < maxTime) {
+      if (!this.step()) break;
+    }
+  }
+
+  snapshot(): Snapshot {
+    return {
+      now: this.now,
+      sender: this.sender.view(),
+      receiver: this.receiver.view(),
+      // copie: il registro e gli snapshot non devono cambiare dopo l'emissione
+      flights: this.channel.flights().map((f) => ({ ...f })),
+      timers: [...this.timers.values()].map((t) => t.info),
+      stats: { ...this.stats },
+      backlog: this.backlog,
+    };
+  }
+
+  // ---- interno -------------------------------------------------------------------
+
+  private scheduleAuto(delay: Time): void {
+    this.autoHandle = this.scheduler.after(delay, () => {
+      // l'applicazione "prova" a inviare: se c'è già un messaggio in attesa non ne accumula altri
+      if (this.backlog === 0) this.offer(1);
+      const exhausted =
+        this.config.totalMessages !== undefined && this.generated >= this.config.totalMessages;
+      if (exhausted) this.autoHandle = null;
+      else this.scheduleAuto(60_000 / Math.max(0.1, this.config.ratePerMinute));
+    });
+  }
+
+  private pump(): void {
+    while (this.backlog > 0 && this.sender.canAccept()) {
+      this.backlog--;
+      this.sender.accept(this.generated - this.backlog - 1);
+    }
+  }
+
+  private emit(event: SimEvent): void {
+    this.log.push(event);
+    this.bus.emit(event);
+  }
+
+  private context(side: Side): EndpointContext {
+    return {
+      now: () => this.now,
+      send: (frame, column) => {
+        this.channel.transmit(side, frame, column);
+      },
+      startTimer: (id, duration, column) => {
+        const old = this.timers.get(id);
+        if (old) this.scheduler.cancel(old.handle);
+        const info: TimerInfo = { id, start: this.now, deadline: this.now + duration, column };
+        const handle = this.scheduler.after(duration, () => {
+          this.timers.delete(id);
+          this.stats.timeouts++;
+          this.emit({ type: 'timeout', t: this.now, id });
+          this.sender.onTimeout(id);
+          this.pump();
+        });
+        this.timers.set(id, { info, handle });
+        this.emit({ type: 'timer-started', t: this.now, timer: info });
+      },
+      stopTimer: (id) => {
+        const old = this.timers.get(id);
+        if (!old) return;
+        this.scheduler.cancel(old.handle);
+        this.timers.delete(id);
+        this.emit({ type: 'timer-stopped', t: this.now, id });
+      },
+      deliver: (payload) => {
+        const expected = this.expectedPayload++;
+        const correct = payload === expected;
+        this.stats.delivered++;
+        if (!correct) this.stats.deliveryErrors++;
+        this.emit({ type: 'delivered', t: this.now, payload, expected, correct });
+      },
+      trace: (code, params = {}) => this.emit({ type: 'trace', t: this.now, side, code, params }),
+    };
+  }
+}

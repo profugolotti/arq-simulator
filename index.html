@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>Simulatore ARQ</title>
+  </head>
+  <body>
+    <main id="app">
+      <h1>Simulatore ARQ</h1>
+      <p>Anteprima del motore (fase F1). L'interfaccia grafica arriva nella fase F2.</p>
+      <label
+        >Protocollo
+        <select id="protocol">
+          <option value="saw">Stop-and-Wait</option>
+          <option value="gbn" selected>Go-Back-N</option>
+          <option value="sr">Selective Repeat</option>
+        </select>
+      </label>
+      <button id="run" type="button">Esegui scenario: frame 2 perso</button>
+      <ol id="log" aria-live="polite"></ol>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

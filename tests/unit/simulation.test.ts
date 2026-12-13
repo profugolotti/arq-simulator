@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { isWindowUnsafe, normalizeConfig, defaultConfig } from '../../src/core';
+import { delivered, makeSim, range } from '../helpers';
+
+describe('Simulation', () => {
+  it('stesso seme, stessa simulazione (anche con perdite casuali)', () => {
+    const run = () => {
+      const sim = makeSim({
+        protocol: 'gbn',
+        seed: 99,
+        channel: { lossData: 0.3, lossAck: 0.3 } as never,
+      });
+      sim.offer(10);
+      sim.runUntilIdle();
+      return sim.log.map((e) => `${e.type}@${e.t}`);
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('la generazione automatica produce messaggi al ritmo richiesto', () => {
+    const sim = makeSim({ protocol: 'gbn', window: 7, ratePerMinute: 60, totalMessages: 5 });
+    sim.setAutoEmission(true);
+    sim.advanceTo(4500);
+    expect(sim.snapshot().sender.nextSeq).toBe(5);
+    expect(sim.autoEmission).toBe(false);
+    sim.runUntilIdle();
+    expect(delivered(sim)).toEqual(range(5));
+  });
+
+  it('l’utente può eliminare un frame in volo', () => {
+    const sim = makeSim({ protocol: 'saw' });
+    sim.offer(1);
+    const [f] = sim.snapshot().flights;
+    sim.advanceTo(500);
+    expect(sim.dropFlight(f!.id)).toBe(true);
+    sim.runUntilIdle();
+    expect(sim.snapshot().stats.dropped).toBe(1);
+    expect(delivered(sim)).toEqual([0]);
+  });
+
+  it('l’utente può accelerare un frame in volo', () => {
+    const sim = makeSim({ protocol: 'saw' });
+    sim.offer(1);
+    const [f] = sim.snapshot().flights;
+    sim.retimeFlight(f!.id, 4);
+    sim.advanceTo(250);
+    expect(delivered(sim)).toEqual([0]);
+  });
+
+  it('il registro eventi è immutabile: retime e drop non alterano le voci già emesse', () => {
+    const sim = makeSim({ protocol: 'saw' });
+    sim.offer(1);
+    const sent = sim.log.find((e) => e.type === 'frame-sent');
+    if (sent?.type !== 'frame-sent') throw new Error('frame-sent mancante');
+    const { id, arriveAt } = sent.flight;
+    sim.advanceTo(200);
+    sim.retimeFlight(id, 2);
+    sim.dropFlight(id);
+    expect(sent.flight.status).toBe('flying');
+    expect(sent.flight.arriveAt).toBe(arriveAt);
+  });
+
+  it('normalizeConfig limita la finestra a 2^k', () => {
+    expect(normalizeConfig({ ...defaultConfig, seqBits: 2, window: 9 }).window).toBe(4);
+  });
+
+  it('isWindowUnsafe segnala le finestre oltre il limite corretto', () => {
+    expect(isWindowUnsafe({ ...defaultConfig, protocol: 'gbn', seqBits: 2, window: 3 })).toBe(
+      false,
+    );
+    expect(isWindowUnsafe({ ...defaultConfig, protocol: 'gbn', seqBits: 2, window: 4 })).toBe(true);
+    expect(isWindowUnsafe({ ...defaultConfig, protocol: 'sr', seqBits: 3, window: 4 })).toBe(false);
+    expect(isWindowUnsafe({ ...defaultConfig, protocol: 'sr', seqBits: 3, window: 5 })).toBe(true);
+  });
+});

@@ -1,0 +1,10 @@
+dist
+coverage
+reference
+playwright-report
+test-results
+package-lock.json
+LICENSE
+
+# documenti dell'utente da non riformattare
+Progetto_Refactoring*.md
