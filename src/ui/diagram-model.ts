@@ -19,6 +19,8 @@ export interface DiagramFrame {
   column: number;
   retx: boolean;
   dup: boolean;
+  /** TCP: numero del duplicato (1, 2, 3…) contato dal receiver. */
+  dupCount?: number;
   /** Copia creata dal canale (duplicazione). */
   copy: boolean;
   /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
@@ -82,6 +84,7 @@ export class DiagramModel {
           column: f.column,
           retx: f.frame.retransmission === true,
           dup: f.frame.duplicate === true,
+          ...(f.frame.dupCount !== undefined && { dupCount: f.frame.dupCount }),
           copy: f.copy === true,
           sentAt: e.t,
           txStart: f.txStart,

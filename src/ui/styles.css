@@ -257,6 +257,11 @@ input[type='checkbox'] {
   font-size: 14px;
 }
 
+/* TCP: i numeri in byte (fino a 5 cifre) si scrivono in verticale nelle caselle e nei frame */
+.vertical .seq {
+  dominant-baseline: central;
+}
+
 .slot .idx {
   font-size: 11px;
   text-anchor: middle;

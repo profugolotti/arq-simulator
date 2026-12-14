@@ -17,7 +17,10 @@ export type FrameKind = 'data' | 'ack';
  */
 export interface Frame {
   kind: FrameKind;
-  /** data: numero di sequenza del frame; ack: numero di sequenza riscontrato. */
+  /**
+   * data: numero di sequenza del frame; ack: numero di sequenza riscontrato.
+   * TCP: numeri in byte; data = primo byte del segmento, ack = prossimo byte atteso.
+   */
   seq: number;
   /** Solo data: il contenuto, cioè l'id del messaggio applicativo (serve a verificare la consegna). */
   payload?: number;
@@ -25,6 +28,8 @@ export interface Frame {
   retransmission?: boolean;
   /** Solo ack: true se ripete un riscontro già inviato (ACK duplicato). */
   duplicate?: boolean;
+  /** Solo ack TCP duplicato: quante volte di fila il receiver ha ripetuto questo ACK (1, 2, 3…). */
+  dupCount?: number;
 }
 
 /** Codici di traccia emessi dai protocolli; la UI li traduce (i18n). */
@@ -36,12 +41,21 @@ export type TraceCode =
   | 'sender.ackIgnored'
   | 'sender.windowSlide'
   | 'sender.timeout'
+  | 'sender.ackOld'
+  | 'sender.dupAck'
+  | 'sender.fastRetransmit'
+  | 'sender.fastRetransmitSkipped'
+  | 'sender.rttSample'
+  | 'sender.rttKarn'
+  | 'sender.rtoBackoff'
   | 'receiver.accept'
   | 'receiver.buffer'
   | 'receiver.duplicate'
   | 'receiver.outOfOrder'
   | 'receiver.outOfWindow'
-  | 'receiver.deliver';
+  | 'receiver.deliver'
+  | 'receiver.tcpDuplicate'
+  | 'receiver.sendAck';
 
 export interface TraceParams {
   seq?: number;
@@ -51,6 +65,13 @@ export interface TraceParams {
   to?: number;
   /** Numero di sequenza dell'ACK inviato in risposta (per esempio a un frame fuori ordine). */
   ack?: number;
+  /** TCP: quanti ACK duplicati consecutivi ha ricevuto il sender. */
+  count?: number;
+  /** TCP: misura dell'RTT e valori aggiornati (ms). */
+  rtt?: number;
+  srtt?: number;
+  rttvar?: number;
+  rto?: number;
 }
 
 /** Parametri del protocollo letti a ogni uso: `timeout` può cambiare a simulazione in corso. */
@@ -84,6 +105,8 @@ export interface SenderView {
   window: number;
   /** Indici ≥ base già riscontrati singolarmente (solo SR). */
   acked: ReadonlySet<number>;
+  /** Solo TCP: stima dell'RTT (undefined prima della prima misura), RTO in vigore, ACK duplicati. */
+  rtt?: { srtt?: number; rttvar?: number; rto: number; dupAcks: number };
 }
 
 export interface ReceiverView {
@@ -110,13 +133,15 @@ export interface ReceiverProtocol {
   view(): ReceiverView;
 }
 
-export type ProtocolId = 'saw' | 'gbn' | 'sr';
+export type ProtocolId = 'saw' | 'gbn' | 'sr' | 'tcp';
 
 export interface ProtocolDescriptor {
   id: ProtocolId;
   /** Se definiti, il protocollo impone questi valori (Stop-and-Wait: k=1, N=1). */
   fixedSeqBits?: number;
   fixedWindow?: number;
+  /** Finestra massima ammessa (TCP: con 32 bit il limite 2^k non serve). */
+  maxWindow?: number;
   /** Finestra massima corretta per k bit (oltre, il protocollo può sbagliare: utile in didattica). */
   safeWindow(seqBits: number): number;
   createSender(ctx: EndpointContext, cfg: ProtocolConfig): SenderProtocol;

@@ -45,7 +45,7 @@ interface DiagramSpec {
 /** Arrivo dell'ultimo bit del frame inviato a t. */
 const arrival = (t: number) => t + TX + TP;
 
-function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
+function specFor(protocol: HelpId, t: Tr): DiagramSpec {
   const ok = (seq: number) => t('ph.n.ok', { seq });
   if (protocol === 'saw') {
     // 0 arriva; 1 si perde, il timer (avviato a fine trasmissione) scade e 1 riparte
@@ -114,7 +114,7 @@ function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
   };
 }
 
-function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
+function diagram(protocol: HelpId, t: Tr): SVGSVGElement {
   const spec = specFor(protocol, t);
   const xs = 210;
   const xr = 400;
@@ -204,10 +204,12 @@ export interface ProtocolHelpInput {
   onExample: (id: string) => void;
 }
 
-const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr'];
+/** Protocolli con una scheda (TCP arriva al passo 3 di F5a). */
+type HelpId = Exclude<ProtocolId, 'tcp'>;
+const ORDER: HelpId[] = ['saw', 'gbn', 'sr'];
 
 /** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
-function tryList(p: ProtocolId, t: Tr, onExample: (id: string) => void): HTMLElement {
+function tryList(p: HelpId, t: Tr, onExample: (id: string) => void): HTMLElement {
   const ul = document.createElement('ul');
   ul.className = 'try-list';
   TRY_EXAMPLES[p].forEach((id, i) => {
@@ -224,7 +226,7 @@ function tryList(p: ProtocolId, t: Tr, onExample: (id: string) => void): HTMLEle
   return ul;
 }
 
-function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
+function panel(p: HelpId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   const k = (s: string) => `ph.${p}.${s}` as MessageKey;
   const figure = document.createElement('figure');
   figure.className = 'dh-figure';
@@ -274,6 +276,6 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
   }
 
   tablist.append(...tabs);
-  setupTabs(tabs, panels, ORDER.indexOf(input.current));
+  setupTabs(tabs, panels, Math.max(0, ORDER.indexOf(input.current as HelpId)));
   return [tablist, ...panels];
 }

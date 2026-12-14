@@ -462,3 +462,37 @@ test('canale avanzato nel link: la sezione si apre da sola e i valori tornano ne
   await page.getByLabel('Duplicazione').fill('0');
   await expect(page).not.toHaveURL(/[#&]d=/);
 });
+
+test('TCP: 32 bit fissi, RTO iniziale, variabili in byte e niente avviso sulla finestra', async ({
+  page,
+}) => {
+  await page.goto('/#p=gbn&k=3&n=4&v=0.5');
+  // con dei frame Go-Back-N in volo: quelli TCP non devono riusarne il disegno
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('.flight.f-data').first()).toBeAttached();
+  await page.getByLabel('Protocollo').selectOption('tcp');
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.flight.f-data:not(.vertical)')).toHaveCount(0);
+  await expect(page.locator('.flight.f-data.vertical').first()).toBeAttached();
+  await expect(page.locator('#param-seqBits')).toBeDisabled();
+  await expect(page.locator('label[for=param-seqBits] output')).toHaveText('32');
+  await expect(page.locator('label[for=param-timeout]')).toContainText('RTO iniziale');
+  await expect(page.locator('label[for=param-window]')).toContainText('Finestra N (segmenti)');
+  await expect(page.locator('#warning')).toBeHidden();
+  await expect(page.locator('#sender-info')).toContainText('snd_una 0');
+  await expect(page.locator('#receiver-info')).toContainText('rcv_nxt 0');
+  await expect(page).toHaveURL(/p=tcp/);
+  // i numeri delle caselle sono byte: la seconda casella vale 100
+  await expect(
+    page.locator('.slot.vertical .seq').filter({ hasText: /^100$/ }).first(),
+  ).toBeAttached();
+});
+
+test('TCP: la distanza scende al massimo ammesso e il cursore si ferma lì', async ({ page }) => {
+  await page.goto('/#p=gbn&k=3&n=4&a=12');
+  await page.getByLabel('Protocollo').selectOption('tcp');
+  const distance = page.locator('#param-distance');
+  await expect(distance).toHaveAttribute('max', '6');
+  await expect(distance).toHaveValue('6');
+  await expect(page).toHaveURL(/a=6&/);
+});

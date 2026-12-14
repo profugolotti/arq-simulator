@@ -3,6 +3,7 @@ import type { Snapshot, TimerInfo } from '../core';
 import {
   ACK,
   colX,
+  DIGIT_W,
   flightBox,
   G,
   isMarker,
@@ -10,22 +11,62 @@ import {
   senderSlotState,
   type Anchor,
   type Box,
+  verticalSpace,
 } from './geometry';
 
 const NS = 'http://www.w3.org/2000/svg';
 /** Altezza minima perché il numero di sequenza stia dentro il frame. */
 const MIN_LABEL_H = 16;
 
-/** Ascissa del frame: i dati occupano la colonna, l'ACK è un po' più largo e centrato. */
-const frameX = (f: Flight): number => colX(f.column) + 1 + (isMarker(f) ? ACK.x : 0);
+/** Larghezza media di un carattere del testo "dup" (9 px). */
+const DUP_CHAR_W = 5.6;
 
-/** Adatta un frame dati alla parte visibile: rettangolo alto `h`, numero al centro. */
+/** Pastiglia dell'ACK: larga quanto il numero (TCP: byte) e l'eventuale "dup n". */
+interface AckLayout {
+  w: number;
+  numX: number;
+  dupX: number;
+  dupText: string;
+}
+
+function ackLayout(f: Flight): AckLayout {
+  const digits = String(f.frame.seq).length;
+  const dup = f.frame.duplicate === true;
+  const dupText = f.frame.dupCount !== undefined ? `dup ${f.frame.dupCount}` : 'dup';
+  // numeri corti e "dup" semplice: la pastiglia di sempre
+  if (digits <= 2 && f.frame.dupCount === undefined) {
+    return { w: ACK.w, numX: dup ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
+  }
+  const numW = digits * DIGIT_W;
+  const pad = 7;
+  if (!dup) return { w: Math.max(ACK.w, numW + 2 * pad), numX: 0, dupX: 0, dupText };
+  const dupW = dupText.length * DUP_CHAR_W;
+  const w = pad + numW + 5 + dupW + pad;
+  return { w, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
+}
+
+const markerW = (f: Flight): number => ackLayout(f).w;
+
+/** Ascissa del frame: i dati occupano la colonna, l'ACK è più largo e centrato. */
+const frameX = (f: Flight): number =>
+  colX(f.column) + 1 + (isMarker(f) ? ACK.x - (markerW(f) - ACK.w) / 2 : 0);
+
+/**
+ * Adatta un frame dati alla parte visibile: rettangolo alto `h`, numero al centro
+ * (in verticale per TCP: i numeri in byte sono più larghi del frame).
+ */
 function fitFrame(g: SVGGElement, f: Flight, h: number): void {
   if (isMarker(f)) return;
   const rect = g.firstChild as SVGRectElement;
   const text = rect.nextSibling as SVGTextElement;
   rect.setAttribute('height', String(h));
   rect.setAttribute('rx', String(Math.min(6, h / 2)));
+  if (g.classList.contains('vertical')) {
+    text.setAttribute('y', String(h / 2));
+    text.setAttribute('transform', `rotate(-90 ${G.frameW / 2} ${h / 2})`);
+    text.style.visibility = h < verticalSpace((text.textContent ?? '').length) ? 'hidden' : '';
+    return;
+  }
   text.setAttribute('y', String(h / 2 + 5));
   text.style.visibility = h < MIN_LABEL_H ? 'hidden' : '';
 }
@@ -69,11 +110,14 @@ export interface Note {
 
 export interface StageInput {
   snap: Snapshot;
-  seqBits: number;
   anchors: ReadonlyMap<number, Anchor>;
   ghosts: readonly Ghost[];
   notes: readonly Note[];
   wrong: ReadonlySet<number>;
+  /** Numero scritto nella casella `abs` (TCP: il primo byte del segmento). */
+  slotText: (abs: number) => string;
+  /** true se i numeri delle caselle e dei frame dati vanno scritti in verticale (TCP). */
+  vertical: boolean;
   /** Etichette già tradotte. */
   windowLabel: string;
   frameLabel: (f: Flight) => string;
@@ -110,6 +154,7 @@ export class Stage {
   private slide: { from: number; start: number } | null = null;
   private winX = { s: 0, r: 0 };
   private width = 800;
+  private vertical = false;
   reducedMotion = false;
 
   constructor(
@@ -156,6 +201,12 @@ export class Stage {
     this.viewTarget = -VIEW_PAD;
     this.slide = null;
     this.winX = { s: 0, r: 0 };
+    // una nuova simulazione riparte dagli id 0, 1, 2…: i frame disegnati della vecchia non vanno
+    // riusati (forma, verso del numero e larghezza dell'ACK cambiano con il protocollo)
+    for (const name of ['flight', 'ghost', 'note'] as const) {
+      for (const g of this.pools[name].map.values()) g.remove();
+      this.pools[name].map.clear();
+    }
   }
 
   render(input: StageInput): void {
@@ -185,7 +236,7 @@ export class Stage {
 
     const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
     const last = first + visibleCols + 2;
-    const m = 2 ** input.seqBits;
+    this.vertical = input.vertical;
 
     // finestre
     this.winX.s = this.ease(this.winX.s, colX(s.base), 0.25);
@@ -211,11 +262,13 @@ export class Stage {
     this.begin('rSlot');
     for (let abs = first; abs <= last; abs++) {
       const sg = this.slot('sSlot', abs, G.senderY, true);
-      sg.setAttribute('class', `slot s-${senderSlotState(abs, s)}`);
-      (sg.childNodes[1] as SVGTextElement).textContent = String(abs % m);
+      const v = input.vertical ? ' vertical' : '';
+      const text = input.slotText(abs);
+      sg.setAttribute('class', `slot s-${senderSlotState(abs, s)}${v}`);
+      this.slotLabel(sg, text, input.vertical);
       const rg = this.slot('rSlot', abs, G.receiverY, false);
-      rg.setAttribute('class', `slot r-${receiverSlotState(abs, r, input.wrong)}`);
-      (rg.childNodes[1] as SVGTextElement).textContent = String(abs % m);
+      rg.setAttribute('class', `slot r-${receiverSlotState(abs, r, input.wrong)}${v}`);
+      this.slotLabel(rg, text, input.vertical);
     }
     this.end('sSlot');
     this.end('rSlot');
@@ -280,6 +333,23 @@ export class Stage {
     });
   }
 
+  /** Numero della casella, orizzontale o (TCP) verticale. */
+  private slotLabel(g: SVGGElement, text: string, vertical: boolean): void {
+    const t = g.childNodes[1] as SVGTextElement;
+    if (t.textContent === text && t.dataset.vertical === String(vertical)) return;
+    t.textContent = text;
+    t.dataset.vertical = String(vertical);
+    const cx = G.slotW / 2;
+    const cy = G.slotH / 2;
+    if (vertical) {
+      t.setAttribute('y', String(cy));
+      t.setAttribute('transform', `rotate(-90 ${cx} ${cy})`);
+    } else {
+      t.setAttribute('y', String(cy + 6));
+      t.removeAttribute('transform');
+    }
+  }
+
   private renderTimers(timers: TimerInfo[], now: number, input: StageInput): void {
     this.begin('timer');
     for (const t of timers) {
@@ -332,7 +402,7 @@ export class Stage {
         const g = this.createFrameShape(gh.flight, this.gFlights);
         g.classList.add('ghost', `ghost-${gh.reason}`);
         fitFrame(g, gh.flight, gh.box.h);
-        const w = isMarker(gh.flight) ? ACK.w : G.frameW;
+        const w = isMarker(gh.flight) ? markerW(gh.flight) : G.frameW;
         el('path', { d: crossPath(w / 2, gh.box.h / 2), class: 'cross' }, g);
         return g;
       });
@@ -359,15 +429,17 @@ export class Stage {
   private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
     const kind = f.frame.kind;
     const dup = kind === 'ack' && f.frame.duplicate === true;
-    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}`;
+    const vertical = kind === 'data' && this.vertical ? ' vertical' : '';
+    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}${vertical}`;
     const g = el('g', { class: cls }, parent);
     if (isMarker(f)) {
-      // ACK: pastiglia di misura fissa; se duplicato, il numero a sinistra e "dup" a destra
-      el('rect', { width: ACK.w, height: ACK.h, rx: ACK.h / 2 }, g);
+      // ACK: pastiglia larga quanto il numero; se duplicato, il numero a sinistra e "dup" a destra
+      const a = ackLayout(f);
+      el('rect', { width: a.w, height: ACK.h, rx: ACK.h / 2 }, g);
       const y = ACK.h / 2 + 5;
-      const x = dup ? ACK.numX : ACK.w / 2;
+      const x = dup ? a.numX : a.w / 2;
       el('text', { x, y, class: 'seq' }, g).textContent = String(f.frame.seq);
-      if (dup) el('text', { x: ACK.dupX, y: y - 1, class: 'dup' }, g).textContent = 'dup';
+      if (dup) el('text', { x: a.dupX, y: y - 1, class: 'dup' }, g).textContent = a.dupText;
     } else {
       // frame dati: l'altezza segue la posizione (vedi fitFrame)
       el('rect', { width: G.frameW, height: 0, rx: 6 }, g);

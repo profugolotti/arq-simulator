@@ -13,7 +13,10 @@ import { delivered, dropData, makeSim, range } from '../helpers';
  * Proprietà fondamentale di ogni protocollo ARQ corretto: con finestra entro il limite,
  * qualunque sia la sequenza di perdite, tutti i messaggi arrivano una sola volta e in ordine.
  */
-describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol) => {
+describe.each<ProtocolId>(['saw', 'gbn', 'sr', 'tcp'])('proprietà ARQ: %s', (protocol) => {
+  // TCP: la fast retransmit e l'RTO adattivo cambiano il numero e il momento dei timeout
+  const fixedTimeout = protocol !== 'tcp';
+
   it('consegna completa, ordinata e senza duplicati con perdite casuali', () => {
     fc.assert(
       fc.property(
@@ -90,35 +93,38 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
     );
   });
 
-  it('una sola perdita, un solo timeout (anche con L/R lungo e finestra piena)', () => {
-    fc.assert(
-      fc.property(
-        fc.record({
-          a: fc.double({ min: 1, max: 12, noNaN: true }),
-          seqBits: fc.integer({ min: 2, max: 4 }),
-          lost: fc.integer({ min: 0, max: 5 }),
-        }),
-        (p) => {
-          const propagationDelay = 1500;
-          const transmissionTime = propagationDelay / p.a;
-          const sim = makeSim({
-            protocol,
-            seqBits: p.seqBits,
-            // finestra massima sicura: la coda di trasmissione è la più lunga possibile
-            window: protocols[protocol].safeWindow(p.seqBits),
-            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
-            ratePerMinute: Infinity,
-            channel: { propagationDelay, transmissionTime, ackTransmissionTime: 0 } as never,
-          });
-          sim.addFault(dropData(p.lost));
-          sim.setAutoEmission(true);
-          sim.advanceTo(40_000);
-          expect(sim.snapshot().stats.timeouts).toBe(1);
-        },
-      ),
-      { numRuns: 60 },
-    );
-  });
+  it.runIf(fixedTimeout)(
+    'una sola perdita, un solo timeout (anche con L/R lungo e finestra piena)',
+    () => {
+      fc.assert(
+        fc.property(
+          fc.record({
+            a: fc.double({ min: 1, max: 12, noNaN: true }),
+            seqBits: fc.integer({ min: 2, max: 4 }),
+            lost: fc.integer({ min: 0, max: 5 }),
+          }),
+          (p) => {
+            const propagationDelay = 1500;
+            const transmissionTime = propagationDelay / p.a;
+            const sim = makeSim({
+              protocol,
+              seqBits: p.seqBits,
+              // finestra massima sicura: la coda di trasmissione è la più lunga possibile
+              window: protocols[protocol].safeWindow(p.seqBits),
+              timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+              ratePerMinute: Infinity,
+              channel: { propagationDelay, transmissionTime, ackTransmissionTime: 0 } as never,
+            });
+            sim.addFault(dropData(p.lost));
+            sim.setAutoEmission(true);
+            sim.advanceTo(40_000);
+            expect(sim.snapshot().stats.timeouts).toBe(1);
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+  );
 
   it('jitter: l’ordine resta, quindi la consegna è corretta con qualunque jitter', () => {
     fc.assert(
@@ -162,45 +168,48 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
     );
   });
 
-  it('jitter senza perdite: con timeout ≥ maxRoundTrip nessun timer scade', () => {
-    fc.assert(
-      fc.property(
-        fc.record({
-          seed: fc.integer({ min: 1, max: 1_000_000 }),
-          a: fc.double({ min: 1, max: 12, noNaN: true }),
-          seqBits: fc.integer({ min: 2, max: 4 }),
-          windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
-          jitter: fc.double({ min: 0, max: 0.5, noNaN: true }),
-        }),
-        (p) => {
-          const propagationDelay = 1500;
-          const channel = {
-            propagationDelay,
-            transmissionTime: propagationDelay / p.a,
-            ackTransmissionTime: 0,
-            lossData: 0,
-            lossAck: 0,
-            jitter: p.jitter,
-          };
-          const safe = protocols[protocol].safeWindow(p.seqBits);
-          const base = {
-            protocol,
-            seed: p.seed,
-            seqBits: p.seqBits,
-            window: 1 + Math.floor(p.windowPick * safe * 0.999),
-            ratePerMinute: Infinity,
-            channel,
-          };
-          const timeout = maxRoundTrip({ ...base, timeout: 0 } as SimConfig) + 1;
-          const sim = makeSim({ ...base, timeout });
-          sim.setAutoEmission(true);
-          sim.advanceTo(40_000);
-          expect(sim.snapshot().stats.timeouts).toBe(0);
-        },
-      ),
-      { numRuns: 60 },
-    );
-  });
+  it.runIf(fixedTimeout)(
+    'jitter senza perdite: con timeout ≥ maxRoundTrip nessun timer scade',
+    () => {
+      fc.assert(
+        fc.property(
+          fc.record({
+            seed: fc.integer({ min: 1, max: 1_000_000 }),
+            a: fc.double({ min: 1, max: 12, noNaN: true }),
+            seqBits: fc.integer({ min: 2, max: 4 }),
+            windowPick: fc.double({ min: 0, max: 1, noNaN: true }),
+            jitter: fc.double({ min: 0, max: 0.5, noNaN: true }),
+          }),
+          (p) => {
+            const propagationDelay = 1500;
+            const channel = {
+              propagationDelay,
+              transmissionTime: propagationDelay / p.a,
+              ackTransmissionTime: 0,
+              lossData: 0,
+              lossAck: 0,
+              jitter: p.jitter,
+            };
+            const safe = protocols[protocol].safeWindow(p.seqBits);
+            const base = {
+              protocol,
+              seed: p.seed,
+              seqBits: p.seqBits,
+              window: 1 + Math.floor(p.windowPick * safe * 0.999),
+              ratePerMinute: Infinity,
+              channel,
+            };
+            const timeout = maxRoundTrip({ ...base, timeout: 0 } as SimConfig) + 1;
+            const sim = makeSim({ ...base, timeout });
+            sim.setAutoEmission(true);
+            sim.advanceTo(40_000);
+            expect(sim.snapshot().stats.timeouts).toBe(0);
+          },
+        ),
+        { numRuns: 60 },
+      );
+    },
+  );
 
   it('riordino e copie: consegna corretta quando i numeri non possono fare il giro', () => {
     fc.assert(
@@ -249,6 +258,39 @@ describe.each<ProtocolId>(['saw', 'gbn', 'sr'])('proprietà ARQ: %s', (protocol)
         },
       ),
       { numRuns: 150 },
+    );
+  });
+});
+
+describe('proprietà TCP', () => {
+  it('una sola perdita, una sola ritrasmissione (fast retransmit o timeout, mai premature)', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          window: fc.integer({ min: 1, max: 16 }),
+          lost: fc.integer({ min: 0, max: 20 }),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const transmissionTime = propagationDelay / p.a;
+          const sim = makeSim({
+            protocol: 'tcp',
+            window: p.window,
+            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+            ratePerMinute: Infinity,
+            channel: { propagationDelay, transmissionTime, ackTransmissionTime: 0 } as never,
+          });
+          sim.addFault(dropData(p.lost));
+          sim.setAutoEmission(true);
+          sim.advanceTo(300_000);
+          const s = sim.snapshot().stats;
+          expect(s.retransmissions).toBe(1);
+          expect(s.timeouts).toBeLessThanOrEqual(1);
+          expect(s.deliveryErrors).toBe(0);
+        },
+      ),
+      { numRuns: 100 },
     );
   });
 });

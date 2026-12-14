@@ -11,19 +11,36 @@ export interface LogEntry {
   important: boolean;
 }
 
-/** Trasforma un evento della simulazione in una riga di registro, o null se non va mostrato. */
-export function formatEvent(e: SimEvent, lang: Lang): LogEntry | null {
+/**
+ * Trasforma un evento della simulazione in una riga di registro, o null se non va mostrato.
+ * `mss` (solo TCP): la finestra avanza in byte, snd_una = indice · MSS.
+ */
+export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | null {
   const tr = (key: MessageKey, params: Record<string, string | number | undefined> = {}) =>
     translate(lang, key, params);
   switch (e.type) {
     case 'trace': {
       const p = e.params;
       const last = p.to !== undefined ? p.to - 1 : undefined;
+      // misure TCP: il motore le tiene esatte, nel registro bastano i millisecondi interi
+      const ms = (v: number | undefined) => (v === undefined ? undefined : Math.round(v));
+      const times = { rtt: ms(p.rtt), srtt: ms(p.srtt), rttvar: ms(p.rttvar), rto: ms(p.rto) };
+      if (mss !== undefined && e.code === 'sender.windowSlide') {
+        return {
+          t: e.t,
+          source: e.side,
+          text: tr('trace.sender.windowSlide.tcp', {
+            from: (p.from ?? 0) * mss,
+            to: (p.to ?? 0) * mss,
+          }),
+          important: false,
+        };
+      }
       return {
         t: e.t,
         source: e.side,
-        text: tr(`trace.${e.code}` as MessageKey, { ...p, last }),
-        important: e.code === 'sender.timeout',
+        text: tr(`trace.${e.code}` as MessageKey, { ...p, ...times, last }),
+        important: e.code === 'sender.timeout' || e.code === 'sender.fastRetransmit',
       };
     }
     case 'frame-sent': {

@@ -18,9 +18,10 @@ import {
   type Snapshot,
   theoreticalUtilization,
 } from '../core';
+import { MSS } from '../core/protocols/tcp';
 import type { Flight } from '../channel/channel';
 import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
-import { G, flightBox, initialAnchor, reanchor, type Anchor } from './geometry';
+import { G, flightBox, initialAnchor, reanchor, TCP_MAX_DISTANCE, type Anchor } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes } from './palettes';
 import { PalettePicker } from './palette-picker';
@@ -54,7 +55,7 @@ const TIME_SCALE = 0.56;
 /** Descrizione di un controllo numerico del pannello parametri. */
 interface ParamDef {
   id: string;
-  label: MessageKey;
+  label: MessageKey | ((c: SimConfig) => MessageKey);
   /** Testo d'aiuto sotto il controllo (può dipendere dal valore). */
   help: MessageKey | ((c: SimConfig) => MessageKey);
   min: number;
@@ -82,6 +83,12 @@ const oneDecimal = (v: number, lang: Lang) =>
     maximumFractionDigits: 1,
   });
 
+const isTcp = (c: SimConfig) => c.protocol === 'tcp';
+/** Bit effettivi: quelli imposti dal protocollo (Stop-and-Wait, TCP) o quelli scelti. */
+const bitsOf = (c: SimConfig) => protocols[c.protocol].fixedSeqBits ?? c.seqBits;
+const labelOf = (p: ParamDef, c: SimConfig): MessageKey =>
+  typeof p.label === 'function' ? p.label(c) : p.label;
+
 const PARAMS: ParamDef[] = [
   {
     id: 'seqBits',
@@ -99,24 +106,30 @@ const PARAMS: ParamDef[] = [
   },
   {
     id: 'window',
-    label: 'params.window',
-    help: 'params.window.help',
+    label: (c) => (isTcp(c) ? 'params.window.tcp' : 'params.window'),
+    help: (c) => (isTcp(c) ? 'params.window.tcp.help' : 'params.window.help'),
     min: 1,
-    max: (c) => Math.min(64, 2 ** c.seqBits),
+    max: (c) => Math.min(64, 2 ** bitsOf(c)),
     step: 1,
     get: (c) => c.window,
     set: (c, v) => (c.window = v),
     show: (v) => String(v),
     restart: true,
     fixed: (c) => protocols[c.protocol].fixedWindow !== undefined,
-    helpParams: (c) => ({ safe: protocols[c.protocol].safeWindow(c.seqBits) }),
+    helpParams: (c) => ({
+      safe: protocols[c.protocol].safeWindow(c.seqBits),
+      n: c.window,
+      mss: MSS,
+      bytes: c.window * MSS,
+    }),
   },
   {
     id: 'distance',
     label: 'params.distance',
-    help: 'params.distance.help',
+    help: (c) => (isTcp(c) ? 'params.distance.tcp.help' : 'params.distance.help'),
     min: DISTANCE.min,
-    max: () => DISTANCE.max,
+    // TCP: oltre questa distanza il numero in byte non sta più nel segmento in volo
+    max: (c) => (isTcp(c) ? TCP_MAX_DISTANCE : DISTANCE.max),
     step: DISTANCE.step,
     get: (c) => distanceOf(c.channel),
     set: (c, v) => {
@@ -126,13 +139,16 @@ const PARAMS: ParamDef[] = [
     },
     show: oneDecimal,
     restart: true,
-    helpParams: (c, lang) => ({ ttx: formatSeconds(c.channel.transmissionTime, lang) }),
+    helpParams: (c, lang) => ({
+      ttx: formatSeconds(c.channel.transmissionTime, lang),
+      max: oneDecimal(TCP_MAX_DISTANCE, lang),
+    }),
     info: { label: 'params.distance.info', open: (app) => app.openDistanceHelp() },
   },
   {
     id: 'timeout',
-    label: 'params.timeout',
-    help: 'params.timeout.help',
+    label: (c) => (isTcp(c) ? 'params.timeout.tcp' : 'params.timeout'),
+    help: (c) => (isTcp(c) ? 'params.timeout.tcp.help' : 'params.timeout.help'),
     min: 500,
     max: () => 30_000,
     step: 100,
@@ -239,7 +255,13 @@ export class App {
   private dg = { zoom: ZOOM_INITIAL };
   private paramInputs = new Map<
     string,
-    { input: HTMLInputElement; out: HTMLOutputElement | null; help: HTMLElement; box: HTMLElement }
+    {
+      input: HTMLInputElement;
+      out: HTMLOutputElement | null;
+      help: HTMLElement;
+      box: HTMLElement;
+      name: HTMLElement;
+    }
   >();
 
   constructor() {
@@ -376,7 +398,14 @@ export class App {
     // k e N scelti dall'utente restano nello stato della UI anche quando il protocollo li fissa
     // (Stop-and-Wait): è la Simulation a normalizzare la propria copia.
     const c = this.ui.config;
-    c.window = Math.min(c.window, 2 ** c.seqBits);
+    // (Stop-and-Wait fissa la finestra: la N scelta resta per quando si torna indietro)
+    // TCP: la distanza scende al massimo ammesso (il timeout la segue, come col cursore)
+    if (isTcp(c) && distanceOf(c.channel) > TCP_MAX_DISTANCE) {
+      c.channel.transmissionTime = transmissionTimeFor(TCP_MAX_DISTANCE);
+      c.timeout = autoTimeout(TCP_MAX_DISTANCE);
+    }
+    if (protocols[c.protocol].fixedWindow === undefined)
+      c.window = Math.min(c.window, 2 ** bitsOf(c));
     this.sim = new Simulation(structuredClone(c));
     this.meter = new MetricsMeter(this.sim.config.channel.transmissionTime);
     this.diagram = new DiagramModel(this.sim.config.channel.propagationDelay);
@@ -447,7 +476,7 @@ export class App {
         this.deliveredCount++;
         break;
     }
-    const entry = formatEvent(e, this.ui.lang);
+    const entry = formatEvent(e, this.ui.lang, this.mss());
     if (entry) this.addLog(entry);
   }
 
@@ -472,17 +501,30 @@ export class App {
         text: this.t('stage.outOfOrder', p),
         until: 0,
       };
-    } else if (e.code === 'sender.ackIgnored' && this.lastAckColumn !== undefined) {
+    } else if (e.code === 'receiver.tcpDuplicate' && p.abs !== undefined) {
       note = {
-        side: 'sender',
-        column: this.lastAckColumn,
-        text: this.t('stage.ackIgnored', p),
+        side: 'receiver',
+        column: Number(p.abs),
+        text: this.t('stage.tcpDuplicate', p),
         until: 0,
       };
+    } else if (this.lastAckColumn !== undefined) {
+      const key: Partial<Record<typeof e.code, MessageKey>> = {
+        'sender.ackIgnored': 'stage.ackIgnored',
+        'sender.ackOld': 'stage.ackOld',
+        'sender.fastRetransmit': 'stage.fastRetransmit',
+      };
+      const k = key[e.code];
+      if (k) note = { side: 'sender', column: this.lastAckColumn, text: this.t(k, p), until: 0 };
     }
     if (!note) return;
     note.until = e.t + Math.max(1200, this.sim.config.channel.propagationDelay * 0.8);
     this.notes = [...this.notes.filter((n) => n.side !== note.side), note];
+  }
+
+  /** Dimensione del segmento se il protocollo numera i byte (TCP), altrimenti undefined. */
+  private mss(): number | undefined {
+    return this.sim.config.protocol === 'tcp' ? MSS : undefined;
   }
 
   private forget(id: number): void {
@@ -518,24 +560,53 @@ export class App {
       this.renderStage(snap);
     }
     $('time').textContent = this.t('stage.time', { t: formatSeconds(now, this.ui.lang) });
-    $('sender-info').textContent = this.t('stage.senderInfo', {
-      base: snap.sender.base,
-      next: snap.sender.nextSeq,
-    });
-    $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
+    this.renderStationInfo(snap);
     this.renderStats(snap);
+  }
+
+  /** Variabili del sender e del receiver accanto alle righe di caselle. */
+  private renderStationInfo(snap: Snapshot): void {
+    const mss = this.mss();
+    if (mss === undefined) {
+      $('sender-info').textContent = this.t('stage.senderInfo', {
+        base: snap.sender.base,
+        next: snap.sender.nextSeq,
+      });
+      $('receiver-info').textContent = this.t('stage.receiverInfo', { base: snap.receiver.base });
+      return;
+    }
+    // TCP: variabili in byte e stima dell'RTT (in secondi, come il cursore dell'RTO)
+    const rtt = snap.sender.rtt;
+    const s = (v: number | undefined) =>
+      v === undefined ? '—' : `${formatSeconds(v, this.ui.lang)} s`;
+    $('sender-info').textContent = this.t('stage.senderInfo.tcp', {
+      una: snap.sender.base * mss,
+      nxt: snap.sender.nextSeq * mss,
+      srtt: s(rtt?.srtt),
+      rttvar: s(rtt?.rttvar),
+      rto: s(rtt?.rto),
+    });
+    $('receiver-info').textContent = this.t('stage.receiverInfo.tcp', {
+      nxt: snap.receiver.base * mss,
+    });
   }
 
   private renderStage(snap: Snapshot): void {
     const c = this.sim.config;
+    const mss = this.mss();
+    const m = 2 ** c.seqBits;
     this.stage.render({
       snap,
-      seqBits: c.seqBits,
       anchors: this.anchors,
       ghosts: this.ghosts,
       notes: this.notes,
       wrong: this.wrong,
-      windowLabel: this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 }),
+      slotText: (abs) => String(mss === undefined ? abs % m : (abs * mss) % m),
+      vertical: mss !== undefined,
+      windowLabel:
+        mss === undefined
+          ? this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 })
+          : this.t('stage.window.tcp', { n: c.window, bytes: c.window * mss, mss }),
       frameLabel: (f) =>
         f.frame.kind === 'data'
           ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
@@ -555,6 +626,7 @@ export class App {
       window: this.sim.config.window,
       receiverWindow: this.sim.snapshot().receiver.window,
       modulus: modulus(this.sim.config.seqBits),
+      ...(this.mss() !== undefined && { mss: this.mss() }),
     };
   }
 
@@ -769,7 +841,7 @@ export class App {
   /** Ritraduce il registro (cambio lingua) a partire dagli eventi grezzi. */
   private rebuildLog(): void {
     this.entries = this.sim.log
-      .map((e) => formatEvent(e, this.ui.lang))
+      .map((e) => formatEvent(e, this.ui.lang, this.mss()))
       .filter((e): e is LogEntry => e !== null);
     const items = this.entries
       .slice(-MAX_LOG)
@@ -963,8 +1035,7 @@ export class App {
       input.setAttribute('aria-describedby', help.id);
       box.append(head, input, help);
       host.append(box);
-      name.dataset.i18n = p.label;
-      this.paramInputs.set(p.id, { input, out, help, box });
+      this.paramInputs.set(p.id, { input, out, help, box, name });
 
       input.addEventListener('input', () => {
         const v = Number(input.value);
@@ -1006,10 +1077,12 @@ export class App {
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
+      // il nome può dipendere dal protocollo (TCP: "RTO iniziale", "Finestra N (segmenti)")
+      ref.name.textContent = this.t(labelOf(p, c));
       this.setHelp(
         ref,
         fixed
-          ? this.t('params.fixed')
+          ? this.t(p.id === 'seqBits' && isTcp(c) ? 'params.seqBits.tcp' : 'params.fixed')
           : this.t(
               typeof p.help === 'function' ? p.help(c) : p.help,
               p.helpParams?.(c, this.ui.lang),
@@ -1043,7 +1116,8 @@ export class App {
     const c = this.ui.config;
     const box = $('warning');
     const d = protocols[c.protocol];
-    if (d.fixedWindow !== undefined) {
+    // Stop-and-Wait: finestra fissa; TCP: con 32 bit il limite della finestra non conta
+    if (d.fixedWindow !== undefined || isTcp(c)) {
       box.hidden = true;
       return;
     }
@@ -1070,7 +1144,8 @@ export class App {
     $('advanced-on').hidden = !advanced;
     const early = $('warning-timeout');
     const rtt = maxRoundTrip(c);
-    early.hidden = !advanced || c.timeout >= rtt;
+    // TCP: il cursore è solo l'RTO iniziale, poi l'RTO si adatta da sé
+    early.hidden = !advanced || isTcp(c) || c.timeout >= rtt;
     if (!early.hidden) {
       const lang = this.ui.lang;
       early.textContent = this.t('warn.timeoutEarly', {

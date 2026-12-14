@@ -202,7 +202,7 @@ frame, **F3b** diagramma spazio-tempo, **F3c** scenari salvabili.
 - **Ordine di lavoro**: canale e test → interfaccia (pausa per la revisione) → link e scenari →
   esempi e documentazione.
 
-## F5: proposta (da discutere, 14/12/2026)
+## F5: proposta (approvata il 14/12/2026)
 
 Il TCP della roadmap è molto: affidabilità (numeri in byte, ACK cumulativi, fast retransmit, RTO
 adattivo) e controllo di flusso e di congestione (rwnd, cwnd, Tahoe/Reno). Proposta, con la
@@ -210,31 +210,51 @@ raccomandazione indicata per ogni punto; le decisioni si prendono una domanda al
 
 1. **Dividere F5 in due parti.** F5a: TCP affidabile (numerazione, ACK, buffer, fast retransmit,
    RTO adattivo). F5b: rwnd e cwnd (slow start, congestion avoidance, Tahoe e Reno) con il
-   grafico di cwnd. Raccomandato: sì, F5a si può usare in classe da sola.
+   grafico di cwnd. Raccomandato: sì, F5a si può usare in classe da sola. **Deciso (14/12): sì,
+   due parti, ciascuna con proposta, revisione e commit propri.**
 2. **Numeri in byte con segmenti di misura fissa** (MSS = 100 byte): seq 0, 100, 200…, ACK = prossimo
    byte atteso ("ACK 400"). Alternativa: numerare i segmenti 0, 1, 2 come negli altri protocolli.
-   Raccomandato: byte, è la differenza principale da far vedere; 100 perché i numeri restano corti.
+   Raccomandato: byte, è la differenza principale da far vedere; 100 perché i numeri restano corti. **Deciso (14/12): byte, MSS = 100.**
 3. **Numeri a 32 bit**: k fissato dal protocollo (come Stop-and-Wait), nessun giro dei numeri nelle
-   durate simulate. La colonna resta l'indice del segmento, solo per il disegno.
+   durate simulate. La colonna resta l'indice del segmento, solo per il disegno. **Deciso (14/12): 32 bit
+   fissati, si parte da 0 (il suggerimento spiega che nei TCP reali il primo numero è casuale).**
 4. **Receiver come nei TCP reali**: conserva i segmenti fuori ordine (come Selective Repeat) e
    risponde subito con l'ACK cumulativo del prossimo byte atteso, quindi ACK duplicati. Niente ACK
-   ritardato (eventualmente F6).
+   ritardato (eventualmente F6). **Deciso (14/12): sì, risposta
+   immediata a ogni segmento, niente ACK ritardato.**
 5. **Un solo timer** sul segmento più vecchio non riscontrato (RFC 6298); al timeout si ritrasmette
-   solo quel segmento e l'RTO raddoppia (backoff).
+   solo quel segmento e l'RTO raddoppia (backoff). **Deciso (14/12): sì; l'RTO raddoppia
+   fino a un tetto e torna al valore calcolato quando un ACK fa avanzare snd_una.**
 6. **RTO adattivo** (Jacobson/Karels: SRTT, RTTVAR, RTO = SRTT + 4·RTTVAR) con l'algoritmo di Karn
    (nessun campione dai segmenti ritrasmessi). Il cursore Timeout diventa "RTO iniziale". I valori
    SRTT, RTTVAR e RTO si vedono accanto al sender e nel registro. Con il jitter di F4 si vede l'RTO
-   che si adatta.
+   che si adatta. **Deciso (14/12): sì; "RTO iniziale" vale fino alla prima misura, ogni
+   misura nel registro, niente minimo di 1 s.**
 7. **Fast retransmit** al terzo ACK duplicato, senza fast recovery (che riguarda cwnd: F5b). Nel
-   disegno gli ACK duplicati sono numerati (dup 1, 2, 3).
+   disegno gli ACK duplicati sono numerati (dup 1, 2, 3). **Deciso (14/12): soglia fissa 3; si ritrasmette snd_una e il timer
+   riparte; i duplicati successivi non fanno nulla finché un ACK nuovo non fa avanzare snd_una.**
+   **Deciso (14/12, passo 1): lo stesso vale dopo un timeout (la "recover" di
+   NewReno), altrimenti i duplicati dei segmenti già in volo ritrasmettono di nuovo lo stesso segmento.**
 8. **Finestra fissa in segmenti** in F5a (il cursore N, limite sicuro irrilevante con 32 bit);
-   in F5b diventa min(rwnd, cwnd).
+   in F5b diventa min(rwnd, cwnd). **Deciso (14/12): cursore "Finestra N (segmenti)" con i byte nel
+   suggerimento; per TCP niente riquadro sul limite della finestra; in F5b diventa la rwnd.**
 9. **Interfaccia**: TCP come quarta voce del menu del protocollo; etichette snd_una, snd_nxt,
-   rcv_nxt al posto di base e prossimo; una scheda TCP nella spiegazione delle tecniche.
+   rcv_nxt al posto di base e prossimo; una scheda TCP nella spiegazione delle tecniche. **Deciso (14/12): come proposto, più SRTT, RTTVAR e RTO accanto al
+   sender. Numeri in byte ovunque: nelle caselle e nei segmenti in volo scritti in verticale
+   (5 cifre in 56 px), pastiglie degli ACK larghe quanto serve, numero del segmento sotto le
+   caselle come l'indice di oggi.**
+   **Deciso (14/12, revisione del passo 2): "dup n" sulla pastiglia è il conteggio del receiver
+   (ripetizioni consecutive dello stesso ACK); con TCP la distanza a arriva al massimo a 6, perché
+   il numero in byte (5 cifre) stia in verticale nel segmento in volo.**
 10. **Esempi** (gruppo TCP): fast retransmit contro timeout; RTO che si adatta al jitter; riordino
-    che provoca una fast retransmit inutile (perché si aspettano 3 duplicati e non 1).
+    che provoca una fast retransmit inutile (perché si aspettano 3 duplicati e non 1). **Deciso (14/12): quattro esempi nel gruppo TCP: fast retransmit;
+    ultimo segmento perso, si aspetta l'RTO; RTO che si adatta al jitter; riordino e fast
+    retransmit inutile.**
 11. **Test**: scenari in `tests/unit/tcp.test.ts`, TCP nel test di proprietà (anche con jitter,
-    riordino e copie, dove con 32 bit deve sempre consegnare tutto), mutation check.
+    riordino e copie, dove con 32 bit deve sempre consegnare tutto), mutation check. **Deciso (14/12): scenari (perdita in mezzo, ultimo segmento perso, ACK
+    perso, raddoppio dell'RTO, Karn), RTO confrontato con valori calcolati a mano, proprietà anche
+    con canale avanzato, golden invariati, mutation check. Ordine: 1) protocollo e test; 2) interfaccia, poi pausa per la revisione (screenshot solo rame e italiano); 3) esempi, scheda
+    TCP, documentazione e giro completo di palette, inglese ed e2e.**
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

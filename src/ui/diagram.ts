@@ -31,6 +31,8 @@ export interface DiagramContext {
   receiverWindow: number;
   /** Numeri di sequenza disponibili, 2^k. */
   modulus: number;
+  /** Solo TCP: dimensione del segmento; le finestre si scrivono in byte. */
+  mss?: number;
 }
 
 /** Livelli di zoom (px per secondo); il terzo è quello iniziale. */
@@ -112,10 +114,10 @@ const winWidth = (size: number) => (size > 8 ? 70 : 14 + size * 14);
 function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
   const ruler = 40;
   const sWin = 54;
-  const lanesRight = sWin + winWidth(ctx.window) + 40;
+  const lanesRight = sWin + (ctx.mss ? 90 : winWidth(ctx.window)) + 40;
   const xs = lanesRight + 64;
   const rWin = width - 8;
-  const rWinW = ctx.receiverWindow === 1 ? 70 : winWidth(ctx.receiverWindow);
+  const rWinW = ctx.receiverWindow === 1 || ctx.mss ? 70 : winWidth(ctx.receiverWindow);
   const xr = Math.max(xs + 160, rWin - rWinW - 130);
   return {
     width,
@@ -133,7 +135,9 @@ function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
 const frameText = (f: DiagramFrame, t: Tr) =>
   f.kind === 'data'
     ? t('dg.data', { seq: f.seq })
-    : t(f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq });
+    : f.dupCount !== undefined
+      ? t('dg.ackDupN', { seq: f.seq, n: f.dupCount })
+      : t(f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq });
 
 /** Simbolo dell'esito di un arrivo al receiver, sull'asse del receiver. */
 type Outcome = { mark: string; color: keyof Palette; explain: MessageKey };
@@ -141,6 +145,7 @@ const OUTCOME: Partial<Record<DiagramNote['code'], Outcome>> = {
   'receiver.accept': { mark: '✓', color: 'ink', explain: 'dg.explain.accept' },
   'receiver.buffer': { mark: '▢', color: 'dataBorder', explain: 'dg.explain.buffer' },
   'receiver.duplicate': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
+  'receiver.tcpDuplicate': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfOrder': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfWindow': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
 };
@@ -168,6 +173,8 @@ function noteText(n: DiagramNote, t: Tr): string | null {
   const last = n.params.to !== undefined ? n.params.to - 1 : undefined;
   // una consegna di un solo frame è già detta dal ✓ dell'accettazione
   if (n.code === 'receiver.deliver' && last === n.params.from) return null;
+  // TCP: l'ACK inviato si vede già come frame
+  if (n.code === 'receiver.sendAck') return null;
   return t(`dg.note.${n.code}` as MessageKey, { ...n.params, last });
 }
 
@@ -498,13 +505,17 @@ function drawRange(
         .filter((w) => w.side === side && w.t >= from && w.t <= end)
         .map((w) => {
           const size = side === 'sender' ? ctx.window : ctx.receiverWindow;
-          return {
-            y: y(w.t) + 4,
-            text:
-              size === 1 && side === 'receiver'
+          const mss = ctx.mss;
+          // TCP: finestra del sender in byte (primo…ultimo segmento), del receiver rcv_nxt
+          const text =
+            mss !== undefined
+              ? side === 'receiver'
+                ? t('dg.win.expected', { seq: (w.base * mss) % ctx.modulus })
+                : `[${(w.base * mss) % ctx.modulus}…${((w.base + size - 1) * mss) % ctx.modulus}]`
+              : size === 1 && side === 'receiver'
                 ? t('dg.win.expected', { seq: w.base % ctx.modulus })
-                : seqWindow(w.base, size, ctx.modulus),
-          };
+                : seqWindow(w.base, size, ctx.modulus);
+          return { y: y(w.t) + 4, text };
         }),
       LINE * 3,
     );
@@ -535,7 +546,13 @@ function drawRange(
 function windowTips(ctx: DiagramContext): [string, string] {
   return [
     ctx.t('dg.explain.sWin'),
-    ctx.t(ctx.receiverWindow === 1 ? 'dg.explain.expected' : 'dg.explain.rWin'),
+    ctx.t(
+      ctx.mss
+        ? 'dg.explain.rcvNxt'
+        : ctx.receiverWindow === 1
+          ? 'dg.explain.expected'
+          : 'dg.explain.rWin',
+    ),
   ];
 }
 

@@ -13,6 +13,9 @@ import {
   reanchor,
   receiverSlotState,
   senderSlotState,
+  TCP_LABEL_DIGITS,
+  TCP_MAX_DISTANCE,
+  verticalSpace,
 } from '../../src/ui/geometry';
 import {
   autoTimeout,
@@ -276,5 +279,16 @@ describe('formatPercent', () => {
 
   it('valore non definito', () => {
     expect(formatPercent(NaN, 'it')).toBe('—');
+  });
+});
+
+describe('distanza massima per TCP', () => {
+  // lunghezza in pixel di un segmento in volo alla distanza a (come frameLength)
+  const segment = (a: number) => (PROPAGATION_DELAY / a) * PX_PER_MS - FRAME_GAP;
+
+  it('a TCP_MAX_DISTANCE il numero di 5 cifre sta nel segmento, un passo oltre no', () => {
+    expect(TCP_MAX_DISTANCE).toBe(6);
+    expect(segment(TCP_MAX_DISTANCE)).toBeGreaterThanOrEqual(verticalSpace(TCP_LABEL_DIGITS));
+    expect(segment(TCP_MAX_DISTANCE + DISTANCE.step)).toBeLessThan(verticalSpace(TCP_LABEL_DIGITS));
   });
 });

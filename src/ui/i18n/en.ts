@@ -6,6 +6,7 @@ export const en: Messages = {
   'protocol.saw': 'Stop-and-Wait',
   'protocol.gbn': 'Go-Back-N',
   'protocol.sr': 'Selective Repeat',
+  'protocol.tcp': 'TCP',
   'control.play': 'Play',
   'control.pause': 'Pause',
   'control.step': 'Step one event',
@@ -61,6 +62,9 @@ export const en: Messages = {
   'stage.receiver': 'RECEIVER',
   'stage.senderInfo': 'base {base}\nnext {next}',
   'stage.receiverInfo': 'expected {base}',
+  'stage.window.tcp': 'window N = {n} segments = {bytes} bytes (MSS = {mss})',
+  'stage.senderInfo.tcp': 'snd_una {una}\nsnd_nxt {nxt}\n\nSRTT {srtt}\nRTTVAR {rttvar}\nRTO {rto}',
+  'stage.receiverInfo.tcp': 'rcv_nxt {nxt}',
   'stage.window': 'window N = {n} · k = {k} (seq 0…{max})',
   'stage.hint':
     'Mouse: left deletes · right speeds up ×2 · middle slows down ÷2. Whiteboard: a tap deletes. Keyboard: Tab to frames, Del / + / −.',
@@ -97,10 +101,19 @@ export const en: Messages = {
   'params.seqBits.help': 'Sequence numbers 0…{max}',
   'params.window': 'Window N',
   'params.window.help': 'Safe maximum: {safe}',
+  'params.window.tcp': 'Window N (segments)',
+  'params.window.tcp.help': '{n} segments of {mss} bytes = {bytes} bytes',
+  'params.seqBits.tcp':
+    'TCP: 32-bit numbers that count bytes. Here the first byte is 0; in real TCP the initial number (ISN) is random.',
+  'params.timeout.tcp': 'Initial RTO',
+  'params.timeout.tcp.help':
+    'Used until the first RTT sample; then RTO = SRTT + 4·RTTVAR, doubling at every timeout',
   'params.timeout': 'Timeout',
   'params.timeout.help': 'Shown by the ring on the sender',
   'params.distance': 'Distance (in frames)',
   'params.distance.help': 'L/R = {ttx} s · the timeout adapts',
+  'params.distance.tcp.help':
+    'L/R = {ttx} s · the timeout adapts · with TCP at most {max}, so the byte number fits in the segment',
   'params.distance.info': 'Distance, times and utilization: explanation',
   'dh.title': 'Distance, times and utilization',
   'dh.close': 'Close the explanation',
@@ -171,6 +184,7 @@ export const en: Messages = {
   'trace.sender.ackAccepted': 'ACK {seq} accepted (acknowledges #{abs})',
   'trace.sender.ackCumulative': 'ACK {seq} cumulative: acknowledges #{from}…#{abs}',
   'trace.sender.ackIgnored': 'ACK {seq} duplicate: ignored',
+  'trace.sender.windowSlide.tcp': 'snd_una advances: {from} → {to}',
   'trace.sender.windowSlide': 'window slides: base {from} → {to}',
   'trace.sender.timeout': 'TIMEOUT on frame #{abs}',
   'trace.receiver.accept': 'DATA seq {seq} accepted as #{abs}',
@@ -178,6 +192,9 @@ export const en: Messages = {
   'trace.receiver.duplicate':
     'DATA seq {seq} already received (#{abs}): discarded, repeats ACK {seq}',
   'stage.outOfOrder': 'out of order: discarded → ACK {ack}',
+  'stage.ackOld': 'old ACK {seq}: ignored',
+  'stage.fastRetransmit': '3 duplicate ACKs → fast retransmit',
+  'stage.tcpDuplicate': 'already received → ACK {ack}',
   'stage.ackIgnored': 'ACK {seq} already received: ignored',
   'frame.dup': ', duplicate',
   'legend.f.dup': 'Duplicate ACK: repeats an acknowledgement already sent',
@@ -186,6 +203,17 @@ export const en: Messages = {
     'DATA seq {seq} out of order (expected #{abs}): discarded, repeats ACK {ack}',
   'trace.receiver.outOfWindow': 'DATA seq {seq} outside the window: ignored',
   'trace.receiver.deliver': 'delivers to the upper layer #{from}…#{last}',
+  'trace.sender.ackOld': 'ACK {seq} is old, already superseded: ignored',
+  'trace.sender.dupAck': 'ACK {seq} duplicate no. {count}',
+  'trace.sender.fastRetransmit': '3 duplicate ACKs: fast retransmit of segment #{abs} (seq {seq})',
+  'trace.sender.fastRetransmitSkipped':
+    '3 duplicate ACKs, but segment #{abs} has already been retransmitted: no fast retransmit',
+  'trace.sender.rttSample':
+    'RTT sample on segment #{abs}: {rtt} ms → SRTT {srtt} ms, RTTVAR {rttvar} ms, RTO {rto} ms',
+  'trace.sender.rttKarn': 'no RTT sample: the ACK covers retransmitted segment #{abs} (Karn)',
+  'trace.sender.rtoBackoff': 'backoff: RTO doubles to {rto} ms',
+  'trace.receiver.tcpDuplicate': 'DATA seq {seq} already received (#{abs}): discarded',
+  'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte)',
   'event.lost': '{kind} seq {seq} lost',
   'event.dropped': '{kind} seq {seq} deleted by the user',
   'event.faster': '{kind} seq {seq} sped up',
@@ -331,10 +359,12 @@ export const en: Messages = {
   'dg.export.tip': 'Save the whole diagram, from t = 0 to now, as an SVG image',
   'dg.data': 'seq {seq}',
   'dg.ack': 'ACK {seq}',
+  'dg.ackDupN': 'ACK {seq} dup {n}',
   'dg.ackDup': 'ACK {seq} dup',
   'dg.timeout': 'timeout',
   'dg.note.receiver.accept': '{seq} ✓',
   'dg.note.receiver.buffer': '{seq} buffered',
+  'dg.note.receiver.tcpDuplicate': '{seq} duplicate',
   'dg.note.receiver.duplicate': '{seq} duplicate',
   'dg.note.receiver.outOfOrder': '{seq} discarded',
   'dg.note.receiver.outOfWindow': '{seq} out of window',
@@ -366,6 +396,8 @@ export const en: Messages = {
     'Sender window: the sequence numbers it may send without waiting for an ACK. It moves forward with every new ACK.',
   'dg.explain.rWin':
     'Receiver window: the sequence numbers it accepts, even out of order. It moves forward with every delivery.',
+  'dg.explain.rcvNxt':
+    'rcv_nxt: the next expected byte. The TCP receiver also keeps out-of-order segments and always replies with ACK rcv_nxt.',
   'dg.explain.expected':
     'The sequence number the receiver is waiting for: it accepts only that one and discards the others.',
   'dg.header':

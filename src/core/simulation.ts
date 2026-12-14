@@ -107,7 +107,8 @@ export const defaultConfig: SimConfig = {
 export function normalizeConfig(cfg: SimConfig): SimConfig {
   const d = protocols[cfg.protocol];
   const seqBits = d.fixedSeqBits ?? Math.min(8, Math.max(1, Math.round(cfg.seqBits)));
-  const window = d.fixedWindow ?? Math.min(2 ** seqBits, Math.max(1, Math.round(cfg.window)));
+  const max = Math.min(2 ** seqBits, d.maxWindow ?? Infinity);
+  const window = d.fixedWindow ?? Math.min(max, Math.max(1, Math.round(cfg.window)));
   return { ...cfg, seqBits, window };
 }
 
@@ -140,6 +141,8 @@ export function maxRoundTrip(cfg: SimConfig): Time {
  */
 export function isWrapRisk(cfg: SimConfig): boolean {
   const n = normalizeConfig(cfg);
+  // TCP: numeri a 32 bit in byte, il giro arriva dopo 4 GB di dati
+  if (n.protocol === 'tcp') return false;
   const c = n.channel;
   const outOfOrder = maxExtraDelay(c) - (c.jitter ?? 0) * c.propagationDelay;
   if (outOfOrder <= 0) return false;

@@ -120,7 +120,8 @@ export const exampleTitle = (id: string) => `ex.${id}.title` as MessageKey;
 export const exampleText = (id: string) => `ex.${id}.text` as MessageKey;
 
 /** Esempio di ciascun "Prova tu" (try1, try2, try3) della spiegazione delle tecniche. */
-export const TRY_EXAMPLES: Record<ProtocolId, [string, string, string]> = {
+// TCP ha i suoi esempi dal passo 3 di F5a
+export const TRY_EXAMPLES: Record<Exclude<ProtocolId, 'tcp'>, [string, string, string]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
   gbn: ['gbn-finestra', 'gbn-perdita', 'gbn-finestra-errata'],
   sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata'],

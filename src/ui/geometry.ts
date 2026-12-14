@@ -1,6 +1,6 @@
 import type { Flight } from '../channel/channel';
 import type { ReceiverView, SenderView, Time } from '../core';
-import { PROPAGATION_DELAY } from './distance';
+import { DISTANCE, PROPAGATION_DELAY } from './distance';
 
 /** Geometria dell'area di simulazione (unità SVG = px a scala 1). */
 export const G = {
@@ -47,6 +47,20 @@ const SPAN = CHANNEL.bottom - CHANNEL.top;
 export const PX_PER_MS = SPAN / PROPAGATION_DELAY;
 /** Spazio visibile fra due frame consecutivi. */
 export const FRAME_GAP = 4;
+
+/** Larghezza media di una cifra del numero di un frame (monospazio, 14 px). */
+export const DIGIT_W = 8.4;
+/** Spazio occupato da un numero scritto in verticale (TCP), con un piccolo margine. */
+export const verticalSpace = (digits: number): number => digits * DIGIT_W + 6;
+/** Cifre dei numeri in byte di TCP che devono stare nel segmento (fino a 99 900). */
+export const TCP_LABEL_DIGITS = 5;
+
+/**
+ * Distanza massima (a, a passi del cursore) per TCP: oltre, il segmento in volo è più corto del
+ * suo numero in byte scritto in verticale, che quindi non si vedrebbe.
+ */
+export const TCP_MAX_DISTANCE =
+  Math.floor(SPAN / (verticalSpace(TCP_LABEL_DIGITS) + FRAME_GAP) / DISTANCE.step) * DISTANCE.step;
 /**
  * L'ACK ha lunghezza zero: lo si disegna come una pastiglia di misura fissa, centrata sulla
  * colonna. Nel duplicato il numero sta a sinistra (numX) e la scritta "dup" a destra (dupX).

@@ -118,11 +118,13 @@ function section(title: string, rows: [SVGSVGElement | null, string][]): HTMLEle
 /** Contenuto della legenda per il protocollo in uso (gli stati assenti non vengono mostrati). */
 export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLElement[] {
   const sr = protocol === 'sr';
+  // anche il receiver TCP conserva i segmenti fuori ordine
+  const buffers = sr || protocol === 'tcp';
   const receiverRows: [SVGSVGElement, string][] = [
     [slot('r-outside'), t('legend.r.outside')],
     [slot('r-expected'), t('legend.r.expected')],
   ];
-  if (sr) receiverRows.push([slot('r-buffered'), t('legend.r.buffered')]);
+  if (buffers) receiverRows.push([slot('r-buffered'), t('legend.r.buffered')]);
   receiverRows.push(
     [slot('r-delivered'), t('legend.r.delivered')],
     [slot('r-error'), t('legend.r.error')],

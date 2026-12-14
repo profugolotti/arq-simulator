@@ -58,7 +58,7 @@ export const defaultUiState: UiState = {
   view: 'windows',
 };
 
-const protocolIds: ProtocolId[] = ['saw', 'gbn', 'sr'];
+const protocolIds: ProtocolId[] = ['saw', 'gbn', 'sr', 'tcp'];
 
 export function encodeState(s: UiState): string {
   const c = s.config;
