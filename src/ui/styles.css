@@ -669,6 +669,19 @@ input[type='checkbox'] {
   gap: 4px;
 }
 
+/* le spiegazioni sono nei suggerimenti: lo spazio fra i controlli lo dà il margine */
+.param + .param {
+  margin-top: 10px;
+}
+
+.advanced-body .param + .param {
+  margin-top: 0;
+}
+
+.param[title] label {
+  cursor: help;
+}
+
 .param label {
   display: flex;
   justify-content: space-between;
@@ -739,18 +752,72 @@ input[type='checkbox'] {
 
 .advanced {
   margin-top: 16px;
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
 }
 
+.advanced[open] {
+  padding-bottom: 12px;
+}
+
+/* intestazione a tutta larghezza, con triangolino che ruota all'apertura */
 .advanced summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced summary::before {
+  content: '';
+  grid-row: 1 / span 2;
+  width: 0;
+  height: 0;
+  border-left: 7px solid var(--ink);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  transition: transform 0.15s;
+}
+
+.advanced[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.advanced summary:hover {
+  background: var(--soft);
+}
+
+.advanced[open] summary {
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+}
+
+.advanced-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  cursor: pointer;
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.advanced-what {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .advanced summary::before {
+    transition: none;
+  }
 }
 
 .advanced .badge {
@@ -771,8 +838,8 @@ input[type='checkbox'] {
 .advanced-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-top: 6px;
+  gap: 10px;
+  padding: 12px 12px 0;
 }
 
 .warning {

@@ -197,6 +197,7 @@ export const it = {
   'legend.f.copy': 'Copia creata dal canale (duplicazione)',
   'params.advanced': 'Canale avanzato',
   'params.advanced.on': 'attivo',
+  'params.advanced.what': 'Ritardi variabili, riordino e copie di frame e ACK',
   'params.jitter': 'Jitter',
   'params.jitter.help': 'Ogni frame impiega da {min} a {max} s; l’ordine non cambia',
   'params.jitter.off': 'Spento: ogni frame impiega {min} s',

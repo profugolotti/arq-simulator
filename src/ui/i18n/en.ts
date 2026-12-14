@@ -198,6 +198,7 @@ export const en: Messages = {
   'legend.f.copy': 'Copy created by the channel (duplication)',
   'params.advanced': 'Advanced channel',
   'params.advanced.on': 'on',
+  'params.advanced.what': 'Variable delays, reordering and copies of frames and ACKs',
   'params.jitter': 'Jitter',
   'params.jitter.help': 'Each frame takes {min} to {max} s; the order does not change',
   'params.jitter.off': 'Off: every frame takes {min} s',

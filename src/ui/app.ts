@@ -911,7 +911,14 @@ export class App {
     badge.id = 'advanced-on';
     badge.className = 'badge';
     badge.dataset.i18n = 'params.advanced.on';
-    summary.append(title, badge);
+    // riga del titolo (con "attivo") e, sotto, che cosa contiene la sezione
+    const head = document.createElement('span');
+    head.className = 'advanced-title';
+    head.append(title, badge);
+    const what = document.createElement('span');
+    what.className = 'advanced-what';
+    what.dataset.i18n = 'params.advanced.what';
+    summary.append(head, what);
     const body = document.createElement('div');
     body.className = 'advanced-body';
     details.append(summary, body);
@@ -950,7 +957,8 @@ export class App {
       input.min = String(p.min);
       input.step = String(p.step);
       const help = document.createElement('div');
-      help.className = 'help';
+      // la spiegazione compare al passaggio del mouse; i lettori di schermo la leggono comunque
+      help.className = 'help sr-only';
       help.id = `${id}-help`;
       input.setAttribute('aria-describedby', help.id);
       box.append(head, input, help);
@@ -998,12 +1006,15 @@ export class App {
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
-      ref.help.textContent = fixed
-        ? this.t('params.fixed')
-        : this.t(
-            typeof p.help === 'function' ? p.help(c) : p.help,
-            p.helpParams?.(c, this.ui.lang),
-          );
+      this.setHelp(
+        ref,
+        fixed
+          ? this.t('params.fixed')
+          : this.t(
+              typeof p.help === 'function' ? p.help(c) : p.help,
+              p.helpParams?.(c, this.ui.lang),
+            ),
+      );
     }
     this.refreshWarning();
   }
@@ -1012,10 +1023,19 @@ export class App {
   private refreshLive(): void {
     const c = this.ui.config;
     const jitter = PARAMS.find((p) => p.id === 'jitter')!;
-    this.paramInputs.get('jitter')!.help.textContent = this.t(
-      typeof jitter.help === 'function' ? jitter.help(c) : jitter.help,
-      jitter.helpParams?.(c, this.ui.lang),
+    this.setHelp(
+      this.paramInputs.get('jitter')!,
+      this.t(
+        typeof jitter.help === 'function' ? jitter.help(c) : jitter.help,
+        jitter.helpParams?.(c, this.ui.lang),
+      ),
     );
+  }
+
+  /** Spiegazione di un controllo: suggerimento al passaggio del mouse e testo per i lettori. */
+  private setHelp(ref: { help: HTMLElement; box: HTMLElement }, text: string): void {
+    ref.help.textContent = text;
+    ref.box.title = text;
   }
 
   private refreshWarning(): void {
