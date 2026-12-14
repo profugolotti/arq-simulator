@@ -39,6 +39,8 @@ export const it = {
   'legend.s.blocked': 'Fuori dalla finestra: non ancora inviabile',
   'legend.s.usable': 'Nella finestra, non ancora inviato',
   'legend.s.sent': 'Inviato, in attesa di ACK',
+  'legend.s.confirmed':
+    'Riscontrato fuori ordine: resta nella finestra finché non arrivano gli ACK precedenti',
   'legend.s.acked': 'Riscontrato',
   'legend.r.outside': 'Fuori dalla finestra di ricezione',
   'legend.r.expected': 'Atteso (nella finestra di ricezione)',
@@ -100,8 +102,9 @@ export const it = {
   'params.seqBits.help': 'Numeri di sequenza 0…{max}',
   'params.window': 'Finestra N',
   'params.window.help': 'Massimo sicuro: {safe}',
-  'params.window.tcp': 'Finestra N (segmenti)',
-  'params.window.tcp.help': '{n} segmenti da {mss} byte = {bytes} byte',
+  'params.window.tcp': 'Buffer del receiver (segmenti)',
+  'params.window.tcp.help':
+    '{n} segmenti da {mss} byte = {bytes} byte: la finestra di ricezione massima',
   'params.seqBits.tcp':
     'TCP: numeri a 32 bit che contano i byte. Qui il primo byte è 0; nei TCP reali il numero iniziale (ISN) è casuale.',
   'params.timeout.tcp': 'RTO iniziale',
@@ -215,8 +218,21 @@ export const it = {
   'trace.sender.rttKarn': 'nessuna misura RTT: l’ACK copre il segmento ritrasmesso #{abs} (Karn)',
   'trace.sender.rtoBackoff': 'backoff: l’RTO raddoppia a {rto} ms',
   'trace.receiver.tcpDuplicate': 'DATA seq {seq} già ricevuto (#{abs}): scartato',
-  'trace.receiver.sendAck': 'invia ACK {ack} (prossimo byte atteso)',
+  'trace.receiver.sendAck': 'invia ACK {ack} (prossimo byte atteso) con finestra {win} byte',
+  'trace.sender.slowStart': 'perdita: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
+  'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
+  'trace.sender.fastRecovery':
+    'Reno: ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
+  'trace.sender.fastRecoveryEnd': 'ACK nuovo: fine della fast recovery, cwnd = ssthresh = {cwnd}',
+  'trace.sender.windowUpdate': 'ACK {seq} aggiorna la finestra: rwnd = {rwnd} segmenti',
+  'trace.sender.zeroWindow': 'rwnd = 0: il sender si ferma e avvia il persist timer ({rto} ms)',
+  'trace.sender.persistProbe': 'persist timer: sonda DATA seq {seq} (#{abs})',
+  'trace.sender.windowOpen': 'la finestra si riapre: rwnd = {rwnd} segmenti',
+  'trace.sender.probeAck': 'ACK {seq} con rwnd = 0: la finestra è ancora chiusa',
+  'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer pieno, scartato',
+  'trace.receiver.windowUpdate': 'l’applicazione ha letto: invia ACK {ack} con finestra {win} byte',
   'event.lost': '{kind} seq {seq} perso',
+  'event.overflow': '{kind} seq {seq} scartato: coda del collo di bottiglia piena',
   'event.dropped': '{kind} seq {seq} eliminato dall’utente',
   'event.faster': '{kind} seq {seq} accelerato',
   'event.slower': '{kind} seq {seq} rallentato',
@@ -371,6 +387,8 @@ export const it = {
   'dg.note.receiver.duplicate': '{seq} duplicato',
   'dg.note.receiver.outOfOrder': '{seq} scartato',
   'dg.note.receiver.outOfWindow': '{seq} fuori finestra',
+  'dg.note.receiver.full': '{seq} buffer pieno',
+  'dg.note.receiver.windowUpdate': 'letto: rwnd {rwnd}',
   'dg.note.receiver.deliver': 'consegna #{from}…#{last}',
   'dg.wrongShort': 'consegna errata',
   'dg.note.wrongDelivery': 'CONSEGNA ERRATA: {payload} al posto di {expected}',
@@ -383,6 +401,7 @@ export const it = {
   'dg.tip.timerStopped': 'Timer: avviato a t = {start} s, fermato a t = {stop} s dall’ACK',
   'dg.tip.timerRestarted': 'Timer: avviato a t = {start} s, riavviato a t = {stop} s',
   'dg.win.expected': 'atteso {seq}',
+  'dg.win.zero': '[ ] finestra a zero',
   'dg.head.sWin': 'Finestra',
   'dg.head.rWin': 'Finestra',
   'dg.explain.seq': 'Numero di sequenza del frame dati: va da 0 a {max} e poi ricomincia.',
@@ -501,6 +520,90 @@ export const it = {
     'Nessuna perdita, ma il canale ritarda a caso il 30 % dei segmenti e degli ACK. Il segmento 300 è in ritardo: arrivano prima 400, 500 e 600, e i loro 3 ACK 300 duplicati fanno scattare la fast retransmit. Il 300 originale arriva comunque, quindi la ritrasmissione è inutile: il receiver la scarta. Per questo TCP aspetta 3 duplicati e non 1: un piccolo riordino non deve bastare.',
   'dg.header.tcp':
     '{protocol} · MSS = {mss} byte · N = {n} · a = {a} · RTO iniziale {to} s · perdita dati {ld} · perdita ACK {la}',
+  'view.cwnd': 'cwnd',
+  'params.cc': 'Controllo di congestione',
+  'params.cc.none': 'Nessuno (finestra fissa)',
+  'params.cc.tahoe': 'Tahoe',
+  'params.cc.reno': 'Reno',
+  'params.cc.help':
+    'Nessuno: la finestra resta N. Tahoe: a ogni perdita cwnd torna a 1. Reno: dopo 3 ACK duplicati dimezza e prosegue con la fast recovery. cwnd parte da 1 segmento (i TCP di oggi partono da 10, RFC 6928).',
+  'params.read': "Lettura dell'applicazione",
+  'params.read.now': 'subito',
+  'params.read.perSec': '{r} segm./s',
+  'params.read.every': '1 ogni {s} s',
+  'params.read.help.now':
+    "L'applicazione legge ogni segmento appena arriva: rwnd resta il buffer intero.",
+  'params.read.help':
+    "I segmenti restano nel buffer finché l'applicazione non li legge: rwnd = buffer − non letti. A rwnd 0 il sender si ferma e parte il persist timer.",
+  'params.bottleneck': 'Buffer del collo di bottiglia',
+  'params.bottleneck.none': 'illimitato',
+  'params.bottleneck.help.none':
+    'Coda di trasmissione del sender senza limite: le perdite sono solo quelle casuali.',
+  'params.bottleneck.help':
+    'Al più {k} segmenti in coda di trasmissione: quelli in più vengono scartati (tail drop). Più buffer vuol dire RTT più lunghi.',
+  'phase.slowStart': 'slow start',
+  'phase.congestionAvoidance': 'congestion avoidance',
+  'phase.fastRecovery': 'fast recovery',
+  'stage.window.cc': 'finestra (segmenti) = min(cwnd {cwnd}, rwnd {rwnd}) = {w}',
+  'stage.window.rwnd': 'finestra (segmenti) = min(N {n}, rwnd {rwnd}) = {w}',
+  'stage.senderInfo.cc': 'cwnd {cwnd}\nssthresh {ssthresh}\nfase {phase}',
+  'stage.persist': 'persist timer',
+  'stage.receiverInfo.rwnd': 'rcv_nxt {nxt}\nrwnd {rwnd} segm.',
+  'stage.overflow': 'coda piena: scartato',
+  'frame.rwnd': ', finestra {w} byte',
+  'frame.probe': ', sonda del persist timer',
+  'stats.cwndAvg': 'cwnd media',
+  'stats.cwndAvg.unit': 'segmenti',
+  'stats.cwndAvg.tip':
+    'Media nel tempo della finestra di congestione: con una finestra che cambia N / (1 + 2a) non vale più.',
+  'stats.overflow': 'Scartati dal buffer',
+  'stats.overflow.tip':
+    'Segmenti scartati dalla coda piena del collo di bottiglia (non compresi nei persi).',
+  'stats.fastRetx': 'Fast retransmit',
+  'stats.fastRetx.tip': 'Ritrasmissioni fatte al terzo ACK duplicato, senza aspettare il timeout.',
+  'legend.r.unread': "Ricevuto in ordine, non ancora letto dall'applicazione",
+  'legend.f.overflow': 'Scartato dalla coda piena del collo di bottiglia',
+  'legend.f.probe': 'Sonda del persist timer (finestra a zero)',
+  'legend.t.persist': 'Persist timer: con rwnd 0, quando scade parte una sonda',
+  'dg.persist': 'persist',
+  'dg.tip.persist': 'Persist timer scaduto: parte una sonda',
+  'cw.label': 'Grafico di cwnd, ssthresh e rwnd nel tempo',
+  'cw.axisTime': 't (s)',
+  'cw.axisSegments': 'segmenti',
+  'cw.timeout': 'timeout',
+  'cw.fastRetransmit': 'fast retransmit',
+  'cw.header':
+    'TCP {cc} · buffer del receiver {n} segmenti · a = {a} · collo di bottiglia {q} · lettura {read} · cwnd media {avg}',
+  'stats.windowAvg': 'Finestra media',
+  'stats.windowAvg.tip':
+    'Media nel tempo della finestra del sender, min(N, rwnd): con l’applicazione lenta N / (1 + 2a) non vale più.',
+  'ex.tcp-slow-start.title': 'TCP Tahoe: slow start e congestion avoidance',
+  'ex.tcp-slow-start.text':
+    'Guarda la vista cwnd. All’inizio cwnd = 1 e cresce di 1 a ogni ACK nuovo, quindi raddoppia a ogni RTT: è lo slow start. La prima volta si ferma al buffer del receiver (10 segmenti, il valore iniziale di ssthresh). Il collo di bottiglia tiene in coda al più 3 segmenti: quando ne arrivano troppi, uno viene scartato (Scartati dal buffer) e tornano 3 ACK duplicati. Tahoe pone ssthresh = cwnd/2 e riparte da cwnd = 1: slow start fino a ssthresh, poi la crescita diventa lineare, circa 1 segmento per RTT (congestion avoidance), fino alla perdita successiva.',
+  'ex.tcp-dente-di-sega.title': 'TCP Reno: il dente di sega',
+  'ex.tcp-dente-di-sega.text':
+    'Due minuti con Reno e un collo di bottiglia che tiene in coda 4 segmenti. Ogni volta che la coda si riempie un segmento viene scartato e arrivano 3 ACK duplicati: Reno pone ssthresh = cwnd/2, ritrasmette (fast retransmit) e passa in fast recovery con cwnd = ssthresh + 3; al primo ACK nuovo cwnd scende a ssthresh, senza tornare a 1. Poi cresce di nuovo lineare fino a riempire la coda: è il dente di sega (incremento additivo, decremento moltiplicativo). Nessun timeout. Prova Tahoe nel menu Controllo di congestione e confronta cwnd media e Utilizzo misurato.',
+  'ex.tcp-tahoe-reno.title': 'TCP: Tahoe contro Reno, stessa perdita',
+  'ex.tcp-tahoe-reno.text':
+    'Nessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',
+  'ex.tcp-finestra-zero.title': 'TCP: applicazione lenta e finestra zero',
+  'ex.tcp-finestra-zero.text':
+    'Buffer del receiver di 4 segmenti; l’applicazione legge un segmento ogni 2 s. I segmenti ricevuti e non ancora letti riempiono il buffer: rwnd scende fino a 0 e l’ACK 400 w0 ferma il sender. Quando l’applicazione legge, il receiver annuncia che la finestra si è riaperta (ACK 400 w100), ma questo ACK viene eliminato: il sender aspetta, e il receiver anche. Il persist timer del sender scade e manda una sonda, il segmento 400: il receiver ora ha posto, lo accetta e l’ACK riapre la finestra. Senza persist timer i due aspetterebbero per sempre.',
+  'ph.cc.title': 'Controllo di flusso e di congestione',
+  'ph.tcp.flow':
+    'Controllo di flusso: in ogni ACK il receiver annuncia quanto posto libero ha nel buffer (rwnd, la finestra di ricezione), così il sender non lo riempie più in fretta di quanto l’applicazione legga. Con rwnd = 0 il sender si ferma; il persist timer manda ogni tanto una sonda, perché l’ACK che riapre la finestra potrebbe perdersi.',
+  'ph.tcp.cwnd':
+    'Controllo di congestione: il sender tiene anche cwnd, una stima di quanto traffico la rete regge, e invia al più min(cwnd, rwnd) segmenti. Slow start: cwnd parte da 1 segmento e cresce di 1 per ogni ACK nuovo, cioè raddoppia a ogni RTT, fino a ssthresh. Congestion avoidance: oltre ssthresh cresce di circa 1 segmento per RTT. Una perdita è il segnale che la rete è congestionata.',
+  'ph.tcp.tahoeReno':
+    'A ogni perdita ssthresh = cwnd/2. Tahoe riparte sempre da cwnd = 1. Reno, con 3 ACK duplicati, ritrasmette e fa fast recovery (cwnd = ssthresh + 3), poi riprende da ssthresh: ne nasce il dente di sega. Al timeout anche Reno torna a 1.',
+  'ph.tcp.cc.try1':
+    'Con Tahoe e un collo di bottiglia guarda cwnd crescere in slow start, poi in congestion avoidance.',
+  'ph.tcp.cc.try2': 'Con Reno la stessa situazione dura due minuti: il dente di sega.',
+  'ph.tcp.cc.try3':
+    'Stessa perdita programmata con Reno e con Tahoe: confronta i segmenti consegnati.',
+  'ph.tcp.cc.try4':
+    'L’applicazione legge lentamente: la finestra va a zero e serve il persist timer.',
+  'dg.header.flow': 'controllo di congestione {cc} · collo di bottiglia {q} · lettura {read}',
 };
 
 export type MessageKey = keyof typeof it;

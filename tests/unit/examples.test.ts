@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, Simulation } from '../../src/core';
-import { EXAMPLES, TRY_EXAMPLES, exampleById } from '../../src/ui/examples';
+import { EXAMPLES, TCP_CC_EXAMPLES, TRY_EXAMPLES, exampleById } from '../../src/ui/examples';
 import { decodeState } from '../../src/ui/url-state';
 import { delivered, events, retransmitted } from '../helpers';
 
@@ -22,12 +22,13 @@ describe('esempi pronti', () => {
   it('ogni "Prova tu" rimanda a un esempio esistente; gli id sono unici', () => {
     const ids = EXAMPLES.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of Object.values(TRY_EXAMPLES).flat()) expect(ids).toContain(id);
+    for (const id of [...Object.values(TRY_EXAMPLES).flat(), ...TCP_CC_EXAMPLES])
+      expect(ids).toContain(id);
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(9);
+    expect(withFault.length).toBe(11);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -161,6 +162,10 @@ describe('esempi TCP', () => {
       'tcp-rto',
       'tcp-jitter',
       'tcp-riordino',
+      'tcp-slow-start',
+      'tcp-dente-di-sega',
+      'tcp-tahoe-reno',
+      'tcp-finestra-zero',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
@@ -207,5 +212,67 @@ describe('esempi TCP', () => {
     expect(fr?.params.seq).toBe(300);
     expect(traces(sim, 'receiver.tcpDuplicate').map((e) => e.params.seq)).toEqual([300]);
     expect(stats(sim).retransmittedArrived).toBe(1);
+  });
+
+  // ---- F5b ---------------------------------------------------------------------------
+  const PHASES = ['sender.slowStart', 'sender.congestionAvoidance', 'sender.fastRecovery'];
+  const phases = (sim: Simulation) =>
+    events(sim, 'trace')
+      .filter((e) => PHASES.includes(e.code))
+      .map((e) => e.code.replace('sender.', ''));
+
+  it('slow start e congestion avoidance (Tahoe): due perdite dal buffer, nessun timeout', () => {
+    const sim = run('tcp-slow-start');
+    expect(stats(sim).timeouts).toBe(0);
+    expect(stats(sim).overflow).toBe(2);
+    expect(stats(sim).fastRetransmits).toBe(2);
+    // dopo la prima perdita: slow start da 1, poi congestion avoidance, poi la seconda perdita
+    expect(phases(sim)).toEqual([
+      'congestionAvoidance',
+      'slowStart',
+      'congestionAvoidance',
+      'slowStart',
+    ]);
+    const [, ss] = traces(sim, 'sender.slowStart');
+    expect(ss?.params.cwnd).toBe(1);
+  });
+
+  it('dente di sega (Reno): tre fast recovery, cwnd mai a 1, nessun timeout', () => {
+    const sim = run('tcp-dente-di-sega');
+    expect(stats(sim).timeouts).toBe(0);
+    expect(traces(sim, 'sender.fastRecovery')).toHaveLength(3);
+    expect(traces(sim, 'sender.slowStart')).toHaveLength(0);
+    for (const e of traces(sim, 'sender.fastRecoveryEnd')) expect(e.params.cwnd).toBeGreaterThan(5);
+  });
+
+  it('Tahoe contro Reno: stessa perdita, Reno consegna di più alla pausa', () => {
+    const reno = run('tcp-tahoe-reno');
+    const ex = exampleById('tcp-tahoe-reno')!;
+    const ui = decodeState('#' + ex.hash.replace('cc=r', 'cc=t'));
+    const tahoe = new Simulation(structuredClone(ui.config));
+    tahoe.setScript(ui.actions);
+    tahoe.setAutoEmission(true);
+    tahoe.advanceTo(ex.stopAt!);
+    for (const sim of [reno, tahoe]) {
+      expect(retransmitted(sim)).toEqual([12]);
+      expect(stats(sim).timeouts).toBe(0);
+    }
+    expect(traces(reno, 'sender.fastRecovery')[0]?.params).toMatchObject({
+      cwnd: 9.5,
+      ssthresh: 6.5,
+    });
+    expect(traces(tahoe, 'sender.slowStart')[0]?.params).toMatchObject({ cwnd: 1, ssthresh: 6.5 });
+    expect(stats(reno).delivered).toBeGreaterThan(stats(tahoe).delivered + 5);
+  });
+
+  it('finestra zero: l’aggiornamento si perde, la sonda del persist timer la riapre', () => {
+    const sim = run('tcp-finestra-zero');
+    expect(events(sim, 'frame-dropped').map((e) => e.flight.frame.windowUpdate)).toEqual([true]);
+    expect(traces(sim, 'sender.zeroWindow')).toHaveLength(1);
+    const [probe] = traces(sim, 'sender.persistProbe');
+    const [open] = traces(sim, 'sender.windowOpen');
+    expect(probe).toBeDefined();
+    expect(open!.t).toBeGreaterThan(probe!.t);
+    expect(stats(sim).timeouts).toBe(0);
   });
 });

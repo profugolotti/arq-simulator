@@ -16,11 +16,17 @@ export const G = {
 
 export const colX = (abs: number): number => abs * G.pitch;
 
-export type SenderSlotState = 'acked' | 'sent' | 'usable' | 'blocked';
-export type ReceiverSlotState = 'delivered' | 'error' | 'buffered' | 'expected' | 'outside';
+/** TCP: a sinistra c'è il riquadro con le variabili, che toglie alle code circa 4 caselle. */
+export const TCP_GUTTER = G.gutter + 4 * G.pitch;
+
+/** 'confirmed': riscontrato ma ancora nella finestra (Selective Repeat, ACK fuori ordine). */
+export type SenderSlotState = 'acked' | 'confirmed' | 'sent' | 'usable' | 'blocked';
+export type ReceiverSlotState =
+  'delivered' | 'error' | 'unread' | 'buffered' | 'expected' | 'outside';
 
 export function senderSlotState(abs: number, v: SenderView): SenderSlotState {
-  if (abs < v.base || v.acked.has(abs)) return 'acked';
+  if (abs < v.base) return 'acked';
+  if (v.acked.has(abs)) return 'confirmed';
   if (abs < v.nextSeq) return 'sent';
   if (abs < v.base + v.window) return 'usable';
   return 'blocked';
@@ -31,9 +37,13 @@ export function receiverSlotState(
   v: ReceiverView,
   wrong: ReadonlySet<number>,
 ): ReceiverSlotState {
+  // TCP con lettura lenta: ricevuti in ordine, in attesa che l'applicazione li legga
+  const read = v.read ?? v.base;
+  if (abs < v.base && abs >= read) return 'unread';
   if (abs < v.base) return wrong.has(abs) ? 'error' : 'delivered';
   if (v.buffered.has(abs)) return 'buffered';
-  if (abs < v.base + v.window) return 'expected';
+  // il buffer del receiver parte dal primo segmento non letto
+  if (abs < read + v.window) return 'expected';
   return 'outside';
 }
 
@@ -70,35 +80,83 @@ export const ACK = { w: 36, h: 22, x: -3, numX: 11, dupX: 25 } as const;
 /** Larghezza media di un carattere del testo "dup" (9 px). */
 const DUP_CHAR_W = 5.6;
 
-/** Pastiglia dell'ACK: larga quanto il numero (TCP: byte) e l'eventuale "dup n". */
+/**
+ * TCP: l'ACK è una pastiglia verticale, stretta come un segmento, con il testo più piccolo
+ * (11 px) ruotato come i numeri dei segmenti: così non invade le colonne vicine.
+ */
+export const VACK = { w: 20, pad: 6 } as const;
+/** Larghezza media di un carattere monospazio a 11 px. */
+export const SMALL_CHAR_W = 6.7;
+
+/** Pastiglia dell'ACK: larga (o, in verticale, alta) quanto il numero e l'eventuale "dup n". */
 export interface AckLayout {
   w: number;
+  h: number;
   /** Centro del numero (se duplicato) e del testo "dup". */
   numX: number;
   dupX: number;
   dupText: string;
 }
 
-export function ackPill(seq: number, duplicate: boolean, dupCount?: number): AckLayout {
+export function ackPill(
+  seq: number | string,
+  duplicate: boolean,
+  dupCount?: number,
+  vertical = false,
+): AckLayout {
+  // TCP con lettura lenta: "400 w300", numero e finestra annunciata
   const digits = String(seq).length;
   const dupText = dupCount !== undefined ? `dup ${dupCount}` : 'dup';
+  if (vertical) {
+    // testo ruotato: "400 dup 2", un solo rigo lungo la pastiglia
+    const chars = digits + (duplicate ? 1 + dupText.length : 0);
+    const h = Math.round(chars * SMALL_CHAR_W + 2 * VACK.pad);
+    return { w: VACK.w, h, numX: VACK.w / 2, dupX: VACK.w / 2, dupText };
+  }
+  const h = ACK.h;
   // numeri corti e "dup" semplice: la pastiglia di sempre
   if (digits <= 2 && dupCount === undefined) {
-    return { w: ACK.w, numX: duplicate ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
+    return { w: ACK.w, h, numX: duplicate ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
   }
   const numW = digits * DIGIT_W;
   const pad = 7;
   if (!duplicate) {
     const w = Math.max(ACK.w, numW + 2 * pad);
-    return { w, numX: w / 2, dupX: 0, dupText };
+    return { w, h, numX: w / 2, dupX: 0, dupText };
   }
   const dupW = dupText.length * DUP_CHAR_W;
   const w = pad + numW + 5 + dupW + pad;
-  return { w, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
+  return { w, h, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
 }
 
-/** L'ACK (o un frame di lunghezza nulla) è un segnale puntiforme, disegnato a misura fissa. */
-export const isMarker = (f: Flight): boolean => f.frame.kind === 'ack' || frameLength(f) <= 0;
+/** Come si scrive l'ACK: in verticale (TCP) e con la finestra annunciata (lettura lenta). */
+export interface AckStyle {
+  vertical: boolean;
+  window: boolean;
+}
+
+export const ackLabel = (f: Flight, s: AckStyle): string =>
+  s.window && f.frame.window !== undefined
+    ? `${f.frame.seq} w${f.frame.window}`
+    : String(f.frame.seq);
+
+export const ackLayoutOf = (f: Flight, s: AckStyle): AckLayout =>
+  ackPill(ackLabel(f, s), f.frame.duplicate === true, f.frame.dupCount, s.vertical);
+
+/** Altezza della pastiglia sul canale (per i frame dati non serve: vale quella di sempre). */
+export const markerHeight = (f: Flight, s: AckStyle): number =>
+  isMarker(f) ? ackLayoutOf(f, s).h : ACK.h;
+
+/** L'ACK è un segnale puntiforme, disegnato a misura fissa. */
+export const isMarker = (f: Flight): boolean => f.frame.kind === 'ack';
+
+/**
+ * Segmento scartato dalla coda del collo di bottiglia: non è mai partito, lo si disegna come
+ * un mozzicone appena sotto i numeri delle caselle, con la crocetta.
+ */
+export const OVERFLOW_BOX: Box = { y: G.senderY + G.slotH + 27, h: 16 };
+/** Ordinata delle etichette temporanee del sender: sotto i numeri e sotto il mozzicone. */
+export const SENDER_NOTE_Y = G.senderY + G.slotH + 58;
 
 /** Lunghezza del frame in pixel: proporzionale al tempo di trasmissione. */
 export function frameLength(f: Flight): number {
@@ -121,15 +179,20 @@ export function initialAnchor(f: Flight): Anchor {
   return { t0: f.txEnd, s0: 0 };
 }
 
-const travel = (f: Flight): number => (isMarker(f) ? SPAN - ACK.h : SPAN);
+const travel = (f: Flight, markerH: number): number => (isMarker(f) ? SPAN - markerH : SPAN);
 
-/** Distanza percorsa dalla coda del frame (per l'ACK: dalla pastiglia). */
-export function tailDistance(f: Flight, anchor: Anchor, now: Time): number {
+/** Distanza percorsa dalla coda del frame (per l'ACK: dalla pastiglia, alta `markerH`). */
+export function tailDistance(
+  f: Flight,
+  anchor: Anchor,
+  now: Time,
+  markerH: number = ACK.h,
+): number {
   if (now <= anchor.t0) return anchor.s0;
   const span = f.arriveAt - anchor.t0;
-  if (span <= 0) return travel(f);
+  if (span <= 0) return travel(f, markerH);
   const p = Math.min(1, (now - anchor.t0) / span);
-  return anchor.s0 + (travel(f) - anchor.s0) * p;
+  return anchor.s0 + (travel(f, markerH) - anchor.s0) * p;
 }
 
 /** Rettangolo occupato dal frame sul canale (ordinata del bordo superiore e altezza). */
@@ -143,11 +206,11 @@ export interface Box {
  * e si allunga; poi viaggia con lunghezza costante; all'arrivo la testa entra nella casella
  * dell'altra stazione e il frame si accorcia fino a sparire in `arriveAt`.
  */
-export function flightBox(f: Flight, anchor: Anchor, now: Time): Box {
-  const tail = tailDistance(f, anchor, now);
+export function flightBox(f: Flight, anchor: Anchor, now: Time, markerH: number = ACK.h): Box {
+  const tail = tailDistance(f, anchor, now, markerH);
   if (isMarker(f)) {
-    const y = f.from === 'sender' ? CHANNEL.top + tail : CHANNEL.bottom - ACK.h - tail;
-    return { y, h: ACK.h };
+    const y = f.from === 'sender' ? CHANNEL.top + tail : CHANNEL.bottom - markerH - tail;
+    return { y, h: markerH };
   }
   const len = frameLength(f);
   const tx = f.txEnd - f.txStart;
@@ -158,8 +221,13 @@ export function flightBox(f: Flight, anchor: Anchor, now: Time): Box {
 }
 
 /** Nuovo ancoraggio dopo un retime: la posizione resta quella attuale. */
-export function reanchor(before: Flight, anchor: Anchor, now: Time): Anchor {
+export function reanchor(
+  before: Flight,
+  anchor: Anchor,
+  now: Time,
+  markerH: number = ACK.h,
+): Anchor {
   // ancora in trasmissione: il viaggio della coda non è iniziato, cambia solo l'arrivo
   if (now < before.txEnd) return anchor;
-  return { t0: now, s0: tailDistance(before, anchor, now) };
+  return { t0: now, s0: tailDistance(before, anchor, now, markerH) };
 }

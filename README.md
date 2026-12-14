@@ -1,14 +1,15 @@
 # Simulatore ARQ
 
 Simulatore didattico interattivo dei protocolli di ritrasmissione automatica (ARQ):
-**Stop-and-Wait, Go-Back-N, Selective Repeat** e **TCP** (per ora la parte affidabile: numeri in
-byte, ACK cumulativi, fast retransmit, RTO adattivo; controllo di flusso e di congestione in F5b).
+**Stop-and-Wait, Go-Back-N, Selective Repeat** e **TCP** (numeri in byte, ACK cumulativi, fast
+retransmit, RTO adattivo, controllo di flusso con rwnd e persist timer, controllo di congestione
+Tahoe e Reno).
 
 Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e i timer.
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F5a**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari, canale avanzato e TCP affidabile. Prossima fase: rwnd e cwnd di TCP (F5b).
+> Stato: **fase F5b**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari, canale avanzato e TCP con controllo di flusso e di congestione. Prossima fase: opzionali (F6).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -49,7 +50,17 @@ npm run build        # sito statico in dist/
   scritto in verticale); accanto al sender si leggono snd_una, snd_nxt, SRTT, RTTVAR e RTO, accanto
   al receiver rcv_nxt. Gli ACK duplicati sono numerati (dup 1, 2, 3): al terzo parte la fast
   retransmit. Il cursore del timeout diventa "RTO iniziale" e la distanza arriva al massimo a 6.
-  Quattro esempi nel gruppo TCP.
+- Solo con TCP ci sono anche:
+  - **Controllo di congestione** (Nessuno, Tahoe, Reno): con Tahoe o Reno compare la vista
+    **cwnd**, il grafico di cwnd, ssthresh e rwnd nel tempo, con le fasi, i timeout e le fast
+    retransmit; si esporta in SVG come il diagramma.
+  - **Buffer del collo di bottiglia**: la coda del sender tiene al più K segmenti in attesa, gli
+    altri vengono scartati (contatore "Scartati dal buffer"). È ciò che fa nascere il dente di sega.
+  - **Lettura dell'applicazione**: con una lettura lenta il buffer del receiver si riempie (caselle
+    "ricevuto, non letto"), rwnd scende fino a zero e il sender si ferma; il persist timer invia
+    una sonda.
+  - Le variabili di sender e receiver stanno in un riquadro accanto alle code.
+- Otto esempi nel gruppo TCP, quattro sul controllo di flusso e di congestione.
 - Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.
 
 ## Struttura

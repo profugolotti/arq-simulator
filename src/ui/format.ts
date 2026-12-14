@@ -25,6 +25,17 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
       // misure TCP: il motore le tiene esatte, nel registro bastano i millisecondi interi
       const ms = (v: number | undefined) => (v === undefined ? undefined : Math.round(v));
       const times = { rtt: ms(p.rtt), srtt: ms(p.srtt), rttvar: ms(p.rttvar), rto: ms(p.rto) };
+      // cwnd e ssthresh in segmenti, con al più due decimali (congestion avoidance)
+      const seg = (v: number | undefined) =>
+        v === undefined
+          ? undefined
+          : v.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 2 });
+      const windows = {
+        cwnd: seg(p.cwnd),
+        ssthresh: seg(p.ssthresh),
+        // la finestra annunciata nell'ACK, in byte come nell'intestazione del segmento
+        win: mss !== undefined && p.rwnd !== undefined ? p.rwnd * mss : undefined,
+      };
       if (mss !== undefined && e.code === 'sender.windowSlide') {
         return {
           t: e.t,
@@ -39,8 +50,11 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
       return {
         t: e.t,
         source: e.side,
-        text: tr(`trace.${e.code}` as MessageKey, { ...p, ...times, last }),
-        important: e.code === 'sender.timeout' || e.code === 'sender.fastRetransmit',
+        text: tr(`trace.${e.code}` as MessageKey, { ...p, ...times, ...windows, last }),
+        important:
+          e.code === 'sender.timeout' ||
+          e.code === 'sender.fastRetransmit' ||
+          e.code === 'sender.zeroWindow',
       };
     }
     case 'frame-sent': {
@@ -64,7 +78,9 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
       const kind = f.frame.kind === 'data' ? 'DATA' : 'ACK';
       const key: MessageKey =
         e.type === 'frame-lost'
-          ? 'event.lost'
+          ? f.overflow
+            ? 'event.overflow'
+            : 'event.lost'
           : e.type === 'frame-dropped'
             ? 'event.dropped'
             : (e.factor ?? 1) >= 1

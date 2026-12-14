@@ -6,7 +6,9 @@
 2. Trasmetti sempre `seq = toSeq(abs, cfg.seqBits)` e interpreta i numeri ricevuti con `findAbs`
    rispetto alla finestra. Un protocollo che numera i byte (TCP) usa la distanza con segno modulo
    2^k e divide per la dimensione del segmento (vedi `tcp.ts`).
-3. Leggi `cfg.timeout` a ogni avvio di timer: può cambiare durante la simulazione.
+3. Leggi `cfg.timeout` a ogni avvio di timer: può cambiare durante la simulazione. Un timer che
+   non è di ritrasmissione (come il persist timer di TCP) va avviato con il suo `TimerKind`, così
+   non conta fra i timeout.
 4. Esporta un `ProtocolDescriptor` (con `safeWindow(k)`, ed eventualmente `fixedSeqBits`,
    `fixedWindow`, `maxWindow`) e registralo in `protocols/index.ts` (aggiungi l'id a `ProtocolId`).
 5. Test:

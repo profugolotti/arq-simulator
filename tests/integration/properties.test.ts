@@ -294,3 +294,72 @@ describe('proprietà TCP', () => {
     );
   });
 });
+
+/**
+ * F5b: con il controllo di flusso e di congestione, qualunque siano perdite casuali, canale
+ * avanzato, collo di bottiglia e lettura dell'applicazione: consegna completa e ordinata, mai più segmenti nuovi in
+ * volo di min(⌊cwnd⌋, rwnd), cwnd ≥ 1, nessun timer residuo.
+ */
+describe('proprietà TCP F5b', () => {
+  it('consegna completa, finestra rispettata, cwnd ≥ 1, nessun timer residuo', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          congestion: fc.constantFrom('none' as const, 'tahoe' as const, 'reno' as const),
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          window: fc.integer({ min: 1, max: 24 }),
+          buffer: fc.option(fc.integer({ min: 0, max: 8 }), { nil: undefined }),
+          readRate: fc.option(fc.double({ min: 0.05, max: 4, noNaN: true }), { nil: undefined }),
+          lossData: fc.constantFrom(0, 0.1, 0.25),
+          lossAck: fc.constantFrom(0, 0.1, 0.25),
+          messages: fc.integer({ min: 1, max: 40 }),
+          advanced: fc.constantFrom(0, 0.3),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const transmissionTime = propagationDelay / p.a;
+          const sim = makeSim({
+            protocol: 'tcp',
+            seed: p.seed,
+            window: p.window,
+            congestion: p.congestion,
+            ...(p.readRate !== undefined ? { readRate: p.readRate } : {}),
+            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+            ratePerMinute: Infinity,
+            totalMessages: p.messages,
+            channel: {
+              propagationDelay,
+              transmissionTime,
+              ackTransmissionTime: 0,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+              jitter: p.advanced,
+              reorder: p.advanced,
+              duplicate: p.advanced,
+              bottleneckBuffer: p.buffer,
+            } as never,
+          });
+          const violations: string[] = [];
+          sim.bus.subscribe((e) => {
+            if (e.type === 'flow' && e.flow.cwnd !== undefined && e.flow.cwnd < 1)
+              violations.push(`cwnd ${e.flow.cwnd} a ${e.t}`);
+            if (e.type !== 'frame-sent' || e.flight.from !== 'sender') return;
+            const f = e.flight.frame;
+            if (f.retransmission || f.probe || e.flight.copy) return;
+            const s = sim.snapshot().sender;
+            const w = s.flow!.window;
+            if (s.nextSeq - s.base > w) violations.push(`${s.nextSeq - s.base} > ${w} a ${e.t}`);
+          });
+          sim.setAutoEmission(true);
+          sim.runUntilIdle(20_000_000);
+          expect(violations).toEqual([]);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+          expect(sim.snapshot().timers).toEqual([]);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+});

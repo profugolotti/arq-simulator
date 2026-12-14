@@ -2,12 +2,15 @@ import type { Flight } from '../channel/channel';
 import type { Snapshot, TimerInfo } from '../core';
 import {
   ACK,
-  ackPill,
+  ackLabel,
+  ackLayoutOf,
+  type AckStyle,
   colX,
   flightBox,
   G,
   isMarker,
   receiverSlotState,
+  SENDER_NOTE_Y,
   senderSlotState,
   type Anchor,
   type Box,
@@ -18,13 +21,22 @@ const NS = 'http://www.w3.org/2000/svg';
 /** Altezza minima perché il numero di sequenza stia dentro il frame. */
 const MIN_LABEL_H = 16;
 
-const ackLayout = (f: Flight) => ackPill(f.frame.seq, f.frame.duplicate === true, f.frame.dupCount);
+/** Come si scrive l'ACK (TCP: in verticale; con la lettura lenta anche la finestra, "400 w300"). */
+let ackStyle: AckStyle = { vertical: false, window: false };
 
+const ackText = (f: Flight): string => ackLabel(f, ackStyle);
+const ackLayout = (f: Flight) => ackLayoutOf(f, ackStyle);
 const markerW = (f: Flight): number => ackLayout(f).w;
 
-/** Ascissa del frame: i dati occupano la colonna, l'ACK è più largo e centrato. */
+/** Ascissa del frame: i dati occupano la colonna, l'ACK è centrato sulla colonna. */
 const frameX = (f: Flight): number =>
-  colX(f.column) + 1 + (isMarker(f) ? ACK.x - (markerW(f) - ACK.w) / 2 : 0);
+  colX(f.column) +
+  1 +
+  (!isMarker(f)
+    ? 0
+    : ackStyle.vertical
+      ? (G.frameW - markerW(f)) / 2
+      : ACK.x - (markerW(f) - ACK.w) / 2);
 
 /**
  * Adatta un frame dati alla parte visibile: rettangolo alto `h`, numero al centro
@@ -72,7 +84,8 @@ export interface Ghost {
   flight: Flight;
   box: Box;
   until: number;
-  reason: 'lost' | 'dropped';
+  /** 'overflow': scartato dalla coda del collo di bottiglia, prima di partire. */
+  reason: 'lost' | 'dropped' | 'overflow';
 }
 
 /** Breve etichetta sotto una casella del receiver (per esempio un duplicato). */
@@ -97,6 +110,10 @@ export interface StageInput {
   windowLabel: string;
   frameLabel: (f: Flight) => string;
   timerText: (msLeft: number) => string;
+  /** TCP: scrive la finestra annunciata sulla pastiglia dell'ACK (lettura più lenta di "subito"). */
+  ackWindow?: boolean;
+  /** Spazio a sinistra per le etichette delle stazioni (TCP: più largo, c'è il riquadro). */
+  gutter?: number;
 }
 
 export interface StageHandlers {
@@ -186,9 +203,11 @@ export class Stage {
 
   render(input: StageInput): void {
     const { snap } = input;
+    ackStyle = { vertical: input.vertical, window: input.ackWindow === true };
     const s = snap.sender;
     const r = snap.receiver;
-    const worldW = this.width - G.gutter;
+    const gutter = input.gutter ?? G.gutter;
+    const worldW = this.width - gutter;
     const visibleCols = Math.floor(worldW / G.pitch);
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
@@ -204,10 +223,10 @@ export class Stage {
       }
     }
     this.viewX = this.slideX();
-    this.svg.setAttribute('viewBox', `${this.viewX - G.gutter} 0 ${worldW + G.gutter} ${G.height}`);
+    this.svg.setAttribute('viewBox', `${this.viewX - gutter} 0 ${worldW + gutter} ${G.height}`);
     this.svg.setAttribute('height', String(G.height));
 
-    this.setAttrs(this.gutterMask, { x: this.viewX - G.gutter, width: G.gutter + VIEW_PAD - 6 });
+    this.setAttrs(this.gutterMask, { x: this.viewX - gutter, width: gutter + VIEW_PAD - 6 });
 
     const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
     const last = first + visibleCols + 2;
@@ -215,7 +234,8 @@ export class Stage {
 
     // finestre
     this.winX.s = this.ease(this.winX.s, colX(s.base), 0.25);
-    this.winX.r = this.ease(this.winX.r, colX(r.base), 0.25);
+    // TCP: il buffer del receiver parte dal primo segmento non letto dall'applicazione
+    this.winX.r = this.ease(this.winX.r, colX(r.read ?? r.base), 0.25);
     const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 8;
     this.setAttrs(this.senderWin, {
       x: this.winX.s - 4,
@@ -329,13 +349,18 @@ export class Stage {
     this.begin('timer');
     for (const t of timers) {
       const perFrame = t.id.startsWith('sr:');
+      const persist = t.kind === 'persist';
       // il timer parte quando il frame è uscito: fino ad allora resta pieno
       const left = Math.max(0, Math.min(t.deadline - now, t.deadline - t.start));
       const frac = left / Math.max(1, t.deadline - t.start);
       const g = this.take('timer', t.id, () => {
         const g = el(
           'g',
-          { class: perFrame ? 'timer timer-frame' : 'timer timer-window' },
+          {
+            class: perFrame
+              ? 'timer timer-frame'
+              : `timer timer-window${persist ? ' timer-persist' : ''}`,
+          },
           this.gTimers,
         );
         const r = perFrame ? 7 : 17;
@@ -363,7 +388,7 @@ export class Stage {
       const anchor = anchors.get(f.id);
       if (!anchor || snap.now < f.txStart) continue; // ancora in coda di trasmissione
       const g = this.take('flight', String(f.id), () => this.createFlight(f));
-      const box = flightBox(f, anchor, snap.now);
+      const box = flightBox(f, anchor, snap.now, ackLayout(f).h);
       g.setAttribute('transform', `translate(${frameX(f)} ${box.y})`);
       fitFrame(g, f, box.h);
       g.setAttribute('aria-label', input.frameLabel(f));
@@ -394,7 +419,7 @@ export class Stage {
       });
       (g.firstChild as SVGTextElement).textContent = n.text;
       // receiver: sotto la casella; sender: sotto i numeri delle caselle. Allineata a sinistra.
-      const y = n.side === 'receiver' ? G.receiverY + G.slotH + 25 : G.senderY + G.slotH + 42;
+      const y = n.side === 'receiver' ? G.receiverY + G.slotH + 25 : SENDER_NOTE_Y;
       // la colonna −1 (ACK di "nessun frame ancora") è fuori vista: si usa la prima casella
       g.setAttribute('transform', `translate(${colX(Math.max(0, n.column))} ${y})`);
     }
@@ -404,16 +429,32 @@ export class Stage {
   private createFrameShape(f: Flight, parent: SVGGElement): SVGGElement {
     const kind = f.frame.kind;
     const dup = kind === 'ack' && f.frame.duplicate === true;
-    const vertical = kind === 'data' && this.vertical ? ' vertical' : '';
-    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}${vertical}`;
+    const vertical = this.vertical ? ' vertical' : '';
+    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}${f.frame.probe ? ' f-probe' : ''}${vertical}`;
     const g = el('g', { class: cls }, parent);
-    if (isMarker(f)) {
+    if (isMarker(f) && ackStyle.vertical) {
+      // TCP: pastiglia verticale, testo ruotato come i numeri dei segmenti ("400 dup 2")
+      const a = ackLayout(f);
+      el('rect', { width: a.w, height: a.h, rx: a.w / 2 }, g);
+      const t = el(
+        'text',
+        {
+          x: a.w / 2,
+          y: a.h / 2,
+          class: 'seq',
+          transform: `rotate(-90 ${a.w / 2} ${a.h / 2})`,
+        },
+        g,
+      );
+      t.append(ackText(f));
+      if (dup) el('tspan', { class: 'dup', dx: 3 }, t).textContent = a.dupText;
+    } else if (isMarker(f)) {
       // ACK: pastiglia larga quanto il numero; se duplicato, il numero a sinistra e "dup" a destra
       const a = ackLayout(f);
       el('rect', { width: a.w, height: ACK.h, rx: ACK.h / 2 }, g);
       const y = ACK.h / 2 + 5;
       const x = dup ? a.numX : a.w / 2;
-      el('text', { x, y, class: 'seq' }, g).textContent = String(f.frame.seq);
+      el('text', { x, y, class: 'seq' }, g).textContent = ackText(f);
       if (dup) el('text', { x: a.dupX, y: y - 1, class: 'dup' }, g).textContent = a.dupText;
     } else {
       // frame dati: l'altezza segue la posizione (vedi fitFrame)

@@ -225,4 +225,80 @@ describe('Channel avanzato', () => {
         .sort();
     expect(copies(a)).toEqual(copies(b));
   });
+
+  describe('collo di bottiglia (tail drop)', () => {
+    const tx = (ch: Channel, n: number) =>
+      Array.from({ length: n }, (_, i) => ch.transmit('sender', data(i), i));
+
+    it('con K = 2 accetta il frame in trasmissione e 2 in coda, scarta gli altri', () => {
+      const { scheduler, ch, log } = setup({ transmissionTime: 100, bottleneckBuffer: 2 });
+      const f = tx(ch, 5);
+      expect(f.map((x) => x.overflow ?? false)).toEqual([false, false, false, true, true]);
+      expect(f.slice(0, 3).map((x) => x.txStart)).toEqual([0, 100, 200]);
+      // gli scartati non occupano la linea e spariscono subito, in un evento a parte
+      expect(f[3]).toMatchObject({ txStart: 0, txEnd: 0, lossAt: 0 });
+      expect(log).toEqual([]);
+      scheduler.runUntil(0);
+      expect(log).toEqual(['lost:4@0', 'lost:5@0']);
+      scheduler.runUntil(5000);
+      expect(log.filter((l) => l.startsWith('arrive'))).toEqual([
+        'arrive:1@1100',
+        'arrive:2@1200',
+        'arrive:3@1300',
+      ]);
+    });
+
+    it('quando un frame inizia la trasmissione si libera un posto in coda', () => {
+      const { scheduler, ch } = setup({ transmissionTime: 100, bottleneckBuffer: 2 });
+      tx(ch, 3);
+      expect(ch.queued('sender')).toBe(2);
+      expect(ch.transmit('sender', data(3), 3).overflow).toBeTruthy();
+      scheduler.runUntil(100);
+      // a t = 100 il secondo frame trasmette: in coda resta solo il terzo
+      expect(ch.queued('sender')).toBe(1);
+      const g = ch.transmit('sender', data(4), 4);
+      expect(g.overflow).toBeUndefined();
+      expect(g.txStart).toBe(300);
+    });
+
+    it('con K = 0 passa solo il frame che trova la linea libera', () => {
+      const { ch } = setup({ transmissionTime: 100, bottleneckBuffer: 0 });
+      expect(tx(ch, 3).map((x) => x.overflow ?? false)).toEqual([false, true, true]);
+    });
+
+    it('gli ACK del receiver non sono mai scartati', () => {
+      const { ch } = setup({ transmissionTime: 100, bottleneckBuffer: 0 });
+      const acks = [0, 1, 2].map((i) => ch.transmit('receiver', { kind: 'ack', seq: i }, i));
+      expect(acks.every((a) => !a.overflow)).toBe(true);
+    });
+
+    it('lo scarto conta come trasmissione ma non consuma i guasti programmati', () => {
+      const { scheduler, ch, log } = setup({ transmissionTime: 100, bottleneckBuffer: 0 });
+      ch.addRule({ match: (f) => f.column === 1, action: 'drop', once: true });
+      tx(ch, 2); // il frame 1 è scartato dalla coda
+      scheduler.runUntil(200);
+      const again = ch.transmit('sender', data(1), 1);
+      expect(again.attempt).toBe(2);
+      scheduler.runUntil(5000);
+      // id 2 scartato dalla coda; la regola colpisce la seconda trasmissione (id 3), non la prima
+      expect(log.map((l) => l.split('@')[0]).sort()).toEqual(['arrive:1', 'lost:2', 'lost:3']);
+    });
+
+    it('gli scarti non cambiano la sorte casuale dei frame accettati', () => {
+      const cfg = { transmissionTime: 100, lossData: 0.5, jitter: 0.3, reorder: 0.3 };
+      const a = setup(cfg);
+      const b = setup({ ...cfg, bottleneckBuffer: 1 });
+      const fa = tx(a.ch, 2);
+      const fb = tx(b.ch, 4);
+      expect(fb.map((x) => x.overflow ?? false)).toEqual([false, false, true, true]);
+      expect(fb.slice(0, 2).map((x) => [x.arriveAt, x.lossAt, x.reordered])).toEqual(
+        fa.map((x) => [x.arriveAt, x.lossAt, x.reordered]),
+      );
+    });
+
+    it('senza buffer impostato la coda è illimitata', () => {
+      const { ch } = setup({ transmissionTime: 100 });
+      expect(tx(ch, 50).some((x) => x.overflow)).toBe(false);
+    });
+  });
 });

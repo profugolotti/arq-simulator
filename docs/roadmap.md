@@ -1,13 +1,13 @@
 # Roadmap
 
-| Fase   | Contenuto                                                                                                                                                                                                                                                                            | Stato                        |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata                |
-| **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata                |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica                  |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica                  |
-| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | F5a in verifica, F5b da fare |
-| **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare                  |
+| Fase   | Contenuto                                                                                                                                                                                                                                                                            | Stato         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
+| **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
+| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
+| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
+| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
+| **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -265,6 +265,109 @@ raccomandazione indicata per ogni punto; le decisioni si prendono una domanda al
   esempi con jitter e riordino stanno nel gruppo TCP, non in quello del canale avanzato.
 - Scheda TCP nella spiegazione delle tecniche, con il diagramma di una fast retransmit; legenda
   con gli ACK in byte e "dup n"; intestazione dell'SVG esportato con MSS e RTO iniziale.
+
+## F5b: proposta (approvata il 14/12/2026)
+
+Controllo di flusso (rwnd) e di congestione (cwnd) sopra il TCP affidabile di F5a. Proposta, con la
+raccomandazione per ogni punto; le decisioni si prendono una domanda alla volta.
+
+1. **Da dove viene la congestione.** Oggi le perdite sono solo casuali o fatte dall'utente: cwnd
+   reagirebbe, ma la congestione non nascerebbe dal traffico. A: solo perdite casuali e manuali.
+   B: un **collo di bottiglia** con buffer limitato: la coda di trasmissione del sender (che il
+   canale ha già) accetta al più K segmenti in attesa, gli altri vengono scartati (tail drop).
+   Quando cwnd supera "capacità del tubo + K" si perde un segmento: il dente di sega nasce da solo
+   e si vede che più buffer significa RTT più lunghi. Raccomandato: B, con K regolabile (cursore
+   "Buffer del collo di bottiglia", solo per TCP); le perdite casuali restano. **Deciso (14/12):
+   B, collo di bottiglia con buffer limitato.**
+2. **Come si sceglie l'algoritmo.** A: un menu "Controllo di congestione" nei parametri di TCP con
+   Nessuno (la finestra fissa di F5a), Tahoe, Reno. B: tre voci nel menu dei protocolli (TCP, TCP
+   Tahoe, TCP Reno). Raccomandato: A; i link senza il nuovo parametro valgono "Nessuno", così gli
+   esempi e i link di F5a restano identici. Il confronto Tahoe/Reno con le stesse perdite si fa
+   cambiando il menu, come Go-Back-N/Selective Repeat. **Deciso (14/12): A, menu "Controllo di congestione" nei
+   parametri di TCP; senza il parametro nel link vale "Nessuno".**
+3. **Unità di cwnd e ssthresh.** In segmenti (MSS), con frazioni in congestion avoidance
+   (+1/cwnd per ACK, si inviano i segmenti interi), come Kurose; i byte nel suggerimento.
+   cwnd iniziale 1 MSS (i TCP di oggi partono da 10, RFC 6928: lo si dice nel suggerimento),
+   ssthresh iniziale = buffer del receiver. Raccomandato: sì. **Deciso (14/12): A, in segmenti con frazioni, cwnd
+   iniziale 1 MSS, ssthresh iniziale = buffer del receiver.**
+4. **Tahoe e Reno secondo la macchina a stati di Kurose.** Tahoe: a ogni perdita (timeout o
+   3 duplicati) ssthresh = cwnd/2, cwnd = 1, slow start. Reno: al timeout come Tahoe; ai
+   3 duplicati ssthresh = cwnd/2, cwnd = ssthresh + 3 e **fast recovery** (+1 per ogni altro
+   duplicato, cwnd = ssthresh al primo ACK nuovo). NewReno (ACK parziali) e SACK restano in F6.
+   Raccomandato: sì; la regola di F5a "dopo una ritrasmissione di snd_una i duplicati non
+   ritrasmettono più" resta. **Deciso (14/12): A, macchina a stati del Kurose con fast recovery
+   di Reno; NewReno e SACK in F6.** **Deciso (14/12, dopo il passo 2): al timeout si ritrasmette solo
+   snd_una, come nella macchina del Kurose. Con il collo di bottiglia lo slow start può perdere
+   più segmenti di fila e ogni buco dopo il primo costa un timeout: l'esempio del dente di sega
+   usa parametri misurati (per esempio a = 1,5, buffer 8, K = 3: 4 fast retransmit, nessun
+   timeout); la soluzione vera (NewReno, SACK) resta in F6.**
+5. **rwnd e lettura dell'applicazione.** Oggi il receiver consegna subito, quindi rwnd sarebbe
+   sempre il buffer intero e il controllo di flusso non si vedrebbe. Proposta: il cursore N
+   diventa "Buffer del receiver (segmenti)" (come deciso in F5a) e un nuovo cursore "Lettura
+   dell'applicazione" (segmenti al secondo, oppure "subito"). rwnd = buffer − byte ricevuti e non
+   ancora letti; ogni ACK la porta. Raccomandato: sì, con "subito" come valore iniziale. **Deciso (14/12): A, cursori "Buffer del receiver
+   (segmenti)" e "Lettura dell'applicazione" (iniziale: subito).**
+6. **Finestra zero e persist timer.** Con rwnd = 0 il sender si ferma; se l'ACK che riapre la
+   finestra si perde, i due aspettano per sempre. A: persist timer che invia una sonda (il
+   segmento successivo; il receiver lo scarta se non c'è posto e risponde con la rwnd attuale).
+   B: niente persist timer, ma niente perdita degli ACK di aggiornamento. Raccomandato: A, è un
+   classico da verifica. **Deciso (14/12): A, persist timer con sonda di un segmento,
+   intervallo che raddoppia.**
+7. **Finestra del sender = min(cwnd, rwnd).** Il riquadro della finestra mostra la finestra
+   effettiva con l'etichetta "min(cwnd 4, rwnd 8) = 4"; accanto al sender cwnd, ssthresh e lo
+   stato (slow start, congestion avoidance, fast recovery). Al receiver un nuovo stato delle
+   caselle: "ricevuto, non ancora letto dall'applicazione". Raccomandato: sì. **Deciso (14/12):
+   A, riquadro unico con "min(cwnd, rwnd)", cwnd, ssthresh e fase accanto al sender, rwnd
+   accanto al receiver, nuovo stato "ricevuto, non letto" nelle caselle.**
+
+8. **rwnd nell'ACK.** A: sulla pastiglia ("400 w300"), più larga. B: solo nel suggerimento, nel
+   registro e nel diagramma. Raccomandato: B quando la lettura è "subito" (rwnd sempre piena),
+   A quando l'applicazione legge più lentamente. **Deciso (14/12): rwnd sulla pastiglia solo con
+   lettura più lenta di "subito"; sempre nel suggerimento, nel registro e nel diagramma.**
+9. **Grafico di cwnd.** Una terza vista "cwnd" accanto a Finestre e Diagramma: cwnd e ssthresh
+   nel tempo, rwnd tratteggiata, i timeout e le fast retransmit segnati, le fasi colorate.
+   Esportabile in SVG come il diagramma. Raccomandato: sì, attiva solo con Tahoe o Reno. **Deciso
+   (14/12): A, terza vista "cwnd" con il tempo in secondi, esportabile in SVG.**
+10. **Statistiche.** L'U teorico N / (1 + 2a) non vale più con una finestra che cambia. A: al suo
+    posto "cwnd media" e "Throughput" (segmenti al secondo, contro la capacità 1/T_tx). B: lasciare
+    U teorico calcolato con la finestra massima. Raccomandato: A, solo con Tahoe o Reno. **Deciso
+    (14/12): con Tahoe o Reno "U teorico" diventa "cwnd media" (media nel tempo); "Utilizzo
+    misurato" resta (è già il throughput sulla capacità); due contatori nuovi: "Scartati dal
+    buffer" (collo di bottiglia, separati dai "Persi" casuali) e "Fast retransmit". Senza
+    controllo di congestione le statistiche restano quelle di F5a.** **Deciso (14/12, alla
+    revisione del passo 3): anche con "Nessuno", "Scartati dal buffer" compare quando la coda
+    del collo di bottiglia è limitata, e con la lettura lenta "U teorico" diventa "finestra
+    media" (media nel tempo di min(N, rwnd)). I link di F5a non hanno questi parametri: per loro
+    non cambia nulla.**
+11. **Esempi** (gruppo TCP): slow start e congestion avoidance fino alla prima perdita; dente di
+    sega con il collo di bottiglia; Tahoe contro Reno con la stessa perdita; applicazione lenta
+    e finestra zero, con la sonda del persist timer. **Deciso (14/12): questi quattro; niente esempio sul buffer
+    grande (bufferbloat). Tahoe contro Reno: stessa perdita programmata, il testo invita a
+    cambiare il menu. Finestra zero: l'ACK che riapre la finestra è eliminato con un guasto
+    programmato.**
+12. **Test e ordine di lavoro** come in F5a: 1) protocollo e test (scenari con cwnd e ssthresh
+    calcolati a mano, Tahoe e Reno, finestra zero e sonda; proprietà: consegna completa,
+    segmenti in volo ≤ min(cwnd, rwnd), cwnd ≥ 1; link di F5a e golden invariati; mutation
+    check); 2) interfaccia e grafico, poi pausa per la revisione; 3) esempi, scheda e
+    documentazione, giro completo di palette, inglese ed e2e. **Deciso (14/12): quattro passi. 1) canale: collo di
+    bottiglia con tail drop e test (link e golden invariati); 2) protocollo: cwnd Tahoe/Reno,
+    rwnd con lettura dell'applicazione, persist timer, test, proprietà e mutation check; breve
+    resoconto senza fermarsi; 3) interfaccia e grafico, poi pausa per la revisione; 4) esempi,
+    scheda, documentazione e giro completo.**
+
+**Revisione del passo 3 (14/12):** ACK di TCP in verticale e più piccoli; caselle del sender in
+attesa di ACK gialle e riscontrate dentro la finestra verdi (solo Selective Repeat), "ricevuto,
+non letto" di TCP rosa; con un esempio aperto Ricomincia ripete lo stesso seme, e chiudere il
+riquadro toglie anche le azioni dell'esempio; nel diagramma le etichette lunghe finiscono con
+"…" (testo intero nel suggerimento) e "w" solo con la lettura lenta; con TCP un riquadro con le
+variabili di sender e receiver, che toglie alle code 4 caselle.
+
+**Passo 4 (14/12):** quattro esempi con parametri misurati: Tahoe con n = 10, a = 2,5, K = 3
+(slow start, congestion avoidance, due perdite, nessun timeout); Reno con n = 10, a = 2, K = 4
+(tre denti in due minuti); Tahoe contro Reno con il segmento 1200 eliminato (n = 16, a = 3);
+finestra zero con n = 4, a = 3, lettura 1 ogni 2 s e l'aggiornamento eliminato (`xa3.2.500`).
+Nella scheda TCP della spiegazione la sezione "Controllo di flusso e di congestione" con i suoi
+quattro "Prova tu".
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

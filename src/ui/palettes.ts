@@ -26,6 +26,22 @@ export interface Palette {
   accentInk: string;
   warnBg: string;
   warnBorder: string;
+  /** Sender: inviato, in attesa di ACK (giallo): sono questi a bloccare la finestra. */
+  pending: string;
+  pendingBorder: string;
+  pendingInk: string;
+  /** Sender: riscontrato ma ancora dentro la finestra (Selective Repeat, fuori ordine; verde). */
+  confirmed: string;
+  confirmedBorder: string;
+  confirmedInk: string;
+  /** TCP: segmento ricevuto in ordine ma non ancora letto dall'applicazione. */
+  unread: string;
+  unreadBorder: string;
+  unreadInk: string;
+  /** Grafico di cwnd: fasce delle fasi (slow start, congestion avoidance, fast recovery). */
+  phaseSs: string;
+  phaseCa: string;
+  phaseFr: string;
 }
 
 export type PaletteId = 'rame' | 'indaco' | 'notte' | 'contrasto';
@@ -58,6 +74,18 @@ export const palettes: Record<PaletteId, Palette> = {
     accentInk: '#FFFFFF',
     warnBg: '#FBF0DC',
     warnBorder: '#D9A54A',
+    pending: '#F5D77E',
+    pendingBorder: '#8C6A00',
+    pendingInk: '#3D2E00',
+    confirmed: '#C4E4C1',
+    confirmedBorder: '#2F7A34',
+    confirmedInk: '#173D1A',
+    unread: '#F2D0DD',
+    unreadBorder: '#9C3F66',
+    unreadInk: '#4D1A30',
+    phaseSs: '#E1EAF0',
+    phaseCa: '#E6EFDC',
+    phaseFr: '#F5DDD2',
   },
   indaco: {
     bg: '#F3F4FA',
@@ -86,6 +114,18 @@ export const palettes: Record<PaletteId, Palette> = {
     accentInk: '#FFFFFF',
     warnBg: '#FFF3E0',
     warnBorder: '#E0A040',
+    pending: '#F6DC8C',
+    pendingBorder: '#8A6600',
+    pendingInk: '#3B2C00',
+    confirmed: '#C9EBD2',
+    confirmedBorder: '#2A7A47',
+    confirmedInk: '#15412A',
+    unread: '#F5D3E1',
+    unreadBorder: '#A03D69',
+    unreadInk: '#4E1832',
+    phaseSs: '#E3E5F7',
+    phaseCa: '#DFF0E9',
+    phaseFr: '#F8E0D6',
   },
   notte: {
     bg: '#0F1318',
@@ -114,6 +154,18 @@ export const palettes: Record<PaletteId, Palette> = {
     accentInk: '#0F1318',
     warnBg: '#2B2416',
     warnBorder: '#B8862E',
+    pending: '#5A4A14',
+    pendingBorder: '#E8C24F',
+    pendingInk: '#FFEBB0',
+    confirmed: '#1F4A2C',
+    confirmedBorder: '#5FCB7E',
+    confirmedInk: '#C8F2D3',
+    unread: '#4E2238',
+    unreadBorder: '#F08DB8',
+    unreadInk: '#FFD6E8',
+    phaseSs: '#1C2733',
+    phaseCa: '#1C2B23',
+    phaseFr: '#33231C',
   },
   contrasto: {
     bg: '#000000',
@@ -142,6 +194,18 @@ export const palettes: Record<PaletteId, Palette> = {
     accentInk: '#000000',
     warnBg: '#000000',
     warnBorder: '#FFD400',
+    pending: '#FF9E00',
+    pendingBorder: '#FF9E00',
+    pendingInk: '#000000',
+    confirmed: '#00E676',
+    confirmedBorder: '#00E676',
+    confirmedInk: '#000000',
+    unread: '#FF8AC8',
+    unreadBorder: '#FF8AC8',
+    unreadInk: '#000000',
+    phaseSs: '#00203F',
+    phaseCa: '#002A12',
+    phaseFr: '#3A1D00',
   },
 };
 

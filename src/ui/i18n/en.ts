@@ -18,7 +18,7 @@ export const en: Messages = {
   'palette.indaco': 'Indigo & coral',
   'palette.notte': 'Night',
   'palette.contrasto': 'High contrast',
-  'tip.play': 'Start or stop the flow of time (space bar)',
+  'tip.play': 'Play or pause the flow of time (space bar)',
   'tip.step': 'Runs only the next event, then stops (right arrow)',
   'tip.reset':
     'Restart with the same parameters: random losses change, unless there are recorded actions (then everything repeats identically)',
@@ -40,6 +40,8 @@ export const en: Messages = {
   'legend.s.blocked': 'Outside the window: not sendable yet',
   'legend.s.usable': 'In the window, not sent yet',
   'legend.s.sent': 'Sent, waiting for the ACK',
+  'legend.s.confirmed':
+    'Acknowledged out of order: stays in the window until the earlier ACKs arrive',
   'legend.s.acked': 'Acknowledged',
   'legend.r.outside': 'Outside the receive window',
   'legend.r.expected': 'Expected (in the receive window)',
@@ -101,8 +103,9 @@ export const en: Messages = {
   'params.seqBits.help': 'Sequence numbers 0…{max}',
   'params.window': 'Window N',
   'params.window.help': 'Safe maximum: {safe}',
-  'params.window.tcp': 'Window N (segments)',
-  'params.window.tcp.help': '{n} segments of {mss} bytes = {bytes} bytes',
+  'params.window.tcp': 'Receiver buffer (segments)',
+  'params.window.tcp.help':
+    '{n} segments of {mss} bytes = {bytes} bytes: the largest receive window',
   'params.seqBits.tcp':
     'TCP: 32-bit numbers that count bytes. Here the first byte is 0; in real TCP the initial number (ISN) is random.',
   'params.timeout.tcp': 'Initial RTO',
@@ -217,8 +220,22 @@ export const en: Messages = {
   'trace.sender.rttKarn': 'no RTT sample: the ACK covers retransmitted segment #{abs} (Karn)',
   'trace.sender.rtoBackoff': 'backoff: RTO doubles to {rto} ms',
   'trace.receiver.tcpDuplicate': 'DATA seq {seq} already received (#{abs}): discarded',
-  'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte)',
+  'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte) with window {win} bytes',
+  'trace.sender.slowStart': 'loss: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
+  'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
+  'trace.sender.fastRecovery':
+    'Reno: ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
+  'trace.sender.fastRecoveryEnd': 'new ACK: fast recovery ends, cwnd = ssthresh = {cwnd}',
+  'trace.sender.windowUpdate': 'ACK {seq} updates the window: rwnd = {rwnd} segments',
+  'trace.sender.zeroWindow': 'rwnd = 0: the sender stops and starts the persist timer ({rto} ms)',
+  'trace.sender.persistProbe': 'persist timer: probe DATA seq {seq} (#{abs})',
+  'trace.sender.windowOpen': 'the window reopens: rwnd = {rwnd} segments',
+  'trace.sender.probeAck': 'ACK {seq} with rwnd = 0: the window is still closed',
+  'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer full, discarded',
+  'trace.receiver.windowUpdate':
+    'the application has read: sends ACK {ack} with window {win} bytes',
   'event.lost': '{kind} seq {seq} lost',
+  'event.overflow': '{kind} seq {seq} discarded: bottleneck queue full',
   'event.dropped': '{kind} seq {seq} deleted by the user',
   'event.faster': '{kind} seq {seq} sped up',
   'event.slower': '{kind} seq {seq} slowed down',
@@ -372,6 +389,8 @@ export const en: Messages = {
   'dg.note.receiver.duplicate': '{seq} duplicate',
   'dg.note.receiver.outOfOrder': '{seq} discarded',
   'dg.note.receiver.outOfWindow': '{seq} out of window',
+  'dg.note.receiver.full': '{seq} buffer full',
+  'dg.note.receiver.windowUpdate': 'read: rwnd {rwnd}',
   'dg.note.receiver.deliver': 'delivers #{from}…#{last}',
   'dg.wrongShort': 'wrong delivery',
   'dg.note.wrongDelivery': 'WRONG DELIVERY: {payload} instead of {expected}',
@@ -384,6 +403,7 @@ export const en: Messages = {
   'dg.tip.timerStopped': 'Timer: started at t = {start} s, stopped at t = {stop} s by the ACK',
   'dg.tip.timerRestarted': 'Timer: started at t = {start} s, restarted at t = {stop} s',
   'dg.win.expected': 'expected {seq}',
+  'dg.win.zero': '[ ] zero window',
   'dg.head.sWin': 'Window',
   'dg.head.rWin': 'Window',
   'dg.explain.seq':
@@ -417,7 +437,7 @@ export const en: Messages = {
   'ex.close': 'Close the example explanation',
   'ph.try.open': '▶ See the example',
   'ex.done':
-    'End of the example: the simulation is paused so you can study it. Press Start to go on.',
+    'End of the example: the simulation is paused so you can study it. Press Play to go on.',
   'ex.saw-distanza.title': 'Stop-and-Wait: how much distance matters',
   'ex.saw-distanza.text':
     'With a = 1 the sender transmits for a third of the cycle: theoretical U 33 %. Set Distance (in frames) to 12 in the Parameters panel: the frame takes an ever smaller part of the cycle and U drops to 4 %.',
@@ -503,4 +523,89 @@ export const en: Messages = {
     'No losses, but the channel randomly delays 30 % of the segments and ACKs. Segment 300 is late: 400, 500 and 600 arrive first, and their 3 duplicate ACK 300s trigger a fast retransmit. The original 300 still arrives, so the retransmission is useless: the receiver discards it. This is why TCP waits for 3 duplicates and not 1: a little reordering must not be enough.',
   'dg.header.tcp':
     '{protocol} · MSS = {mss} bytes · N = {n} · a = {a} · initial RTO {to} s · data loss {ld} · ACK loss {la}',
+  'view.cwnd': 'cwnd',
+  'params.cc': 'Congestion control',
+  'params.cc.none': 'None (fixed window)',
+  'params.cc.tahoe': 'Tahoe',
+  'params.cc.reno': 'Reno',
+  'params.cc.help':
+    "None: the window stays N. Tahoe: every loss sets cwnd back to 1. Reno: after 3 duplicate ACKs it halves and continues with fast recovery. cwnd starts at 1 segment (today's TCPs start at 10, RFC 6928).",
+  'params.read': 'Application reading',
+  'params.read.now': 'immediate',
+  'params.read.perSec': '{r} segm./s',
+  'params.read.every': '1 every {s} s',
+  'params.read.help.now':
+    'The application reads every segment as soon as it arrives: rwnd stays the whole buffer.',
+  'params.read.help':
+    'Segments stay in the buffer until the application reads them: rwnd = buffer − unread. At rwnd 0 the sender stops and the persist timer starts.',
+  'params.bottleneck': 'Bottleneck buffer',
+  'params.bottleneck.none': 'unlimited',
+  'params.bottleneck.help.none':
+    "The sender's transmit queue has no limit: the only losses are the random ones.",
+  'params.bottleneck.help':
+    'At most {k} segments in the transmit queue: the extra ones are discarded (tail drop). More buffer means longer RTTs.',
+  'phase.slowStart': 'slow start',
+  'phase.congestionAvoidance': 'congestion avoidance',
+  'phase.fastRecovery': 'fast recovery',
+  'stage.window.cc': 'window (segments) = min(cwnd {cwnd}, rwnd {rwnd}) = {w}',
+  'stage.window.rwnd': 'window (segments) = min(N {n}, rwnd {rwnd}) = {w}',
+  'stage.senderInfo.cc': 'cwnd {cwnd}\nssthresh {ssthresh}\nphase {phase}',
+  'stage.persist': 'persist timer',
+  'stage.receiverInfo.rwnd': 'rcv_nxt {nxt}\nrwnd {rwnd} segm.',
+  'stage.overflow': 'queue full: discarded',
+  'frame.rwnd': ', window {w} bytes',
+  'frame.probe': ', persist timer probe',
+  'stats.cwndAvg': 'Average cwnd',
+  'stats.cwndAvg.unit': 'segments',
+  'stats.cwndAvg.tip':
+    'Time average of the congestion window: with a changing window N / (1 + 2a) no longer applies.',
+  'stats.overflow': 'Discarded by buffer',
+  'stats.overflow.tip':
+    'Segments discarded by the full bottleneck queue (not counted among the lost ones).',
+  'stats.fastRetx': 'Fast retransmit',
+  'stats.fastRetx.tip':
+    'Retransmissions made at the third duplicate ACK, without waiting for the timeout.',
+  'legend.r.unread': 'Received in order, not yet read by the application',
+  'legend.f.overflow': 'Discarded by the full bottleneck queue',
+  'legend.f.probe': 'Persist timer probe (zero window)',
+  'legend.t.persist': 'Persist timer: with rwnd 0, a probe leaves when it expires',
+  'dg.persist': 'persist',
+  'dg.tip.persist': 'Persist timer expired: a probe leaves',
+  'cw.label': 'Chart of cwnd, ssthresh and rwnd over time',
+  'cw.axisTime': 't (s)',
+  'cw.axisSegments': 'segments',
+  'cw.timeout': 'timeout',
+  'cw.fastRetransmit': 'fast retransmit',
+  'cw.header':
+    'TCP {cc} · receiver buffer {n} segments · a = {a} · bottleneck {q} · reading {read} · average cwnd {avg}',
+  'stats.windowAvg': 'Average window',
+  'stats.windowAvg.tip':
+    'Time average of the sender window, min(N, rwnd): with a slow application N / (1 + 2a) no longer applies.',
+  'ex.tcp-slow-start.title': 'TCP Tahoe: slow start and congestion avoidance',
+  'ex.tcp-slow-start.text':
+    'Watch the cwnd view. At first cwnd = 1 and grows by 1 for every new ACK, so it doubles every RTT: this is slow start. The first time it stops at the receiver buffer (10 segments, the initial ssthresh). The bottleneck queues at most 3 segments: when too many arrive, one is discarded (Discarded by buffer) and 3 duplicate ACKs come back. Tahoe sets ssthresh = cwnd/2 and restarts from cwnd = 1: slow start up to ssthresh, then growth becomes linear, about 1 segment per RTT (congestion avoidance), until the next loss.',
+  'ex.tcp-dente-di-sega.title': 'TCP Reno: the sawtooth',
+  'ex.tcp-dente-di-sega.text':
+    'Two minutes with Reno and a bottleneck that queues 4 segments. Each time the queue fills up a segment is discarded and 3 duplicate ACKs arrive: Reno sets ssthresh = cwnd/2, retransmits (fast retransmit) and enters fast recovery with cwnd = ssthresh + 3; at the first new ACK cwnd drops to ssthresh, without going back to 1. Then it grows linearly again until the queue is full: this is the sawtooth (additive increase, multiplicative decrease). No timeouts. Try Tahoe in the Congestion control menu and compare average cwnd and Measured utilization.',
+  'ex.tcp-tahoe-reno.title': 'TCP: Tahoe versus Reno, same loss',
+  'ex.tcp-tahoe-reno.text':
+    'No bottleneck: only segment 1200 is lost, deleted on purpose. The sender notices from the 3 duplicate ACKs, when cwnd has already reached 13. With Reno: ssthresh = 6.5, fast recovery and, at the first new ACK, congestion avoidance from 6.5. Note Delivered at the pause, then choose Tahoe in the Congestion control menu: the simulation restarts with the same loss, but cwnd goes back to 1 and climbs again in slow start. At the pause Tahoe has delivered fewer segments.',
+  'ex.tcp-finestra-zero.title': 'TCP: slow application and zero window',
+  'ex.tcp-finestra-zero.text':
+    'Receiver buffer of 4 segments; the application reads one segment every 2 s. Segments received and not yet read fill the buffer: rwnd drops to 0 and ACK 400 w0 stops the sender. When the application reads, the receiver announces that the window has reopened (ACK 400 w100), but this ACK is deleted: the sender waits, and so does the receiver. The sender’s persist timer expires and sends a probe, segment 400: the receiver now has room, accepts it and the ACK reopens the window. Without the persist timer the two would wait forever.',
+  'ph.cc.title': 'Flow and congestion control',
+  'ph.tcp.flow':
+    'Flow control: in every ACK the receiver announces how much free room its buffer has (rwnd, the receive window), so the sender does not fill it faster than the application reads. With rwnd = 0 the sender stops; the persist timer sends a probe now and then, because the ACK that reopens the window could be lost.',
+  'ph.tcp.cwnd':
+    'Congestion control: the sender also keeps cwnd, an estimate of how much traffic the network can take, and sends at most min(cwnd, rwnd) segments. Slow start: cwnd starts at 1 segment and grows by 1 for every new ACK, i.e. it doubles every RTT, up to ssthresh. Congestion avoidance: above ssthresh it grows by about 1 segment per RTT. A loss is the sign that the network is congested.',
+  'ph.tcp.tahoeReno':
+    'At every loss ssthresh = cwnd/2. Tahoe always restarts from cwnd = 1. Reno, with 3 duplicate ACKs, retransmits and does fast recovery (cwnd = ssthresh + 3), then resumes from ssthresh: this gives the sawtooth. On a timeout Reno too goes back to 1.',
+  'ph.tcp.cc.try1':
+    'With Tahoe and a bottleneck, watch cwnd grow in slow start, then in congestion avoidance.',
+  'ph.tcp.cc.try2': 'With Reno the same situation lasts two minutes: the sawtooth.',
+  'ph.tcp.cc.try3':
+    'The same scheduled loss with Reno and with Tahoe: compare the delivered segments.',
+  'ph.tcp.cc.try4':
+    'The application reads slowly: the window goes to zero and the persist timer is needed.',
+  'dg.header.flow': 'congestion control {cc} · bottleneck {q} · reading {read}',
 };

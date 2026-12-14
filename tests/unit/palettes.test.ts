@@ -13,6 +13,9 @@ describe.each(paletteIds)('palette %s', (id) => {
     ['testo su riscontrato', p.ackedInk, p.acked],
     ['testo su consegnato', p.deliveredInk, p.delivered],
     ['testo su pulsante principale', p.accentInk, p.accent],
+    ['testo su ricevuto non letto', p.unreadInk, p.unread],
+    ['testo su inviato in attesa', p.pendingInk, p.pending],
+    ['testo su riscontrato nella finestra', p.confirmedInk, p.confirmed],
   ])('%s: contrasto ≥ 4.5', (_, fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
@@ -23,8 +26,26 @@ describe.each(paletteIds)('palette %s', (id) => {
     ['timer sulla traccia', p.timer, p.track],
     ['perdita sullo sfondo', p.lost, p.surface],
     ['numero di casella non inviabile', p.emptyInk, p.surface],
+    ['bordo di ricevuto non letto sullo sfondo', p.unreadBorder, p.surface],
+    ['bordo di inviato in attesa sullo sfondo', p.pendingBorder, p.surface],
+    ['bordo di riscontrato nella finestra sullo sfondo', p.confirmedBorder, p.surface],
+    ...(['phaseSs', 'phaseCa', 'phaseFr'] as const).flatMap((ph): [string, string, string][] => [
+      [`cwnd sulla fascia ${ph}`, p.data, p[ph]],
+      [`ssthresh sulla fascia ${ph}`, p.ack, p[ph]],
+      [`testo sulla fascia ${ph}`, p.ink, p[ph]],
+    ]),
   ])('%s: contrasto grafico ≥ 3', (_, fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('le tre fasce del grafico di cwnd si distinguono dallo sfondo e fra loro', () => {
+    const bands = [p.phaseSs, p.phaseCa, p.phaseFr];
+    expect(new Set([...bands, p.surface]).size).toBe(4);
+  });
+
+  it('in attesa, riscontrato nella finestra e non letto hanno colori diversi', () => {
+    const fills = [p.pending, p.confirmed, p.unread, p.surface];
+    expect(new Set(fills).size).toBe(fills.length);
   });
 
   it('dati e ACK differiscono anche per luminosità', () => {

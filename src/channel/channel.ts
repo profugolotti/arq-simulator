@@ -22,6 +22,12 @@ export interface ChannelConfig {
   reorder?: number;
   /** Probabilità che il canale consegni anche una copia del frame (dati o ACK) [0, 1]. */
   duplicate?: number;
+  /**
+   * Collo di bottiglia: quanti frame dati del sender possono attendere in coda di trasmissione
+   * (oltre a quello che sta trasmettendo). Un frame che troverebbe la coda piena viene scartato
+   * (tail drop). undefined = coda illimitata.
+   */
+  bottleneckBuffer?: number;
 }
 
 /** Jitter massimo (frazione del ritardo di propagazione). */
@@ -74,6 +80,8 @@ export interface Flight {
   readonly attempt: number;
   /** true per la copia creata dal canale (duplicazione): stessa identità dell'originale. */
   readonly copy?: boolean;
+  /** true se il frame è stato scartato perché la coda del collo di bottiglia era piena. */
+  readonly overflow?: boolean;
   /** true se il canale ha ritardato il frame (riordino). */
   readonly reordered?: boolean;
   /** Istante in cui il primo bit entra nel canale. */
@@ -126,6 +134,7 @@ export class Channel {
   transmit(from: Side, frame: Frame, column: number): Flight {
     const now = this.scheduler.now;
     const { propagationDelay } = this.config;
+    if (this.queueFull(from, frame)) return this.discard(from, frame, column);
     const transmissionTime =
       frame.kind === 'ack'
         ? (this.config.ackTransmissionTime ?? this.config.transmissionTime)
@@ -133,9 +142,7 @@ export class Channel {
     const txStart = Math.max(now, this.busyUntil[from]);
     const txEnd = txStart + transmissionTime;
     this.busyUntil[from] = txEnd;
-    const key = `${from}|${frame.kind}|${column}`;
-    const attempt = (this.attempts.get(key) ?? 0) + 1;
-    this.attempts.set(key, attempt);
+    const attempt = this.nextAttempt(from, frame, column);
     const c = this.config;
     // identità del frame: la sua sorte dipende solo dal seme e da questa, non dall'ordine degli
     // invii, così con lo stesso seme Go-Back-N e Selective Repeat subiscono gli stessi guasti
@@ -191,6 +198,58 @@ export class Channel {
         this.launch(copy, copy.arriveAt - txEnd, false, this.rng.fork([...identity, 4]));
       }
     }
+    return flight;
+  }
+
+  /** Numero della trasmissione (1 = prima) di questo tipo di frame per questa colonna. */
+  private nextAttempt(from: Side, frame: Frame, column: number): number {
+    const key = `${from}|${frame.kind}|${column}`;
+    const attempt = (this.attempts.get(key) ?? 0) + 1;
+    this.attempts.set(key, attempt);
+    return attempt;
+  }
+
+  /** Frame dati del sender in coda, cioè che non hanno ancora iniziato la trasmissione. */
+  queued(from: Side): number {
+    const now = this.scheduler.now;
+    let n = 0;
+    for (const { flight } of this.live.values()) {
+      if (flight.from === from && !flight.copy && flight.txStart > now) n++;
+    }
+    return n;
+  }
+
+  /** true se il frame dati del sender dovrebbe attendere e la coda del collo di bottiglia è piena. */
+  private queueFull(from: Side, frame: Frame): boolean {
+    const k = this.config.bottleneckBuffer;
+    if (k === undefined || from !== 'sender' || frame.kind !== 'data') return false;
+    // con la linea libera il frame trasmette subito e non entra in coda
+    return this.busyUntil[from] > this.scheduler.now && this.queued(from) >= k;
+  }
+
+  /**
+   * Tail drop: il frame non entra nel canale. Non occupa la linea, non usa il generatore casuale
+   * (la sorte degli altri frame non cambia) e non consuma i guasti programmati. Sparisce subito,
+   * ma in un evento a parte: il protocollo non viene richiamato mentre sta ancora inviando.
+   */
+  private discard(from: Side, frame: Frame, column: number): Flight {
+    const now = this.scheduler.now;
+    const flight: Flight = {
+      id: this.nextId++,
+      frame,
+      from,
+      column,
+      attempt: this.nextAttempt(from, frame, column),
+      overflow: true,
+      txStart: now,
+      txEnd: now,
+      arriveAt: now,
+      lossAt: now,
+      status: 'flying',
+    };
+    const handle = this.scheduler.schedule(now, () => this.finish(flight, 'lost'));
+    this.live.set(flight.id, { flight, handle });
+    this.hooks.onSent(flight);
     return flight;
   }
 

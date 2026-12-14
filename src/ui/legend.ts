@@ -1,5 +1,5 @@
 import type { ProtocolId } from '../core';
-import { ACK, ackPill, G } from './geometry';
+import { ACK, ackPill, G, VACK } from './geometry';
 
 /** Altezza di un frame dati nei campioni della legenda. */
 const FRAME_H = 44;
@@ -73,10 +73,33 @@ const dupAck = (seq: number, dupCount?: number) => {
   });
 };
 
-const timer = (perFrame: boolean) =>
+/** TCP: ACK verticale, testo ruotato (come nell'area di simulazione). */
+const vAck = (seq: number, dupCount?: number) => {
+  const dup = dupCount !== undefined;
+  const a = ackPill(seq, dup, dupCount, true);
+  return swatch(a.w, a.h, (svg) => {
+    const g = shape(svg, `flight f-ack vertical${dup ? ' f-dup' : ''}`, a.w, a.h, VACK.w / 2, '');
+    const t = g.querySelector('text')!;
+    t.setAttribute('y', String(a.h / 2));
+    t.setAttribute('transform', `rotate(-90 ${a.w / 2} ${a.h / 2})`);
+    t.append(String(seq));
+    if (dup) {
+      const s = document.createElementNS(NS, 'tspan');
+      s.setAttribute('class', 'dup');
+      s.setAttribute('dx', '3');
+      s.textContent = a.dupText;
+      t.append(s);
+    }
+  });
+};
+
+const timer = (perFrame: boolean, persist = false) =>
   swatch(40, 40, (svg) => {
     const g = document.createElementNS(NS, 'g');
-    g.setAttribute('class', `timer ${perFrame ? 'timer-frame' : 'timer-window'}`);
+    g.setAttribute(
+      'class',
+      `timer ${perFrame ? 'timer-frame' : 'timer-window'}${persist ? ' timer-persist' : ''}`,
+    );
     const r = perFrame ? 9 : 17;
     g.setAttribute('transform', 'translate(20 20)');
     const track = document.createElementNS(NS, 'circle');
@@ -122,7 +145,13 @@ function section(title: string, rows: [SVGSVGElement | null, string][]): HTMLEle
 }
 
 /** Contenuto della legenda per il protocollo in uso (gli stati assenti non vengono mostrati). */
-export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLElement[] {
+export function buildLegend(
+  t: Tr,
+  protocol: ProtocolId,
+  copies = false,
+  /** TCP F5b: lettura lenta dell'applicazione, collo di bottiglia. */
+  flow: { unread?: boolean; bottleneck?: boolean } = {},
+): HTMLElement[] {
   const sr = protocol === 'sr';
   // anche il receiver TCP conserva i segmenti fuori ordine
   const tcp = protocol === 'tcp';
@@ -132,6 +161,7 @@ export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLEl
     [slot('r-expected'), t('legend.r.expected')],
   ];
   if (buffers) receiverRows.push([slot('r-buffered'), t('legend.r.buffered')]);
+  if (tcp && flow.unread) receiverRows.push([slot('r-unread'), t('legend.r.unread')]);
   receiverRows.push(
     [slot('r-delivered'), t('legend.r.delivered')],
     [slot('r-error'), t('legend.r.error')],
@@ -141,6 +171,9 @@ export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLEl
       [slot('s-blocked'), t('legend.s.blocked')],
       [slot('s-usable'), t('legend.s.usable')],
       [slot('s-sent'), t('legend.s.sent')],
+      ...(protocol === 'sr'
+        ? ([[slot('s-confirmed'), t('legend.s.confirmed')]] as [SVGSVGElement, string][])
+        : []),
       [slot('s-acked'), t('legend.s.acked')],
     ]),
     section(t('legend.receiver'), receiverRows),
@@ -148,8 +181,8 @@ export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLEl
       [frame('f-data'), t('legend.f.data')],
       ...(tcp
         ? ([
-            [ack(300), t('legend.f.ack.tcp')],
-            [dupAck(300, 2), t('legend.f.dup.tcp')],
+            [vAck(300), t('legend.f.ack.tcp')],
+            [vAck(300, 2), t('legend.f.dup.tcp')],
           ] as [SVGSVGElement, string][])
         : ([
             [ack(1), t('legend.f.ack')],
@@ -157,10 +190,24 @@ export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLEl
           ] as [SVGSVGElement, string][])),
       [frame('f-data f-retx'), t('legend.f.retx')],
       [frame('f-data ghost ghost-lost', '3', true), t('legend.f.lost')],
+      ...(tcp && flow.bottleneck
+        ? [
+            [frame('f-data ghost ghost-overflow', '3', true), t('legend.f.overflow')] as [
+              SVGSVGElement,
+              string,
+            ],
+          ]
+        : []),
+      ...(tcp && flow.unread
+        ? [[frame('f-data f-probe'), t('legend.f.probe')] as [SVGSVGElement, string]]
+        : []),
       ...(copies ? [[frame('f-data f-copy'), t('legend.f.copy')] as [SVGSVGElement, string]] : []),
     ]),
     section(t('legend.timers'), [
       sr ? [timer(true), t('legend.t.frame')] : [timer(false), t('legend.t.window')],
+      ...(tcp && flow.unread
+        ? [[timer(false, true), t('legend.t.persist')] as [SVGSVGElement, string]]
+        : []),
       [windowFrame(), t('legend.w')],
     ]),
     section(t('legend.interaction'), [

@@ -33,6 +33,8 @@ export interface DiagramContext {
   modulus: number;
   /** Solo TCP: dimensione del segmento; le finestre si scrivono in byte. */
   mss?: number;
+  /** Solo TCP con la lettura lenta: gli ACK mostrano la finestra annunciata ("w300"). */
+  ackWindow?: boolean;
 }
 
 /** Livelli di zoom (px per secondo); il terzo è quello iniziale. */
@@ -44,13 +46,13 @@ const FONT = 11;
 const LINE = 13;
 
 /** Colore da un token della palette: variabile CSS nella pagina, valore esplicito nel file. */
-type Painter = (token: keyof Palette) => string;
-const cssVar: Painter = (token) =>
+export type Painter = (token: keyof Palette) => string;
+export const cssVar: Painter = (token) =>
   `var(--${token.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())})`;
 
 type Props = Record<string, string | number>;
 
-class Draw {
+export class Draw {
   constructor(
     private readonly color: Painter,
     /** Nel file esportato si usano attributi di presentazione, nella pagina lo stile. */
@@ -111,13 +113,17 @@ interface Columns {
 /** Larghezza stimata di un'etichetta di finestra con `size` numeri di sequenza. */
 const winWidth = (size: number) => (size > 8 ? 70 : 14 + size * 14);
 
+/** Spazio riservato alle etichette della finestra del receiver, a destra. */
+const rWinWidth = (ctx: DiagramContext) =>
+  ctx.receiverWindow === 1 || ctx.mss ? 70 : winWidth(ctx.receiverWindow);
+
 function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
   const ruler = 40;
   const sWin = 54;
   const lanesRight = sWin + (ctx.mss ? 90 : winWidth(ctx.window)) + 40;
   const xs = lanesRight + 64;
   const rWin = width - 8;
-  const rWinW = ctx.receiverWindow === 1 || ctx.mss ? 70 : winWidth(ctx.receiverWindow);
+  const rWinW = rWinWidth(ctx);
   const xr = Math.max(xs + 160, rWin - rWinW - 130);
   return {
     width,
@@ -132,12 +138,25 @@ function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
   };
 }
 
-const frameText = (f: DiagramFrame, t: Tr) =>
-  f.kind === 'data'
+const frameText = (f: DiagramFrame, ctx: DiagramContext) => {
+  const t = ctx.t;
+  return f.kind === 'data'
     ? t('dg.data', { seq: f.seq })
-    : f.dupCount !== undefined
-      ? t('dg.ackDupN', { seq: f.seq, n: f.dupCount })
-      : t(f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq });
+    : (f.dupCount !== undefined
+        ? t('dg.ackDupN', { seq: f.seq, n: f.dupCount })
+        : t(f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq })) +
+        // TCP con la lettura lenta: la finestra annunciata, in byte come nell'intestazione
+        (ctx.ackWindow && f.window !== undefined ? ` w${f.window}` : '');
+};
+
+/** Larghezza media di un carattere delle etichette (11 px, proporzionale). */
+const CHAR_W = 6.4;
+
+/** Taglia un'etichetta che supera `width` px, con i puntini di sospensione. */
+export function ellipsize(text: string, width: number): string {
+  const max = Math.max(1, Math.floor(width / CHAR_W));
+  return text.length <= max ? text : text.slice(0, max - 1).trimEnd() + '…';
+}
 
 /** Simbolo dell'esito di un arrivo al receiver, sull'asse del receiver. */
 type Outcome = { mark: string; color: keyof Palette; explain: MessageKey };
@@ -148,6 +167,7 @@ const OUTCOME: Partial<Record<DiagramNote['code'], Outcome>> = {
   'receiver.tcpDuplicate': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfOrder': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfWindow': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
+  'receiver.full': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
 };
 
 /**
@@ -188,9 +208,11 @@ function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
         (f.copy ? t('frame.copy') : '')
       : t('frame.ack', { seq: f.seq }) +
         (f.dup ? t('frame.dup') : '') +
+        (f.window !== undefined ? t('frame.rwnd', { w: f.window }) : '') +
         (f.copy ? t('frame.copy') : ''),
     t('dg.tip.sent', { t: s(f.txStart) }),
   ];
+  if (f.probe) parts.splice(1, 0, t('frame.probe'));
   if (f.end && f.end.t <= now) parts.push(t(`dg.tip.${f.end.reason}`, { t: s(f.end.t) }));
   return parts.join(' · ');
 }
@@ -214,10 +236,11 @@ export function timeoutLanes(
   const laneEnd: Time[] = [];
   const out: { tm: DiagramTimer; lane: number }[] = [];
   for (const tm of timers) {
-    if (tm.end?.reason !== 'timeout' || tm.end.t > now) continue;
+    const end = tm.end;
+    if (!end || (end.reason !== 'timeout' && end.reason !== 'persist') || end.t > now) continue;
     let lane = laneEnd.findIndex((e) => e <= tm.start);
     if (lane < 0) lane = laneEnd.length;
-    laneEnd[lane] = tm.end.t;
+    laneEnd[lane] = end.t;
     out.push({ tm, lane });
   }
   return out;
@@ -227,7 +250,10 @@ export function timeoutLanes(
 function frameTimer(model: DiagramModel, f: DiagramFrame): DiagramTimer | undefined {
   return model.timers.find(
     (tm) =>
-      tm.column === f.column && Math.abs(tm.start - f.txEnd) < 0.5 && tm.end?.reason !== 'timeout',
+      tm.column === f.column &&
+      Math.abs(tm.start - f.txEnd) < 0.5 &&
+      tm.end?.reason !== 'timeout' &&
+      tm.end?.reason !== 'persist',
   );
 }
 
@@ -304,11 +330,15 @@ function drawRange(
     const stop = tm.end!.t;
     const gt = d.el('g', g, {});
     drawTimer(d, gt, x, y(tm.start), y(stop), Math.max(2, col.laneW - 3));
-    d.text(gt, x - 8, y(stop) + 4, t('dg.timeout'), 'end', {
+    const persist = tm.end!.reason === 'persist';
+    d.text(gt, x - 8, y(stop) + 4, t(persist ? 'dg.persist' : 'dg.timeout'), 'end', {
       fill: d.c('timer'),
       'font-weight': 700,
     });
-    if (live) d.el('title', gt, {}).textContent = t('dg.tip.timer', { abs: tm.column });
+    if (live)
+      d.el('title', gt, {}).textContent = t(persist ? 'dg.tip.persist' : 'dg.tip.timer', {
+        abs: tm.column,
+      });
   }
 
   // frame: parallelogrammi (dati) e linee (ACK di lunghezza zero)
@@ -401,14 +431,14 @@ function drawRange(
       leftLabels.push({
         frame: f,
         y: mid,
-        text: frameText(f, t),
+        text: frameText(f, ctx),
         tip: [
           tooltip(f, now, ctx),
           t('dg.explain.seq', { max: ctx.modulus - 1 }),
           ...(f.retx ? [t('dg.explain.retx')] : []),
         ].join('\n'),
       });
-    } else rightItems.push({ t: f.txStart, text: frameText(f, t), dup: f.dup });
+    } else rightItems.push({ t: f.txStart, text: frameText(f, ctx), dup: f.dup });
   }
 
   // etichette dei frame dati a sinistra dell'asse del sender
@@ -477,9 +507,13 @@ function drawRange(
         'font-size': 13,
       });
     }
-    if (r.text.length) d.text(gr, col.xr + 24, r.at, r.text.join(' · '), 'start');
+    // non oltre l'inizio della colonna delle finestre: il testo intero è nel suggerimento
+    const full = r.text.join(' · ');
+    const shown = ellipsize(full, col.rWin - rWinWidth(ctx) - 8 - (col.xr + 24));
+    if (r.text.length) d.text(gr, col.xr + 24, r.at, shown, 'start');
     if (live) {
       const lines = [
+        ...(shown !== full ? [full] : []),
         r.tip.join(' · '),
         ...(r.explain ? [t(r.explain)] : []),
         ...(r.text.length ? [t(r.dup ? 'dg.explain.ackDup' : 'dg.explain.ack')] : []),
@@ -504,14 +538,16 @@ function drawRange(
       model.windows
         .filter((w) => w.side === side && w.t >= from && w.t <= end)
         .map((w) => {
-          const size = side === 'sender' ? ctx.window : ctx.receiverWindow;
+          const size = side === 'sender' ? (w.size ?? ctx.window) : ctx.receiverWindow;
           const mss = ctx.mss;
           // TCP: finestra del sender in byte (primo…ultimo segmento), del receiver rcv_nxt
           const text =
             mss !== undefined
               ? side === 'receiver'
                 ? t('dg.win.expected', { seq: (w.base * mss) % ctx.modulus })
-                : `[${(w.base * mss) % ctx.modulus}…${((w.base + size - 1) * mss) % ctx.modulus}]`
+                : size === 0
+                  ? t('dg.win.zero')
+                  : `[${(w.base * mss) % ctx.modulus}…${((w.base + size - 1) * mss) % ctx.modulus}]`
               : size === 1 && side === 'receiver'
                 ? t('dg.win.expected', { seq: w.base % ctx.modulus })
                 : seqWindow(w.base, size, ctx.modulus);

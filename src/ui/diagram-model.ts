@@ -1,3 +1,4 @@
+import { MSS } from '../core/protocols/tcp';
 /**
  * Modello del diagramma spazio-tempo: dagli eventi della simulazione ricava frame, timer, note e
  * finestre. Funzioni pure, senza DOM: il disegno sta in diagram.ts.
@@ -23,6 +24,10 @@ export interface DiagramFrame {
   dupCount?: number;
   /** Copia creata dal canale (duplicazione). */
   copy: boolean;
+  /** Solo ACK TCP: finestra annunciata (byte). */
+  window?: number;
+  /** Solo DATA TCP: sonda del persist timer. */
+  probe?: boolean;
   /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
   sentAt: Time;
   txStart: Time;
@@ -37,8 +42,11 @@ export interface DiagramTimer {
   lane: number;
   column: number;
   start: Time;
-  /** Fine: fermato da un ACK, scaduto, o sostituito da un nuovo avvio con lo stesso id. */
-  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' };
+  /**
+   * Fine: fermato da un ACK, scaduto, o sostituito da un nuovo avvio con lo stesso id.
+   * 'persist': scadenza del persist timer di TCP (non è un timeout di ritrasmissione).
+   */
+  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' | 'persist' };
 }
 
 export interface DiagramNote {
@@ -53,6 +61,8 @@ export interface WindowMark {
   side: Side;
   /** Primo indice assoluto della finestra. */
   base: number;
+  /** TCP F5b: ampiezza della finestra del sender in quell'istante, min(cwnd, rwnd). */
+  size?: number;
 }
 
 export class DiagramModel {
@@ -63,6 +73,8 @@ export class DiagramModel {
     { t: 0, side: 'sender', base: 0 },
     { t: 0, side: 'receiver', base: 0 },
   ];
+  /** true dopo il primo ACK di TCP: il receiver si segue con rcv_nxt, non con le consegne. */
+  private tcpReceiver = false;
   /** Cresce a ogni evento che cambia il disegno: chi disegna ridisegna solo se cambia. */
   version = 0;
 
@@ -85,6 +97,8 @@ export class DiagramModel {
           retx: f.frame.retransmission === true,
           dup: f.frame.duplicate === true,
           ...(f.frame.dupCount !== undefined && { dupCount: f.frame.dupCount }),
+          ...(f.frame.window !== undefined && { window: f.frame.window }),
+          ...(f.frame.probe && { probe: true }),
           copy: f.copy === true,
           sentAt: e.t,
           txStart: f.txStart,
@@ -137,19 +151,42 @@ export class DiagramModel {
         this.close(e.id, e.t, 'stopped');
         break;
       case 'timeout':
-        this.close(e.id, e.t, 'timeout');
+        this.close(e.id, e.t, e.kind === 'persist' ? 'persist' : 'timeout');
         break;
+      case 'flow': {
+        // TCP: la finestra del sender cambia ampiezza anche senza scorrere (cwnd, rwnd)
+        const last = this.windows.filter((w) => w.side === 'sender').at(-1)!;
+        if (last.size === e.flow.window) return;
+        if (last.t === e.t) last.size = e.flow.window;
+        else this.windows.push({ t: e.t, side: 'sender', base: last.base, size: e.flow.window });
+        break;
+      }
       case 'trace':
         if (e.code === 'sender.windowSlide' && e.params.to !== undefined) {
-          this.windows.push({ t: e.t, side: 'sender', base: e.params.to });
+          const size = this.windows.filter((w) => w.side === 'sender').at(-1)?.size;
+          this.windows.push({
+            t: e.t,
+            side: 'sender',
+            base: e.params.to,
+            ...(size !== undefined && { size }),
+          });
         } else if (e.side === 'receiver') {
+          // TCP: il prossimo atteso è rcv_nxt dell'ACK, anche se l'applicazione non ha ancora letto
+          if (e.code === 'receiver.sendAck' && e.params.ack !== undefined) {
+            this.tcpReceiver = true;
+            // un ACK duplicato non sposta rcv_nxt: nessuna nuova etichetta
+            const base = e.params.ack / MSS;
+            const last = this.windows.filter((w) => w.side === 'receiver').at(-1);
+            if (last?.base !== base) this.windows.push({ t: e.t, side: 'receiver', base });
+          }
           this.notes.push({ t: e.t, side: 'receiver', code: e.code, params: e.params });
         } else return;
         break;
       case 'delivered':
         // le consegne sono sempre in ordine: il prossimo atteso è il numero di consegne fatte
         this.delivered++;
-        this.windows.push({ t: e.t, side: 'receiver', base: this.delivered });
+        if (!this.tcpReceiver)
+          this.windows.push({ t: e.t, side: 'receiver', base: this.delivered });
         if (!e.correct) {
           this.notes.push({
             t: e.t,

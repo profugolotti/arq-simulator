@@ -13,7 +13,9 @@ import { createRng } from './rng';
 import { ACTION_FACTOR, type ScenarioAction } from './scenario';
 import { type EventHandle, Scheduler } from './scheduler';
 import type {
+  CongestionControl,
   EndpointContext,
+  FlowView,
   ProtocolConfig,
   ProtocolId,
   ReceiverProtocol,
@@ -24,6 +26,7 @@ import type {
   Time,
   TraceCode,
   TraceParams,
+  TimerKind,
 } from './types';
 
 export interface SimConfig {
@@ -40,6 +43,10 @@ export interface SimConfig {
   ratePerMinute: number;
   /** Se definito, il livello applicativo smette di generare dopo questo numero di messaggi. */
   totalMessages?: number;
+  /** Solo TCP: controllo di congestione (assente = 'none', la finestra fissa di F5a). */
+  congestion?: CongestionControl;
+  /** Solo TCP: segmenti al secondo letti dall'applicazione del receiver (assente = "subito"). */
+  readRate?: number;
 }
 
 export interface TimerInfo {
@@ -47,6 +54,8 @@ export interface TimerInfo {
   start: Time;
   deadline: Time;
   column: number;
+  /** Solo per il persist timer di TCP; assente = timer di ritrasmissione. */
+  kind?: 'persist';
 }
 
 export interface Stats {
@@ -54,6 +63,8 @@ export interface Stats {
   retransmissions: number;
   acksSent: number;
   lost: number;
+  /** "Scartati dal buffer": frame dati scartati dal collo di bottiglia (coda piena), non in `lost`. */
+  overflow: number;
   dropped: number;
   timeouts: number;
   delivered: number;
@@ -68,6 +79,8 @@ export interface Stats {
   retransmittedArrived: number;
   /** "Arrivati più volte": frame dati arrivati al receiver per una colonna già arrivata. */
   multipleArrivals: number;
+  /** TCP: fast retransmit eseguite (terzo ACK duplicato). */
+  fastRetransmits: number;
 }
 
 /** Evento della simulazione: alimenta la UI, il registro eventi e i test. */
@@ -79,9 +92,11 @@ export type SimEvent =
   | { type: 'frame-retimed'; t: Time; flight: Flight; factor?: number }
   | { type: 'timer-started'; t: Time; timer: TimerInfo }
   | { type: 'timer-stopped'; t: Time; id: string }
-  | { type: 'timeout'; t: Time; id: string }
+  | { type: 'timeout'; t: Time; id: string; kind?: 'persist' }
   | { type: 'delivered'; t: Time; payload: number; expected: number; correct: boolean }
-  | { type: 'trace'; t: Time; side: Side; code: TraceCode; params: TraceParams };
+  | { type: 'trace'; t: Time; side: Side; code: TraceCode; params: TraceParams }
+  /** TCP: è cambiato lo stato del controllo di flusso o di congestione del sender. */
+  | { type: 'flow'; t: Time; flow: FlowView };
 
 export interface Snapshot {
   now: Time;
@@ -181,6 +196,7 @@ export class Simulation {
     retransmissions: 0,
     acksSent: 0,
     lost: 0,
+    overflow: 0,
     dropped: 0,
     timeouts: 0,
     delivered: 0,
@@ -188,7 +204,12 @@ export class Simulation {
     copies: 0,
     retransmittedArrived: 0,
     multipleArrivals: 0,
+    fastRetransmits: 0,
   };
+  /** Lettura dell'applicazione del receiver in corso (TCP con lettura lenta). */
+  private readHandle: EventHandle | null = null;
+  /** Ultimo stato del controllo di flusso emesso (per emettere solo i cambiamenti). */
+  private lastFlow = '';
   /** Per colonna dati: ultima trasmissione inviata, prima arrivata, ritrasmissioni già arrivate. */
   private readonly columns = new Map<number, { sent: number; arrived?: number; useless: number }>();
 
@@ -203,6 +224,8 @@ export class Simulation {
       seqBits: this.config.seqBits,
       window: this.config.window,
       timeout: this.config.timeout,
+      ...(this.config.congestion ? { congestion: this.config.congestion } : {}),
+      ...(this.config.readRate !== undefined ? { readRate: this.config.readRate } : {}),
     };
     this.channel = new Channel(
       this.scheduler,
@@ -223,13 +246,16 @@ export class Simulation {
         onArrive: (f) => {
           this.emit({ type: 'frame-arrived', t: this.now, flight: { ...f } });
           if (f.from === 'sender') this.countArrived(f);
-          if (f.from === 'sender') this.receiver.onFrame(f.frame);
-          else this.sender.onFrame(f.frame);
+          if (f.from === 'sender') {
+            this.receiver.onFrame(f.frame);
+            this.scheduleRead();
+          } else this.sender.onFrame(f.frame);
           this.pump();
         },
         onLost: (f) => {
           // una copia persa non toglie nulla: i frame persi restano quelli trasmessi
-          if (!f.copy) this.stats.lost++;
+          if (f.overflow) this.stats.overflow++;
+          else if (!f.copy) this.stats.lost++;
           this.emit({ type: 'frame-lost', t: this.now, flight: { ...f } });
         },
         onDropped: (f) => {
@@ -248,6 +274,7 @@ export class Simulation {
     const d = protocols[this.config.protocol];
     this.sender = d.createSender(this.context('sender'), this.protocolCfg);
     this.receiver = d.createReceiver(this.context('receiver'), this.protocolCfg);
+    this.checkFlow();
   }
 
   get now(): Time {
@@ -312,6 +339,26 @@ export class Simulation {
   setTimeout(timeout: Time): void {
     this.config.timeout = timeout;
     this.protocolCfg.timeout = timeout;
+  }
+
+  /**
+   * TCP: nuovo ritmo di lettura dell'applicazione (segmenti al secondo; undefined = "subito").
+   * La lettura in corso finisce al ritmo vecchio; con "subito" si legge tutto adesso.
+   */
+  setReadRate(rate: number | undefined): void {
+    if (rate === undefined) {
+      delete this.protocolCfg.readRate;
+      delete this.config.readRate;
+      this.scheduler.cancel(this.readHandle);
+      this.readHandle = null;
+      while (this.receiver.read?.()) {
+        /* legge tutto il buffer */
+      }
+    } else {
+      this.protocolCfg.readRate = rate;
+      this.config.readRate = rate;
+      this.scheduleRead();
+    }
   }
 
   /** Modifica il canale: vale per i frame inviati da ora in poi. */
@@ -390,10 +437,18 @@ export class Simulation {
     return this.scheduler.peekTime();
   }
 
-  /** Nessun messaggio in attesa, niente in volo, tutto riscontrato. */
+  /** Nessun messaggio in attesa, niente in volo, tutto riscontrato e letto, nessun timer attivo. */
   isIdle(): boolean {
     const s = this.sender.view();
-    return this.backlog === 0 && s.base === s.nextSeq && this.channel.inFlight === 0;
+    const r = this.receiver.view();
+    return (
+      this.backlog === 0 &&
+      s.base === s.nextSeq &&
+      this.channel.inFlight === 0 &&
+      (r.read === undefined || r.read >= r.base) &&
+      // TCP: il persist timer può restare attivo con tutto riscontrato e la finestra a zero
+      this.timers.size === 0
+    );
   }
 
   /** Avanza finché la simulazione è ferma (generazione automatica esclusa) o fino a `maxTime`. */
@@ -443,6 +498,29 @@ export class Simulation {
     c.useless = value;
   }
 
+  /** L'applicazione del receiver legge un segmento ogni 1/readRate secondi, se ce n'è uno. */
+  private scheduleRead(): void {
+    const rate = this.protocolCfg.readRate;
+    if (rate === undefined || this.readHandle || !this.receiver.read) return;
+    const r = this.receiver.view();
+    if (r.read === undefined || r.read >= r.base) return;
+    this.readHandle = this.scheduler.after(1000 / rate, () => {
+      this.readHandle = null;
+      this.receiver.read?.();
+      this.scheduleRead();
+    });
+  }
+
+  /** Emette lo stato del controllo di flusso e di congestione quando cambia (solo TCP). */
+  private checkFlow(): void {
+    const flow = this.sender.view().flow;
+    if (!flow) return;
+    const key = JSON.stringify(flow);
+    if (key === this.lastFlow) return;
+    this.lastFlow = key;
+    this.emit({ type: 'flow', t: this.now, flow });
+  }
+
   private scheduleAuto(delay: Time): void {
     this.autoHandle = this.scheduler.after(delay, () => {
       this.lastAutoAt = this.now;
@@ -470,6 +548,7 @@ export class Simulation {
       this.backlog--;
       this.sender.accept(this.generated - this.backlog - 1);
     }
+    this.checkFlow();
   }
 
   private emit(event: SimEvent): void {
@@ -483,16 +562,24 @@ export class Simulation {
       send: (frame, column) => {
         this.channel.transmit(side, frame, column);
       },
-      startTimer: (id, duration, column) => {
+      startTimer: (id, duration, column, kind: TimerKind = 'retransmit') => {
         const old = this.timers.get(id);
         if (old) this.scheduler.cancel(old.handle);
         // il timer parte quando il frame è uscito dalla stazione, non quando entra in coda
         const start = Math.max(this.now, this.channel.lastTxEnd(side, column) ?? this.now);
-        const info: TimerInfo = { id, start, deadline: start + duration, column };
+        const persist = kind === 'persist';
+        const info: TimerInfo = {
+          id,
+          start,
+          deadline: start + duration,
+          column,
+          ...(persist ? { kind } : {}),
+        };
         const handle = this.scheduler.schedule(start + duration, () => {
           this.timers.delete(id);
-          this.stats.timeouts++;
-          this.emit({ type: 'timeout', t: this.now, id });
+          // la scadenza del persist timer non è un timeout di ritrasmissione
+          if (!persist) this.stats.timeouts++;
+          this.emit({ type: 'timeout', t: this.now, id, ...(persist ? { kind } : {}) });
           this.sender.onTimeout(id);
           this.pump();
         });
@@ -513,7 +600,10 @@ export class Simulation {
         if (!correct) this.stats.deliveryErrors++;
         this.emit({ type: 'delivered', t: this.now, payload, expected, correct });
       },
-      trace: (code, params = {}) => this.emit({ type: 'trace', t: this.now, side, code, params }),
+      trace: (code, params = {}) => {
+        if (code === 'sender.fastRetransmit') this.stats.fastRetransmits++;
+        this.emit({ type: 'trace', t: this.now, side, code, params });
+      },
     };
   }
 }

@@ -127,18 +127,22 @@ export function setupTabs(
       onChange?.(i);
     });
     tab.addEventListener('keydown', (e) => {
-      const last = tabs.length - 1;
-      const next =
+      // le schede nascoste (per esempio "cwnd" senza Tahoe o Reno) si saltano
+      const shown = tabs.map((_, j) => j).filter((j) => !tabs[j]!.hidden);
+      const at = shown.indexOf(i);
+      const last = shown.length - 1;
+      const pos =
         e.key === 'ArrowRight'
-          ? (i + 1) % tabs.length
+          ? (at + 1) % shown.length
           : e.key === 'ArrowLeft'
-            ? (i + last) % tabs.length
+            ? (at + last) % shown.length
             : e.key === 'Home'
               ? 0
               : e.key === 'End'
                 ? last
                 : -1;
-      if (next < 0) return;
+      if (pos < 0) return;
+      const next = shown[pos]!;
       e.preventDefault();
       select(next, true);
       onChange?.(next);

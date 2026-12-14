@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import type { SimConfig, SimEvent } from '../../src/core';
+import { MSS } from '../../src/core/protocols/tcp';
+import { CwndModel } from '../../src/ui/cwnd-chart';
+import { DiagramModel } from '../../src/ui/diagram-model';
+import { formatEvent } from '../../src/ui/format';
+import { dictionaries } from '../../src/ui/i18n';
+import { dropData, makeSim } from '../helpers';
+
+/**
+ * I testi del registro e del diagramma si cercano per codice di traccia: una chiave mancante
+ * fa fallire la traduzione solo quando l'evento capita. Qui si fanno capitare tutti quelli di TCP.
+ */
+function runs(): SimEvent[][] {
+  const tcp = (cfg: Partial<SimConfig>, setup: (s: ReturnType<typeof makeSim>) => void) => {
+    const sim = makeSim({ protocol: 'tcp', ...cfg });
+    setup(sim);
+    sim.runUntilIdle();
+    return sim.log;
+  };
+  return [
+    // F5a: fast retransmit, timeout, ACK duplicati, riordino e copie
+    tcp({ window: 8 }, (s) => {
+      s.addFault(dropData(2));
+      s.addFault(dropData(7));
+      s.offer(8);
+    }),
+    tcp({ window: 8, seed: 3, channel: { reorder: 0.4, duplicate: 0.4 } as never }, (s) =>
+      s.offer(20),
+    ),
+    // F5b: Tahoe e Reno con il collo di bottiglia, timeout con cwnd
+    ...(['tahoe', 'reno'] as const).map((congestion) =>
+      tcp(
+        {
+          window: 16,
+          congestion,
+          channel: { transmissionTime: 300, bottleneckBuffer: 2 } as never,
+        },
+        (s) => s.offer(60),
+      ),
+    ),
+    // lettura lenta: aggiornamento perso, sonda rifiutata, sonda accettata
+    tcp({ window: 4, readRate: 1 }, (s) => {
+      s.addFault({ match: (f) => !!f.frame.windowUpdate, action: 'drop', once: true });
+      s.offer(8);
+    }),
+    tcp({ window: 2, readRate: 0.1, congestion: 'reno' }, (s) => s.offer(4)),
+  ];
+}
+
+describe('testi per ogni evento di TCP', () => {
+  const logs = runs();
+  const codes = new Set(
+    logs.flat().flatMap((e) => (e.type === 'trace' ? [`${e.side}|${e.code}`] : [])),
+  );
+
+  it('gli scenari toccano i percorsi nuovi di F5b', () => {
+    for (const c of [
+      'sender|sender.fastRecovery',
+      'sender|sender.slowStart',
+      'sender|sender.persistProbe',
+      'sender|sender.probeAck',
+      'receiver|receiver.full',
+      'receiver|receiver.windowUpdate',
+    ])
+      expect(codes).toContain(c);
+  });
+
+  it.each(['it', 'en'] as const)(
+    '%s: ogni codice ha il suo testo nel registro e nel diagramma',
+    (lang) => {
+      const d = dictionaries[lang] as Record<string, string>;
+      for (const c of codes) {
+        const code = c.split('|')[1]!;
+        expect(d[`trace.${code}`], code).toBeTypeOf('string');
+        if (code.startsWith('receiver.') && code !== 'receiver.sendAck')
+          expect(d[`dg.note.${code}`], code).toBeTypeOf('string');
+      }
+    },
+  );
+
+  it.each(['it', 'en'] as const)(
+    '%s: registro, diagramma e grafico accettano ogni evento',
+    (lang) => {
+      for (const log of logs) {
+        const diagram = new DiagramModel(1000);
+        const cwnd = new CwndModel();
+        for (const e of log) {
+          const entry = formatEvent(e, lang, MSS);
+          if (entry) expect(entry.text).not.toMatch(/\{\w+\}|undefined|NaN/);
+          diagram.push(e);
+          cwnd.push(e);
+        }
+      }
+    },
+  );
+});

@@ -2,19 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { dictionaries, translate } from '../../src/ui/i18n';
 import { formatPercent } from '../../src/ui/format';
 import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state';
+import { ellipsize } from '../../src/ui/diagram';
 import {
   ACK,
+  ackPill,
   CHANNEL,
   FRAME_GAP,
   flightBox,
   frameLength,
+  G,
   initialAnchor,
   PX_PER_MS,
   reanchor,
   receiverSlotState,
   senderSlotState,
+  SMALL_CHAR_W,
   TCP_LABEL_DIGITS,
   TCP_MAX_DISTANCE,
+  VACK,
   verticalSpace,
 } from '../../src/ui/geometry';
 import {
@@ -80,6 +85,22 @@ describe('stato nell’URL', () => {
     expect(plain).not.toMatch(/(^|&)(x|vista|es)=/);
     expect(decodeState('#es=<script>').example).toBeUndefined();
   });
+  it('TCP F5b nel link: controllo di congestione, lettura e collo di bottiglia solo se usati', () => {
+    const s = decodeState('#p=tcp&cc=r&rd=0.5&q=3');
+    expect(s.config).toMatchObject({ congestion: 'reno', readRate: 0.5 });
+    expect(s.config.channel.bottleneckBuffer).toBe(3);
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    // i link di F5a: Nessuno, lettura "subito", coda illimitata
+    const f5a = decodeState('#p=tcp&n=8');
+    expect(f5a.config.congestion).toBeUndefined();
+    expect(f5a.config.readRate).toBeUndefined();
+    expect(f5a.config.channel.bottleneckBuffer).toBeUndefined();
+    expect(encodeState(f5a)).not.toMatch(/(^|&)(cc|rd|q)=/);
+    expect(decodeState('#cc=x&rd=999&q=-4').config).toMatchObject({ readRate: 10 });
+    expect(decodeState('#q=-4').config.channel.bottleneckBuffer).toBe(0);
+    // un link senza i parametri non eredita quelli della base
+    expect(decodeState('#p=tcp', s).config.congestion).toBeUndefined();
+  });
   it('canale avanzato nel link: solo valori diversi da zero, entro i limiti', () => {
     const s = decodeState('#p=gbn&j=0.3&r=0.2&d=0.1');
     expect(s.config.channel).toMatchObject({ jitter: 0.3, reorder: 0.2, duplicate: 0.1 });
@@ -110,7 +131,7 @@ describe('geometria', () => {
     expect([2, 3, 4, 5, 6, 7].map((a) => senderSlotState(a, sv))).toEqual([
       'acked',
       'sent',
-      'acked',
+      'confirmed',
       'sent',
       'usable',
       'blocked',
@@ -121,6 +142,18 @@ describe('geometria', () => {
     expect([1, 2, 3, 4, 5].map((a) => receiverSlotState(a, rv, new Set([1])))).toEqual([
       'error',
       'delivered',
+      'expected',
+      'buffered',
+      'outside',
+    ]);
+  });
+  it('TCP con lettura lenta: ricevuti non letti, e il buffer parte dal primo non letto', () => {
+    // letti 0…1, ricevuti in ordine 2…3, buffer di 4 segmenti: 2…5, il 5 fuori ordine
+    const rv = { base: 4, window: 4, buffered: new Set([5]), read: 2 };
+    expect([1, 2, 3, 4, 5, 6].map((a) => receiverSlotState(a, rv, new Set()))).toEqual([
+      'delivered',
+      'unread',
+      'unread',
       'expected',
       'buffered',
       'outside',
@@ -290,5 +323,26 @@ describe('distanza massima per TCP', () => {
     expect(TCP_MAX_DISTANCE).toBe(6);
     expect(segment(TCP_MAX_DISTANCE)).toBeGreaterThanOrEqual(verticalSpace(TCP_LABEL_DIGITS));
     expect(segment(TCP_MAX_DISTANCE + DISTANCE.step)).toBeLessThan(verticalSpace(TCP_LABEL_DIGITS));
+  });
+});
+
+describe('pastiglia dell’ACK in verticale (TCP)', () => {
+  it('stretta come un segmento, alta quanto il testo', () => {
+    const a = ackPill('400', false, undefined, true);
+    const d = ackPill('400', true, 2, true);
+    expect(a.w).toBe(VACK.w);
+    expect(a.w).toBeLessThanOrEqual(G.frameW);
+    // "400 dup 2" è più lungo di "400"
+    expect(d.h).toBeGreaterThan(a.h);
+    expect(a.h).toBe(Math.round(3 * SMALL_CHAR_W + 2 * VACK.pad));
+  });
+});
+
+describe('diagramma: etichette troppo lunghe', () => {
+  it('si tagliano con i puntini di sospensione', () => {
+    expect(ellipsize('ACK 6000', 100)).toBe('ACK 6000');
+    const cut = ellipsize('ACK 6000 · ACK 6100 · ACK 6200', 100);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(Math.floor(100 / 6.4));
   });
 });

@@ -105,9 +105,19 @@ test('menu Esempi, riquadro "Cosa osservare" e "Prova tu"', async ({ page }) => 
   // il link riapre l'esempio con il suo riquadro
   await page.reload();
   await expect(note).toContainText('Go-Back-N: un frame perso');
+  // con l'esempio aperto Ricomincia lo ripete identico (stesso seme), per seguirlo passo passo
+  const seed = () => /[#&]s=(\d+)/.exec(page.url())?.[1];
+  const before = seed();
+  expect(before).toBeDefined();
+  await page.getByRole('button', { name: 'Ricomincia' }).click();
+  expect(seed()).toBe(before);
   await page.getByRole('button', { name: 'Chiudi la spiegazione dell’esempio' }).click();
   await expect(note).toBeHidden();
   expect(page.url()).not.toContain('es=');
+  // chiuso il riquadro (che toglie anche le azioni dell'esempio), Ricomincia cambia seme
+  await expect(page.locator('#scenario-clear')).toBeHidden();
+  await page.getByRole('button', { name: 'Ricomincia' }).click();
+  await expect.poll(seed).not.toBe(before);
 
   // "Prova tu" nella spiegazione delle tecniche apre l'esempio corrispondente
   await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
@@ -202,6 +212,9 @@ test('il seme: casuale all’apertura, dal link se c’è, nuovo con Ricomincia'
 
 test('lo stato si legge dal link', async ({ page }) => {
   await page.goto('/#p=sr&k=2&n=3&lang=it');
+  // i parametri solo-TCP non compaiono
+  await expect(page.getByLabel('Controllo di congestione')).toBeHidden();
+  await expect(page.locator('label[for=param-readRate]')).toBeHidden();
   await expect(page.getByLabel('Protocollo')).toHaveValue('sr');
   await expect(page.locator('#warning')).toContainText('Finestra non sicura');
   await expect(page.locator('#warning')).toHaveAttribute('title', /con k = 2 bit .* 0…3/);
@@ -477,7 +490,9 @@ test('TCP: 32 bit fissi, RTO iniziale, variabili in byte e niente avviso sulla f
   await expect(page.locator('#param-seqBits')).toBeDisabled();
   await expect(page.locator('label[for=param-seqBits] output')).toHaveText('32');
   await expect(page.locator('label[for=param-timeout]')).toContainText('RTO iniziale');
-  await expect(page.locator('label[for=param-window]')).toContainText('Finestra N (segmenti)');
+  await expect(page.locator('label[for=param-window]')).toContainText(
+    'Buffer del receiver (segmenti)',
+  );
   await expect(page.locator('#warning')).toBeHidden();
   await expect(page.locator('#sender-info')).toContainText('snd_una 0');
   await expect(page.locator('#receiver-info')).toContainText('rcv_nxt 0');
@@ -508,4 +523,30 @@ test('TCP: la spiegazione si apre sulla scheda TCP e "Prova tu" apre la fast ret
   await expect(page.locator('#example-done')).toBeVisible({ timeout: 30_000 });
   await expect(stat(page, 'Timeout')).toHaveText('0');
   await expect(stat(page, 'Ritrasmessi')).toContainText('1');
+});
+
+test('TCP F5b: "Prova tu" apre Tahoe contro Reno nella vista cwnd, cambiare il menu ripete la perdita', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // 32 s simulati: alla velocità massima bastano un paio di secondi
+  await page.goto('/#p=tcp&v=16');
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Controllo di flusso e di congestione' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Guarda l’esempio: TCP: Tahoe contro Reno/ }).click();
+  await expect(page.locator('#example-note')).toContainText('Tahoe contro Reno');
+  await expect(page.locator('#view-tab-cwnd')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#cwnd-host svg')).toBeVisible();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 40_000 });
+  await expect(stat(page, 'Fast retransmit')).toHaveText('1');
+  const reno = Number(await stat(page, 'Consegnati').innerText());
+  // Tahoe: stessa perdita (l'azione resta nello scenario), meno segmenti consegnati alla pausa
+  await page.getByLabel('Controllo di congestione').selectOption('tahoe');
+  await expect(page).toHaveURL(/cc=t/);
+  await expect(page).toHaveURL(/x=xd12/);
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 40_000 });
+  expect(Number(await stat(page, 'Consegnati').innerText())).toBeLessThan(reno);
 });

@@ -30,6 +30,12 @@ export interface Frame {
   duplicate?: boolean;
   /** Solo ack TCP duplicato: quante volte di fila il receiver ha ripetuto questo ACK (1, 2, 3…). */
   dupCount?: number;
+  /** Solo ack TCP: finestra di ricezione annunciata, rwnd, in byte. */
+  window?: number;
+  /** Solo ack TCP: aggiornamento della finestra (l'applicazione ha letto), non un riscontro nuovo. */
+  windowUpdate?: boolean;
+  /** Solo data TCP: sonda del persist timer, inviata con la finestra a zero. */
+  probe?: boolean;
 }
 
 /** Codici di traccia emessi dai protocolli; la UI li traduce (i18n). */
@@ -48,6 +54,15 @@ export type TraceCode =
   | 'sender.rttSample'
   | 'sender.rttKarn'
   | 'sender.rtoBackoff'
+  | 'sender.slowStart'
+  | 'sender.congestionAvoidance'
+  | 'sender.fastRecovery'
+  | 'sender.fastRecoveryEnd'
+  | 'sender.windowUpdate'
+  | 'sender.zeroWindow'
+  | 'sender.persistProbe'
+  | 'sender.windowOpen'
+  | 'sender.probeAck'
   | 'receiver.accept'
   | 'receiver.buffer'
   | 'receiver.duplicate'
@@ -55,6 +70,8 @@ export type TraceCode =
   | 'receiver.outOfWindow'
   | 'receiver.deliver'
   | 'receiver.tcpDuplicate'
+  | 'receiver.full'
+  | 'receiver.windowUpdate'
   | 'receiver.sendAck';
 
 export interface TraceParams {
@@ -72,7 +89,17 @@ export interface TraceParams {
   srtt?: number;
   rttvar?: number;
   rto?: number;
+  /** TCP F5b: finestra di congestione e soglia (segmenti), finestra di ricezione (segmenti). */
+  cwnd?: number;
+  ssthresh?: number;
+  rwnd?: number;
 }
+
+/** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe o Reno. */
+export type CongestionControl = 'none' | 'tahoe' | 'reno';
+
+/** Fase del controllo di congestione. */
+export type CongestionPhase = 'slowStart' | 'congestionAvoidance' | 'fastRecovery';
 
 /** Parametri del protocollo letti a ogni uso: `timeout` può cambiare a simulazione in corso. */
 export interface ProtocolConfig {
@@ -82,6 +109,13 @@ export interface ProtocolConfig {
   window: number;
   /** Timeout di ritrasmissione in ms. */
   timeout: Time;
+  /** Solo TCP: controllo di congestione (assente = 'none'). */
+  congestion?: CongestionControl;
+  /**
+   * Solo TCP: segmenti al secondo che l'applicazione del receiver legge dal buffer.
+   * Assente = "subito": ogni segmento in ordine viene consegnato appena arriva (come in F5a).
+   */
+  readRate?: number;
 }
 
 /** Ciò che un endpoint può fare: tutto passa dal motore, nessun accesso diretto al canale. */
@@ -89,12 +123,31 @@ export interface EndpointContext {
   now(): Time;
   /** Trasmette un frame. `column` è l'indice assoluto a cui il frame si riferisce (solo per il disegno). */
   send(frame: Frame, column: number): void;
-  /** Avvia (o riavvia) il timer `id`. */
-  startTimer(id: string, duration: Time, column: number): void;
+  /**
+   * Avvia (o riavvia) il timer `id`. `kind` 'persist' (TCP) non è un timer di ritrasmissione:
+   * la sua scadenza non conta fra i timeout.
+   */
+  startTimer(id: string, duration: Time, column: number, kind?: TimerKind): void;
   stopTimer(id: string): void;
   /** Solo receiver: consegna il payload al livello superiore. */
   deliver(payload: number): void;
   trace(code: TraceCode, params?: TraceParams): void;
+}
+
+export type TimerKind = 'retransmit' | 'persist';
+
+/** TCP: stato del controllo di flusso e di congestione (segmenti). */
+export interface FlowView {
+  /** Finestra annunciata dal receiver con l'ultimo ACK. */
+  rwnd: number;
+  /** Finestra effettiva: min(⌊cwnd⌋, rwnd); senza controllo di congestione vale min(N, rwnd). */
+  window: number;
+  /** Solo con Tahoe o Reno. */
+  cwnd?: number;
+  ssthresh?: number;
+  phase?: CongestionPhase;
+  /** true mentre il persist timer sonda una finestra a zero. */
+  persist: boolean;
 }
 
 export interface SenderView {
@@ -107,6 +160,8 @@ export interface SenderView {
   acked: ReadonlySet<number>;
   /** Solo TCP: stima dell'RTT (undefined prima della prima misura), RTO in vigore, ACK duplicati. */
   rtt?: { srtt?: number; rttvar?: number; rto: number; dupAcks: number };
+  /** Solo TCP: controllo di flusso e di congestione. */
+  flow?: FlowView;
 }
 
 export interface ReceiverView {
@@ -116,6 +171,13 @@ export interface ReceiverView {
   window: number;
   /** Indici ricevuti fuori ordine e conservati nel buffer (solo SR). */
   buffered: ReadonlySet<number>;
+  /**
+   * Solo TCP: primo indice non ancora letto dall'applicazione. Gli indici in [read, base) sono
+   * "ricevuti, non letti"; senza lettura lenta read = base.
+   */
+  read?: number;
+  /** Solo TCP: finestra di ricezione attuale (segmenti). */
+  rwnd?: number;
 }
 
 export interface SenderProtocol {
@@ -130,6 +192,11 @@ export interface SenderProtocol {
 
 export interface ReceiverProtocol {
   onFrame(frame: Frame): void;
+  /**
+   * Solo TCP con lettura lenta: l'applicazione legge (e riceve) il primo segmento non letto.
+   * Restituisce false se non c'è niente da leggere.
+   */
+  read?(): boolean;
   view(): ReceiverView;
 }
 

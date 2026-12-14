@@ -55,7 +55,8 @@ un evento `delivered` con `correct: false`.
 - **Karn**: nessuna misura se l'ACK copre un segmento ritrasmesso, anche non l'ultimo.
 - **Backoff**: a ogni timeout l'RTO raddoppia fino a `RTO_MAX` = 60 s; torna quello calcolato
   quando un ACK fa avanzare snd_una.
-- **Fast retransmit** al terzo ACK duplicato (`DUP_ACK_THRESHOLD`), senza fast recovery (F5b).
+- **Fast retransmit** al terzo ACK duplicato (`DUP_ACK_THRESHOLD`); la fast recovery c'è solo
+  con Reno (F5b).
   Dopo una ritrasmissione di snd_una (fast retransmit o timeout) i duplicati non ritrasmettono più
   finché un ACK nuovo non fa avanzare snd_una (la "recover" di NewReno). Il conteggio dei duplicati
   non si azzera al timeout, così coincide con il "dup n" del receiver.
@@ -63,6 +64,42 @@ un evento `delivered` con `correct: false`.
   snd_una in byte; i numeri nelle caselle e nei frame dati sono verticali; con TCP la distanza
   arriva al massimo a `TCP_MAX_DISTANCE` (= 6, ricavata dalla geometria: oltre, il numero di
   5 cifre non sta nel segmento in volo).
+
+## TCP: controllo di flusso e di congestione (F5b)
+
+Senza i parametri nuovi (`congestion`, `readRate`, `bottleneckBuffer`) TCP si comporta come in
+F5a: i link e i file di riferimento di `replay.test.ts` si ripetono identici.
+
+- **cwnd** (`congestion`: `'tahoe' | 'reno'`), in segmenti con frazioni, come nel Kurose:
+  parte da 1, ssthresh iniziale = buffer del receiver. Slow start +1 per ACK nuovo, congestion
+  avoidance +1/cwnd. A ogni perdita ssthresh = max(cwnd/2, `SSTHRESH_MIN` = 2). Tahoe: cwnd = 1 e
+  slow start. Reno: al terzo duplicato cwnd = ssthresh + 3 e fast recovery (+1 per duplicato, a
+  ssthresh al primo ACK nuovo); al timeout come Tahoe. Al timeout si ritrasmette solo snd_una:
+  con il collo di bottiglia lo slow start può perdere più segmenti di fila, e ogni buco dopo il
+  primo costa un timeout (NewReno e SACK in F6).
+- **rwnd**: il receiver conserva anche i segmenti in ordine non ancora letti; rwnd = readPtr + N −
+  rcv_nxt (il bordo destro non arretra mai) e viaggia in `Frame.window`, in byte. Un ACK con lo
+  stesso numero ma un'altra finestra non è un duplicato. La lettura dell'applicazione è un orologio
+  della `Simulation` (`readRate`, segmenti al secondo; `setReadRate`), che chiama
+  `ReceiverProtocol.read()`: con la finestra passata da 0 a più di 0 il receiver invia un ACK di
+  aggiornamento (`windowUpdate`).
+- **Finestra effettiva** = min(⌊cwnd⌋, rwnd), oppure min(N, rwnd) senza controllo di congestione.
+  `SenderView.flow` (`FlowView`) la espone con cwnd, ssthresh, fase e persist; la `Simulation`
+  emette un evento `flow` quando cambia.
+- **Persist timer** (`TimerKind` `'persist'`): con rwnd = 0 e nulla in volo parte con l'RTO e
+  raddoppia fino a 60 s. Alla scadenza il sender manda una sonda (`probe`), il segmento successivo
+  intero o snd_una; se il receiver non ha posto risponde con un ACK non duplicato con rwnd 0
+  (`receiver.full`). Una scadenza del persist timer non conta fra i timeout.
+- **Collo di bottiglia** (`ChannelConfig.bottleneckBuffer` = K): conta solo i segmenti del sender
+  in attesa nella coda di trasmissione. Un segmento che trova la linea occupata e K segmenti già in
+  coda è scartato subito (`Flight.overflow`): non occupa la linea, non usa il generatore casuale né
+  le regole di guasto, e nelle statistiche conta in `overflow`, non in `lost`.
+- **Interfaccia**: `CwndModel` (`src/ui/cwnd-chart.ts`, senza DOM) ricava dagli eventi `flow` e
+  `trace` la storia di cwnd, ssthresh e rwnd, le fasi e i segni di timeout e fast retransmit;
+  `CwndView` la disegna nella vista "cwnd" e `exportCwnd` la scrive in SVG. Le statistiche
+  sostituiscono "U teorico" con la media nel tempo di cwnd (Tahoe, Reno) o di min(N, rwnd)
+  (lettura lenta). Nella vista Finestre gli ACK di TCP sono pastiglie verticali (`ackLayoutOf`,
+  `markerHeight`) e le variabili delle stazioni stanno in un riquadro (`TCP_GUTTER`).
 
 ## Canale
 
@@ -128,7 +165,7 @@ compaia presto; i test controllano che avvenga.
 
 `SimEvent` (vedi `src/core/simulation.ts`): `frame-sent`, `frame-arrived`, `frame-lost`,
 `frame-dropped`, `frame-retimed`, `timer-started`, `timer-stopped`, `timeout`, `delivered`,
-`trace`. Tutti finiscono anche in `sim.log`, il registro strutturato esportabile.
+`trace` e, con TCP, `flow` (finestra effettiva, cwnd, ssthresh, fase). Tutti finiscono anche in `sim.log`, il registro strutturato esportabile.
 
 ## Diagramma spazio-tempo (F3b)
 
@@ -147,9 +184,13 @@ ricava frame, timer, note del receiver e posizioni delle finestre.
   Si disegnano solo i timer scaduti (in corsie che non si sovrappongono); gli altri compaiono
   passando con il mouse sull'etichetta del loro frame. Il disegno si rifà a ogni fotogramma,
   quindi l'etichetta sotto il mouse è uno stato di `DiagramView` e non un `:hover` del CSS.
-- Finestra del sender da `sender.windowSlide`; atteso del receiver = numero di consegne fatte.
+- Finestra del sender da `sender.windowSlide` (con TCP F5b la dimensione dagli eventi `flow`);
+  atteso del receiver = numero di consegne fatte, con TCP il numero dell'ACK inviato (solo quando
+  cambia, non a ogni duplicato).
   Le etichette le scrivono in numeri di sequenza (modulo 2^k), come le vede il protocollo; con
   TCP in byte (finestra del sender [primo…ultimo segmento], receiver "atteso rcv_nxt").
 
-`DiagramView` (`src/ui/diagram.ts`) disegna solo l'intervallo visibile; `exportDiagram` usa le
+Le etichette a destra del receiver si troncano con "…" prima della colonna delle finestre
+(`ellipsize`); il testo intero sta nel suggerimento. `DiagramView` (`src/ui/diagram.ts`) disegna
+solo l'intervallo visibile; `exportDiagram` usa le
 stesse funzioni su tutto l'intervallo 0…now, con i colori della palette scritti nel file.

@@ -19,6 +19,11 @@ import {
 import { paletteIds, type PaletteId } from './palettes';
 import type { Lang } from './i18n';
 
+/** Limiti dei parametri di TCP F5b letti dal link (segmenti al secondo, segmenti in coda). */
+export const READ_RATE_MIN = 0.05;
+export const READ_RATE_MAX = 10;
+export const BOTTLENECK_MAX = 64;
+
 /** Stato dell'interfaccia condivisibile via link (hash dell'URL). */
 export interface UiState {
   config: SimConfig;
@@ -27,7 +32,7 @@ export interface UiState {
   speed: number;
   /** Azioni dell'utente sui frame, ripetute a ogni "Ricomincia". */
   actions: ScenarioAction[];
-  view: 'windows' | 'diagram';
+  view: 'windows' | 'diagram' | 'cwnd';
   /** Esempio aperto dal menu Esempi: mostra il suo riquadro "Cosa osservare". */
   example?: string;
 }
@@ -80,8 +85,13 @@ export function encodeState(s: UiState): string {
   if ((ch.jitter ?? 0) > 0) q.set('j', String(ch.jitter));
   if ((ch.reorder ?? 0) > 0) q.set('r', String(ch.reorder));
   if ((ch.duplicate ?? 0) > 0) q.set('d', String(ch.duplicate));
+  // TCP F5b: solo se diversi da "Nessuno", "subito" e coda illimitata (link di F5a invariati)
+  if (c.congestion === 'tahoe' || c.congestion === 'reno') q.set('cc', c.congestion[0]!);
+  if (c.readRate !== undefined) q.set('rd', String(c.readRate));
+  if (ch.bottleneckBuffer !== undefined) q.set('q', String(ch.bottleneckBuffer));
   if (s.actions.length) q.set('x', encodeActions(s.actions));
   if (s.view === 'diagram') q.set('vista', 'd');
+  if (s.view === 'cwnd') q.set('vista', 'c');
   if (s.example) q.set('es', s.example);
   return q.toString();
 }
@@ -100,9 +110,21 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   const p = q.get('p') as ProtocolId | null;
   const pal = q.get('pal') as PaletteId | null;
   const lang = q.get('lang');
+  const cc = q.get('cc');
+  const congestion = cc === 't' ? 'tahoe' : cc === 'r' ? 'reno' : undefined;
+  const readRate = q.has('rd') ? num('rd', 1, READ_RATE_MIN, READ_RATE_MAX) : undefined;
+  const buffer = q.has('q') ? Math.round(num('q', 0, 0, BOTTLENECK_MAX)) : undefined;
+  // i valori di F5b vengono solo dal link: quelli della base non valgono
+  const rest: SimConfig = { ...c };
+  delete rest.congestion;
+  delete rest.readRate;
+  const channel = { ...c.channel };
+  delete channel.bottleneckBuffer;
   return {
     config: {
-      ...c,
+      ...rest,
+      ...(congestion ? { congestion } : {}),
+      ...(readRate !== undefined ? { readRate } : {}),
       protocol: p && protocolIds.includes(p) ? p : c.protocol,
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),
@@ -110,7 +132,8 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       timeout: num('to', q.has('a') ? autoTimeout(a) : c.timeout, 100, 120_000),
       seed: num('s', c.seed, 0, 2 ** 31),
       channel: {
-        ...c.channel,
+        ...channel,
+        ...(buffer !== undefined ? { bottleneckBuffer: buffer } : {}),
         transmissionTime: transmissionTimeFor(a),
         lossData: num('ld', c.channel.lossData, 0, 1),
         lossAck: num('la', c.channel.lossAck, 0, 1),
@@ -124,7 +147,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     // `lez=1` (modalità lezione, rimossa) nei link vecchi viene ignorato
     speed: num('v', base.speed, 0.25, 16),
     actions: decodeActions(q.get('x')),
-    view: q.get('vista') === 'd' ? 'diagram' : 'windows',
+    view: q.get('vista') === 'd' ? 'diagram' : q.get('vista') === 'c' ? 'cwnd' : 'windows',
     ...(/^[a-z0-9-]{1,40}$/.test(q.get('es') ?? '') ? { example: q.get('es')! } : {}),
   };
 }

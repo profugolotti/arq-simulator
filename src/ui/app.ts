@@ -21,7 +21,17 @@ import {
 import { MSS } from '../core/protocols/tcp';
 import type { Flight } from '../channel/channel';
 import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
-import { G, flightBox, initialAnchor, reanchor, TCP_MAX_DISTANCE, type Anchor } from './geometry';
+import {
+  G,
+  flightBox,
+  initialAnchor,
+  markerHeight,
+  OVERFLOW_BOX,
+  reanchor,
+  TCP_GUTTER,
+  TCP_MAX_DISTANCE,
+  type Anchor,
+} from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes } from './palettes';
 import { PalettePicker } from './palette-picker';
@@ -30,6 +40,7 @@ import { buildDistanceHelp } from './distance-help';
 import { buildProtocolHelp } from './protocol-help';
 import { EXAMPLES, exampleById, exampleText, exampleTitle } from './examples';
 import { DiagramModel } from './diagram-model';
+import { CwndModel, CwndView, exportCwnd } from './cwnd-chart';
 import {
   DiagramView,
   exportDiagram,
@@ -73,6 +84,8 @@ interface ParamDef {
   info?: { label: MessageKey; open: (app: App) => void };
   /** Controlli della sezione richiudibile "Canale avanzato". */
   advanced?: boolean;
+  /** Visibile solo con TCP (controllo di flusso e di congestione, F5b). */
+  tcpOnly?: boolean;
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
@@ -84,6 +97,62 @@ const oneDecimal = (v: number, lang: Lang) =>
   });
 
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
+/** TCP con Tahoe o Reno: c'è una cwnd da mostrare. */
+const hasCc = (c: SimConfig) => isTcp(c) && (c.congestion ?? 'none') !== 'none';
+
+/** Ritmi di lettura dell'applicazione (segmenti al secondo); undefined = "subito". */
+const READ_RATES: readonly (number | undefined)[] = [undefined, 4, 2, 1, 0.5, 0.25, 0.1];
+/** Buffer del collo di bottiglia (segmenti in coda); undefined = coda illimitata. */
+const BOTTLENECK: readonly (number | undefined)[] = [
+  0,
+  1,
+  2,
+  3,
+  4,
+  6,
+  8,
+  12,
+  16,
+  24,
+  32,
+  undefined,
+];
+
+/** Posizione del cursore per un valore (il più vicino, per i valori arrivati da un link). */
+function stepIndex(steps: readonly (number | undefined)[], v: number | undefined): number {
+  if (v === undefined) return steps.indexOf(undefined);
+  let best = 0;
+  let dist = Infinity;
+  steps.forEach((x, i) => {
+    if (x === undefined) return;
+    const d = Math.abs(Math.log(x + 1) - Math.log(v + 1));
+    if (d < dist) [best, dist] = [i, d];
+  });
+  return best;
+}
+
+/** Il ritmo di lettura scritto per esteso: "subito", "2 segm./s", "1 ogni 4 s". */
+function readRateText(v: number | undefined, lang: Lang): string {
+  if (v === undefined) return translate(lang, 'params.read.now');
+  if (v >= 1) return translate(lang, 'params.read.perSec', { r: v });
+  const every = (1 / v).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', {
+    maximumFractionDigits: 1,
+  });
+  return translate(lang, 'params.read.every', { s: every });
+}
+
+const bottleneckText = (v: number | undefined, lang: Lang): string =>
+  v === undefined ? translate(lang, 'params.bottleneck.none') : String(v);
+
+/** Configurazione per la simulazione: i parametri di F5b valgono solo per TCP. */
+function simConfigOf(c: SimConfig): SimConfig {
+  const cfg = structuredClone(c);
+  if (!isTcp(cfg) || cfg.congestion === 'none') delete cfg.congestion;
+  if (!isTcp(cfg) || cfg.readRate === undefined) delete cfg.readRate;
+  if (!isTcp(cfg) || cfg.channel.bottleneckBuffer === undefined)
+    delete cfg.channel.bottleneckBuffer;
+  return cfg;
+}
 /** Bit effettivi: quelli imposti dal protocollo (Stop-and-Wait, TCP) o quelli scelti. */
 const bitsOf = (c: SimConfig) => protocols[c.protocol].fixedSeqBits ?? c.seqBits;
 const labelOf = (p: ParamDef, c: SimConfig): MessageKey =>
@@ -156,6 +225,44 @@ const PARAMS: ParamDef[] = [
     set: (c, v) => (c.timeout = v),
     show: sec,
     restart: false,
+  },
+  {
+    id: 'readRate',
+    label: 'params.read',
+    help: (c) => (c.readRate === undefined ? 'params.read.help.now' : 'params.read.help'),
+    min: 0,
+    max: () => READ_RATES.length - 1,
+    step: 1,
+    get: (c) => stepIndex(READ_RATES, c.readRate),
+    set: (c, v) => {
+      const r = READ_RATES[v];
+      if (r === undefined) delete c.readRate;
+      else c.readRate = r;
+    },
+    show: (v, lang) => readRateText(READ_RATES[v], lang),
+    restart: false,
+    tcpOnly: true,
+  },
+  {
+    id: 'bottleneck',
+    label: 'params.bottleneck',
+    help: (c) =>
+      c.channel.bottleneckBuffer === undefined
+        ? 'params.bottleneck.help.none'
+        : 'params.bottleneck.help',
+    min: 0,
+    max: () => BOTTLENECK.length - 1,
+    step: 1,
+    get: (c) => stepIndex(BOTTLENECK, c.channel.bottleneckBuffer),
+    set: (c, v) => {
+      const k = BOTTLENECK[v];
+      if (k === undefined) delete c.channel.bottleneckBuffer;
+      else c.channel.bottleneckBuffer = k;
+    },
+    show: (v, lang) => bottleneckText(BOTTLENECK[v], lang),
+    restart: false,
+    tcpOnly: true,
+    helpParams: (c) => ({ k: c.channel.bottleneckBuffer ?? '∞' }),
   },
   {
     id: 'lossData',
@@ -248,8 +355,10 @@ export class App {
   private palettePicker!: PalettePicker;
   private diagram!: DiagramModel;
   private diagramView!: DiagramView;
-  private view: 'windows' | 'diagram' = 'windows';
-  private selectView!: (view: 'windows' | 'diagram') => void;
+  private cwnd!: CwndModel;
+  private cwndView!: CwndView;
+  private view: 'windows' | 'diagram' | 'cwnd' = 'windows';
+  private selectView!: (view: 'windows' | 'diagram' | 'cwnd') => void;
   /** Istante in cui fermarsi da soli: la fine dell'esempio aperto. */
   private stopAt: number | undefined;
   private dg = { zoom: ZOOM_INITIAL };
@@ -375,6 +484,10 @@ export class App {
     $('example-close').addEventListener('click', () => {
       this.ui.example = undefined;
       this.stopAt = undefined;
+      // chiuso l'esempio, se ne tolgono anche le azioni registrate: il prossimo Ricomincia
+      // parte pulito, con un seme nuovo (la simulazione in corso resta com'è)
+      this.ui.actions = [];
+      this.showScenario();
       this.showExample();
       this.updateUrl();
       menu.focus();
@@ -406,11 +519,26 @@ export class App {
     }
     if (protocols[c.protocol].fixedWindow === undefined)
       c.window = Math.min(c.window, 2 ** bitsOf(c));
-    this.sim = new Simulation(structuredClone(c));
+    this.sim = new Simulation(simConfigOf(c));
     this.meter = new MetricsMeter(this.sim.config.channel.transmissionTime);
     this.diagram = new DiagramModel(this.sim.config.channel.propagationDelay);
     this.diagramView.reset();
+    this.cwnd = new CwndModel();
+    this.cwndView.reset();
+    // lo stato iniziale di cwnd è emesso dalla Simulation appena creata, prima dell'iscrizione
+    for (const e of this.sim.log) {
+      this.cwnd.push(e);
+      this.diagram.push(e);
+    }
     this.unsubscribe = this.sim.bus.subscribe((e) => this.onEvent(e));
+    // la vista cwnd esiste solo con Tahoe o Reno
+    $('view-tab-cwnd').hidden = !hasCc(c);
+    if (!hasCc(c) && this.view === 'cwnd') {
+      this.selectView('windows');
+      this.ui.view = 'windows';
+    }
+    const cc = $<HTMLSelectElement>('param-cc');
+    cc.value = c.congestion ?? 'none';
     this.anchors.clear();
     this.lastFlight.clear();
     this.ghosts = [];
@@ -435,6 +563,7 @@ export class App {
   private onEvent(e: SimEvent): void {
     this.meter.push(e);
     this.diagram.push(e);
+    this.cwnd.push(e);
     switch (e.type) {
       case 'frame-sent':
         this.anchors.set(e.flight.id, initialAnchor(e.flight));
@@ -443,7 +572,8 @@ export class App {
       case 'frame-retimed': {
         const before = this.lastFlight.get(e.flight.id);
         const a = this.anchors.get(e.flight.id);
-        if (before && a) this.anchors.set(e.flight.id, reanchor(before, a, e.t));
+        if (before && a)
+          this.anchors.set(e.flight.id, reanchor(before, a, e.t, this.markerH(before)));
         this.lastFlight.set(e.flight.id, e.flight);
         break;
       }
@@ -460,10 +590,22 @@ export class App {
           const life = Math.max(1200, this.sim.config.channel.propagationDelay * 0.9);
           this.ghosts.push({
             flight: before,
-            box: flightBox(before, a, e.t),
+            box: e.flight.overflow ? OVERFLOW_BOX : flightBox(before, a, e.t, this.markerH(before)),
             until: e.t + life,
-            reason: e.type === 'frame-lost' ? 'lost' : 'dropped',
+            reason: e.flight.overflow ? 'overflow' : e.type === 'frame-lost' ? 'lost' : 'dropped',
           });
+        }
+        if (e.flight.overflow) {
+          // il segmento non è mai partito: lo si dice sotto la sua casella del sender
+          this.notes = [
+            ...this.notes.filter((n) => n.side !== 'sender'),
+            {
+              side: 'sender',
+              column: e.flight.column,
+              text: this.t('stage.overflow'),
+              until: e.t + Math.max(1200, this.sim.config.channel.propagationDelay * 0.8),
+            },
+          ];
         }
         this.forget(e.flight.id);
         break;
@@ -556,6 +698,13 @@ export class App {
     this.notes = this.notes.filter((n) => n.until > now);
     if (this.view === 'diagram') {
       this.diagramView.render(this.diagram, now, this.diagramContext(), this.diagramOptions());
+    } else if (this.view === 'cwnd') {
+      this.cwndView.render(
+        this.cwnd,
+        now,
+        { t: (k, p) => this.t(k, p), lang: this.ui.lang },
+        G.height,
+      );
     } else {
       this.renderStage(snap);
     }
@@ -564,10 +713,57 @@ export class App {
     this.renderStats(snap);
   }
 
+  /** Spazio a sinistra delle code: TCP ha il riquadro delle variabili. */
+  private gutter(): number {
+    return this.mss() === undefined ? G.gutter : TCP_GUTTER;
+  }
+
+  /**
+   * TCP: le variabili in un riquadro, a coppie "nome valore". Il testo è quello tradotto:
+   * una riga vuota separa i gruppi, ogni riga si divide al primo spazio.
+   */
+  private infoBox(id: string, text: string, extra?: string): void {
+    const host = $(id);
+    const key = text + '|' + (extra ?? '');
+    if (host.dataset.key === key) return;
+    host.dataset.key = key;
+    const box = document.createElement('span');
+    box.className = 'info-box';
+    for (const group of text.split('\n\n')) {
+      const grid = document.createElement('span');
+      grid.className = 'info-group';
+      for (const line of group.split('\n')) {
+        const at = line.indexOf(' ');
+        const cell = document.createElement('span');
+        cell.className = 'info-cell';
+        const k = document.createElement('span');
+        k.className = 'info-k';
+        k.textContent = line.slice(0, at);
+        const v = document.createElement('span');
+        v.className = 'info-v';
+        v.textContent = line.slice(at + 1);
+        // lo spazio resta nel testo: "snd_una 0" anche per i lettori di schermo e i test
+        cell.append(k, ' ', v);
+        grid.append(cell);
+      }
+      box.append(grid);
+    }
+    if (extra) {
+      const note = document.createElement('span');
+      note.className = 'info-extra';
+      note.textContent = extra;
+      box.append(note);
+    }
+    host.replaceChildren(box);
+  }
+
   /** Variabili del sender e del receiver accanto alle righe di caselle. */
   private renderStationInfo(snap: Snapshot): void {
     const mss = this.mss();
+    $('view-windows').style.setProperty('--gutter', `${this.gutter()}px`);
     if (mss === undefined) {
+      delete $('sender-info').dataset.key;
+      delete $('receiver-info').dataset.key;
       $('sender-info').textContent = this.t('stage.senderInfo', {
         base: snap.sender.base,
         next: snap.sender.nextSeq,
@@ -579,16 +775,64 @@ export class App {
     const rtt = snap.sender.rtt;
     const s = (v: number | undefined) =>
       v === undefined ? '—' : `${formatSeconds(v, this.ui.lang)} s`;
-    $('sender-info').textContent = this.t('stage.senderInfo.tcp', {
-      una: snap.sender.base * mss,
-      nxt: snap.sender.nextSeq * mss,
-      srtt: s(rtt?.srtt),
-      rttvar: s(rtt?.rttvar),
-      rto: s(rtt?.rto),
+    const flow = snap.sender.flow;
+    const lines = [
+      this.t('stage.senderInfo.tcp', {
+        una: snap.sender.base * mss,
+        nxt: snap.sender.nextSeq * mss,
+        srtt: s(rtt?.srtt),
+        rttvar: s(rtt?.rttvar),
+        rto: s(rtt?.rto),
+      }),
+    ];
+    // F5b: cwnd, ssthresh e fase; il persist timer quando la finestra è a zero
+    if (flow?.cwnd !== undefined && flow.ssthresh !== undefined && flow.phase) {
+      lines.push(
+        this.t('stage.senderInfo.cc', {
+          cwnd: this.segments(flow.cwnd),
+          ssthresh: this.segments(flow.ssthresh),
+          phase: this.t(`phase.${flow.phase}`),
+        }),
+      );
+    }
+    this.infoBox(
+      'sender-info',
+      lines.join('\n\n'),
+      flow?.persist ? this.t('stage.persist') : undefined,
+    );
+    const slowRead = this.sim.config.readRate !== undefined;
+    this.infoBox(
+      'receiver-info',
+      this.t(slowRead ? 'stage.receiverInfo.rwnd' : 'stage.receiverInfo.tcp', {
+        nxt: snap.receiver.base * mss,
+        rwnd: snap.receiver.rwnd ?? 0,
+      }),
+    );
+  }
+
+  /** Segmenti con al più due decimali (cwnd in congestion avoidance). */
+  private segments(v: number): string {
+    return v.toLocaleString(this.ui.lang === 'it' ? 'it-IT' : 'en-GB', {
+      maximumFractionDigits: 2,
     });
-    $('receiver-info').textContent = this.t('stage.receiverInfo.tcp', {
-      nxt: snap.receiver.base * mss,
-    });
+  }
+
+  /** Etichetta della finestra del sender. TCP F5b: la finestra effettiva min(cwnd, rwnd). */
+  private windowLabel(snap: Snapshot): string {
+    const c = this.sim.config;
+    const mss = this.mss();
+    if (mss === undefined)
+      return this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 });
+    const flow = snap.sender.flow;
+    if (flow?.cwnd !== undefined)
+      return this.t('stage.window.cc', {
+        cwnd: this.segments(flow.cwnd),
+        rwnd: flow.rwnd,
+        w: flow.window,
+      });
+    if (flow && c.readRate !== undefined)
+      return this.t('stage.window.rwnd', { n: c.window, rwnd: flow.rwnd, w: flow.window });
+    return this.t('stage.window.tcp', { n: c.window, bytes: c.window * mss, mss });
   }
 
   private renderStage(snap: Snapshot): void {
@@ -603,19 +847,28 @@ export class App {
       wrong: this.wrong,
       slotText: (abs) => String(mss === undefined ? abs % m : (abs * mss) % m),
       vertical: mss !== undefined,
-      windowLabel:
-        mss === undefined
-          ? this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 })
-          : this.t('stage.window.tcp', { n: c.window, bytes: c.window * mss, mss }),
+      gutter: this.gutter(),
+      windowLabel: this.windowLabel(snap),
+      ackWindow: c.readRate !== undefined,
       frameLabel: (f) =>
         f.frame.kind === 'data'
           ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
             (f.frame.retransmission ? this.t('frame.retx') : '') +
+            (f.frame.probe ? this.t('frame.probe') : '') +
             (f.copy ? this.t('frame.copy') : '')
           : this.t('frame.ack', { seq: f.frame.seq }) +
             (f.frame.duplicate ? this.t('frame.dup') : '') +
+            (f.frame.window !== undefined ? this.t('frame.rwnd', { w: f.frame.window }) : '') +
             (f.copy ? this.t('frame.copy') : ''),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
+    });
+  }
+
+  /** Altezza della pastiglia di un ACK, come la disegna la vista Finestre. */
+  private markerH(f: Flight): number {
+    return markerHeight(f, {
+      vertical: this.mss() !== undefined,
+      window: this.sim.config.readRate !== undefined,
     });
   }
 
@@ -627,6 +880,7 @@ export class App {
       receiverWindow: this.sim.snapshot().receiver.window,
       modulus: modulus(this.sim.config.seqBits),
       ...(this.mss() !== undefined && { mss: this.mss() }),
+      ...(this.sim.config.readRate !== undefined && { ackWindow: true }),
     };
   }
 
@@ -644,21 +898,31 @@ export class App {
       $('dg-to-end').hidden = !nav.toEnd;
       $('dg-to-start').hidden = !nav.toStart;
     });
+    this.cwndView = new CwndView($('cwnd-host'));
     const tabs = [
       $<HTMLButtonElement>('view-tab-windows'),
       $<HTMLButtonElement>('view-tab-diagram'),
+      $<HTMLButtonElement>('view-tab-cwnd'),
     ];
+    const views = ['windows', 'diagram', 'cwnd'] as const;
     const onView = (i: number) => {
-      this.view = i === 0 ? 'windows' : 'diagram';
+      this.view = views[i]!;
       this.ui.view = this.view;
       $('view-tools').hidden = i === 0;
+      // lo zoom vale per il diagramma; il grafico di cwnd si adatta da sé
+      $('dg-zoom').hidden = i !== 1;
     };
-    const select = setupTabs(tabs, [$('view-windows'), $('view-diagram')], 0, (i) => {
-      onView(i);
-      this.updateUrl();
-    });
+    const select = setupTabs(
+      tabs,
+      [$('view-windows'), $('view-diagram'), $('view-cwnd')],
+      0,
+      (i) => {
+        onView(i);
+        this.updateUrl();
+      },
+    );
     this.selectView = (view) => {
-      const i = view === 'diagram' ? 1 : 0;
+      const i = views.indexOf(view);
       select(i);
       onView(i);
     };
@@ -675,7 +939,9 @@ export class App {
     $('dg-zoom-out').addEventListener('click', () => zoom(-1));
     $('dg-to-end').addEventListener('click', () => this.diagramView.toEnd());
     $('dg-to-start').addEventListener('click', () => this.diagramView.toStart());
-    $('dg-export').addEventListener('click', () => this.exportSvg());
+    $('dg-export').addEventListener('click', () =>
+      this.view === 'cwnd' ? this.exportCwndSvg() : this.exportSvg(),
+    );
   }
 
   private exportSvg(): void {
@@ -696,6 +962,21 @@ export class App {
         la: formatPercent(c.channel.lossAck, lang),
       }),
     ];
+    // TCP F5b: controllo di congestione, collo di bottiglia e lettura, se usati
+    if (
+      isTcp(c) &&
+      (c.congestion !== undefined ||
+        c.channel.bottleneckBuffer !== undefined ||
+        c.readRate !== undefined)
+    ) {
+      header.push(
+        this.t('dg.header.flow', {
+          cc: this.t(`params.cc.${c.congestion ?? 'none'}`),
+          q: bottleneckText(c.channel.bottleneckBuffer, lang),
+          read: readRateText(c.readRate, lang),
+        }),
+      );
+    }
     const text = exportDiagram(
       this.diagram,
       now,
@@ -708,6 +989,37 @@ export class App {
     const a = document.createElement('a');
     a.href = url;
     a.download = `arq-${c.protocol}-diagramma.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /** SVG del grafico di cwnd, con i parametri dell'esperimento nell'intestazione. */
+  private exportCwndSvg(): void {
+    const c = this.sim.config;
+    const lang = this.ui.lang;
+    const now = this.sim.now;
+    const header = [
+      this.t('dg.headerTime', { t: formatSeconds(now, lang) }),
+      this.t('cw.header', {
+        cc: this.t(`params.cc.${c.congestion ?? 'none'}`),
+        n: c.window,
+        a: oneDecimal(distanceOf(c.channel), lang),
+        q: bottleneckText(c.channel.bottleneckBuffer, lang),
+        read: readRateText(c.readRate, lang),
+        avg: this.segments(this.cwnd.average(now)),
+      }),
+    ];
+    const text = exportCwnd(
+      this.cwnd,
+      now,
+      { t: (k, p) => this.t(k, p), lang },
+      palettes[this.ui.palette],
+      header,
+    );
+    const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `arq-tcp-${c.congestion ?? 'none'}-cwnd.svg`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -764,6 +1076,41 @@ export class App {
       { key: 'stats.delivered', value: String(s.delivered) },
       { key: 'stats.errors', value: String(s.deliveryErrors), bad: s.deliveryErrors > 0 },
     ];
+    // TCP F5b: con una finestra che cambia N / (1 + 2a) non vale; al suo posto la media nel tempo
+    // di cwnd (Tahoe, Reno) o della finestra min(N, rwnd) (lettura lenta senza controllo)
+    const avg = (v: number) => (Number.isFinite(v) ? this.segments(v) : '—');
+    if (hasCc(c)) {
+      items[0] = {
+        key: 'stats.cwndAvg',
+        value: avg(this.cwnd.average(snap.now)),
+        sub: this.t('stats.cwndAvg.unit'),
+        tip: this.t('stats.cwndAvg.tip'),
+        metric: true,
+      };
+    } else if (isTcp(c) && c.readRate !== undefined) {
+      items[0] = {
+        key: 'stats.windowAvg',
+        value: avg(this.cwnd.windowAverage(snap.now)),
+        sub: this.t('stats.cwndAvg.unit'),
+        tip: this.t('stats.windowAvg.tip'),
+        metric: true,
+      };
+    }
+    const after = items.findIndex((i) => i.key === 'stats.lost') + 1;
+    const extra: Item[] = [];
+    if (hasCc(c) || (isTcp(c) && c.channel.bottleneckBuffer !== undefined))
+      extra.push({
+        key: 'stats.overflow',
+        value: String(s.overflow),
+        tip: this.t('stats.overflow.tip'),
+      });
+    if (hasCc(c))
+      extra.push({
+        key: 'stats.fastRetx',
+        value: String(s.fastRetransmits),
+        tip: this.t('stats.fastRetx.tip'),
+      });
+    items.splice(after, 0, ...extra);
     // con il canale avanzato: quanto lavoro è stato ripetuto senza bisogno
     const advanced = isAdvancedChannel(c.channel);
     if (advanced) {
@@ -877,9 +1224,10 @@ export class App {
     });
     $('reset').addEventListener('click', () => {
       this.setPlaying(false);
-      // senza azioni registrate, nuovo seme: perdite diverse a ogni ripartenza. Con uno scenario
-      // si ripete tutto identico, perdite casuali comprese. Il link registra il seme in uso.
-      if (this.ui.actions.length === 0) this.newSeed();
+      // senza azioni registrate, nuovo seme: perdite diverse a ogni ripartenza. Con uno scenario,
+      // o con un esempio aperto (riquadro "Cosa osservare"), si ripete tutto identico, perdite
+      // casuali comprese, per seguirlo passo passo. Il link registra il seme in uso.
+      if (this.ui.actions.length === 0 && !this.ui.example) this.newSeed();
       this.restart();
     });
     $('scenario-clear').addEventListener('click', () => {
@@ -996,6 +1344,7 @@ export class App {
     const body = document.createElement('div');
     body.className = 'advanced-body';
     details.append(summary, body);
+    main.append(this.buildCongestionMenu());
     for (const p of PARAMS) {
       const host = p.advanced ? body : main;
       const box = document.createElement('div');
@@ -1054,6 +1403,37 @@ export class App {
     main.append(details);
   }
 
+  /** Menu "Controllo di congestione" (solo TCP): Nessuno, Tahoe, Reno. Cambiarlo fa ripartire. */
+  private buildCongestionMenu(): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'param param-select';
+    box.id = 'param-cc-box';
+    const label = document.createElement('label');
+    label.htmlFor = 'param-cc';
+    label.dataset.i18n = 'params.cc';
+    const select = document.createElement('select');
+    select.id = 'param-cc';
+    for (const v of ['none', 'tahoe', 'reno'] as const) {
+      const o = document.createElement('option');
+      o.value = v;
+      o.dataset.i18n = `params.cc.${v}`;
+      select.append(o);
+    }
+    const help = document.createElement('div');
+    help.className = 'help sr-only';
+    help.id = 'param-cc-help';
+    help.dataset.i18n = 'params.cc.help';
+    select.setAttribute('aria-describedby', help.id);
+    select.addEventListener('change', () => {
+      const v = select.value;
+      if (v === 'tahoe' || v === 'reno') this.ui.config.congestion = v;
+      else delete this.ui.config.congestion;
+      this.restart();
+    });
+    box.append(label, select, help);
+    return box;
+  }
+
   /** Apre la sezione "Canale avanzato" se il link o l'esempio porta valori non nulli. */
   private openAdvancedIfActive(): void {
     if (isAdvancedChannel(this.ui.config.channel)) $<HTMLDetailsElement>('advanced').open = true;
@@ -1061,9 +1441,11 @@ export class App {
 
   /** Applica alla simulazione in corso i parametri che non richiedono un riavvio. */
   private applyLive(): void {
-    const c = this.ui.config;
+    const c = simConfigOf(this.ui.config);
     this.sim.setTimeout(c.timeout);
-    this.sim.setChannel({ ...c.channel });
+    // la chiave esplicita: togliere il collo di bottiglia vuol dire tornare alla coda illimitata
+    this.sim.setChannel({ ...c.channel, bottleneckBuffer: c.channel.bottleneckBuffer });
+    this.sim.setReadRate(c.readRate);
     this.refreshLive();
     this.refreshWarning();
   }
@@ -1078,6 +1460,7 @@ export class App {
       ref.input.value = String(value);
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
+      ref.box.hidden = !!p.tcpOnly && !isTcp(c);
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
       // il nome può dipendere dal protocollo (TCP: "RTO iniziale", "Finestra N (segmenti)")
       ref.name.textContent = this.t(labelOf(p, c));
@@ -1091,12 +1474,22 @@ export class App {
             ),
       );
     }
+    $('param-cc-box').hidden = !isTcp(c);
+    $('param-cc-box').title = this.t('params.cc.help');
     this.refreshWarning();
   }
 
   /** Testi che dipendono dai parametri modificabili a simulazione in corso. */
   private refreshLive(): void {
     const c = this.ui.config;
+    // lettura e collo di bottiglia: il testo d'aiuto dipende dal valore scelto
+    for (const id of ['readRate', 'bottleneck']) {
+      const p = PARAMS.find((x) => x.id === id)!;
+      this.setHelp(
+        this.paramInputs.get(id)!,
+        this.t(typeof p.help === 'function' ? p.help(c) : p.help, p.helpParams?.(c, this.ui.lang)),
+      );
+    }
     const jitter = PARAMS.find((p) => p.id === 'jitter')!;
     this.setHelp(
       this.paramInputs.get('jitter')!,
@@ -1208,6 +1601,11 @@ export class App {
         (k) => this.t(k),
         this.ui.config.protocol,
         (this.ui.config.channel.duplicate ?? 0) > 0,
+        {
+          unread: isTcp(this.ui.config) && this.ui.config.readRate !== undefined,
+          bottleneck:
+            isTcp(this.ui.config) && this.ui.config.channel.bottleneckBuffer !== undefined,
+        },
       ),
     );
     const dialog = $<HTMLDialogElement>('legend');
@@ -1243,6 +1641,8 @@ export class App {
         a: oneDecimal(a, lang),
         n: c.window,
         u: formatPercent(theoreticalUtilization(c.window, a), lang),
+        // con cwnd o con la lettura lenta la finestra cambia: N / (1 + 2a) non vale
+        variableWindow: hasCc(c) || (isTcp(c) && c.readRate !== undefined),
         onExample: (id) => {
           $<HTMLDialogElement>('protocol-help').close();
           this.loadExample(id);

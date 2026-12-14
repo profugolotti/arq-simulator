@@ -1,7 +1,7 @@
 import type { ProtocolId } from '../core';
 import { html, list, NS, section, setupTabs, svgEl, svgText, type Tr } from './help-dom';
 import type { MessageKey } from './i18n';
-import { exampleTitle, TRY_EXAMPLES } from './examples';
+import { exampleTitle, TCP_CC_EXAMPLES, TRY_EXAMPLES } from './examples';
 
 /**
  * Diagrammi spazio-tempo dei protocolli con una perdita. Stesse convenzioni del simulatore:
@@ -240,6 +240,8 @@ export interface ProtocolHelpInput {
   a: string;
   n: number;
   u: string;
+  /** TCP con Tahoe, Reno o lettura lenta: la finestra cambia e U = N / (1 + 2a) non si mostra. */
+  variableWindow?: boolean;
   /** Apre l'esempio di un "Prova tu". */
   onExample: (id: string) => void;
 }
@@ -247,11 +249,16 @@ export interface ProtocolHelpInput {
 const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr', 'tcp'];
 
 /** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
-function tryList(p: ProtocolId, t: Tr, onExample: (id: string) => void): HTMLElement {
+function tryList(
+  ids: readonly string[],
+  text: (i: number) => MessageKey,
+  t: Tr,
+  onExample: (id: string) => void,
+): HTMLElement {
   const ul = document.createElement('ul');
   ul.className = 'try-list';
-  TRY_EXAMPLES[p].forEach((id, i) => {
-    const li = html('li', t(`ph.${p}.try${i + 1}` as MessageKey));
+  ids.forEach((id, i) => {
+    const li = html('li', t(text(i)));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-small try-open';
@@ -270,14 +277,39 @@ function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   figure.className = 'dh-figure';
   figure.append(diagram(p, t), html('figcaption', t(k('fig'))));
   const eff = [html('p', t(k('eff'))), html('p', t(k('loss')))];
-  if (p === input.current) eff.push(html('p', t('ph.now', { a: input.a, n: input.n, u: input.u })));
+  if (p === input.current && !input.variableWindow)
+    eff.push(html('p', t('ph.now', { a: input.a, n: input.n, u: input.u })));
+  // TCP (F5b): controllo di flusso e di congestione, con i suoi "Prova tu"
+  const cc =
+    p === 'tcp'
+      ? [
+          section(
+            t,
+            'ph.cc.title',
+            html('p', t('ph.tcp.flow')),
+            html('p', t('ph.tcp.cwnd')),
+            html('p', t('ph.tcp.tahoeReno')),
+            tryList(
+              TCP_CC_EXAMPLES,
+              (i) => `ph.tcp.cc.try${i + 1}` as MessageKey,
+              t,
+              input.onExample,
+            ),
+          ),
+        ]
+      : [];
   return [
     section(t, null, html('p', t(k('idea'))), figure),
     section(t, 'ph.how.title', list(t, [k('s'), k('r'), k('ack')])),
     section(t, 'ph.seq.title', html('p', t(k('seq')))),
     section(t, 'ph.eff.title', ...eff),
+    ...cc,
     section(t, 'ph.pro.title', list(t, [k('pro'), k('con')])),
-    section(t, 'ph.try.title', tryList(p, t, input.onExample)),
+    section(
+      t,
+      'ph.try.title',
+      tryList(TRY_EXAMPLES[p], (i) => k(`try${i + 1}`), t, input.onExample),
+    ),
   ];
 }
 

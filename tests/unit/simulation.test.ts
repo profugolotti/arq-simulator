@@ -167,4 +167,27 @@ describe('perdite casuali legate all’identità del frame', () => {
     expect(gbn.length).toBeGreaterThan(3);
     expect(lostFirst('sr')).toEqual(gbn);
   });
+
+  it('collo di bottiglia: gli scartati dalla coda si contano a parte e il protocollo recupera', () => {
+    const sim = makeSim({
+      protocol: 'gbn',
+      window: 6,
+      timeout: 3000,
+      channel: { transmissionTime: 100, bottleneckBuffer: 2 } as never,
+    });
+    sim.offer(6);
+    // 1 in trasmissione + 2 in coda: i frame 3, 4, 5 sono scartati subito
+    sim.advanceTo(0);
+    const discarded = events(sim, 'frame-lost').filter((e) => e.flight.overflow);
+    expect(discarded.map((e) => [e.flight.column, e.t])).toEqual([
+      [3, 0],
+      [4, 0],
+      [5, 0],
+    ]);
+    sim.runUntilIdle();
+    const s = sim.snapshot().stats;
+    expect(s.overflow).toBe(3);
+    expect(s.lost).toBe(0);
+    expect(delivered(sim)).toEqual(range(6));
+  });
 });

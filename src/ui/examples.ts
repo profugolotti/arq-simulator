@@ -107,6 +107,37 @@ export const EXAMPLES: Example[] = [
     // il segmento 300 ritardato: 3 duplicati e fast retransmit (4,9 s), copia scartata (6,7 s)
     stopAt: 7_000,
   },
+  // ---- F5b: controllo di congestione e di flusso (parametri misurati, vedi roadmap) -----
+  {
+    id: 'tcp-slow-start',
+    protocol: 'tcp',
+    hash: `p=tcp&n=10&a=2.5&cc=t&q=3&${NO_LOSS}&vista=c`,
+    // slow start fino a 10, scarto e fast retransmit (19,8 s), slow start fino a ssthresh,
+    // congestion avoidance (31,8 s), nuova perdita (59,4 s)
+    stopAt: 60_000,
+  },
+  {
+    id: 'tcp-dente-di-sega',
+    protocol: 'tcp',
+    hash: `p=tcp&n=10&a=2&cc=r&q=4&${NO_LOSS}&vista=c`,
+    // tre fast retransmit (24,8 s, 68,3 s, 111,8 s), nessun timeout
+    stopAt: 120_000,
+  },
+  {
+    id: 'tcp-tahoe-reno',
+    protocol: 'tcp',
+    hash: `p=tcp&n=16&a=3&cc=r&${NO_LOSS}&x=xd12.1.300&vista=c`,
+    // fast retransmit a 18 s; alla pausa Reno ha consegnato 42 segmenti, Tahoe 32
+    stopAt: 32_000,
+  },
+  {
+    id: 'tcp-finestra-zero',
+    protocol: 'tcp',
+    // l'ACK che riapre la finestra (seconda volta della colonna 3) viene eliminato
+    hash: `p=tcp&n=4&a=3&rd=0.5&${NO_LOSS}&x=xa3.2.500`,
+    // finestra zero (5 s), sonda del persist timer (14,1 s), finestra riaperta (17,6 s)
+    stopAt: 18_500,
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',
@@ -155,3 +186,11 @@ export const TRY_EXAMPLES: Record<ProtocolId, [string, string, string]> = {
   sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata'],
   tcp: ['tcp-fast-retransmit', 'tcp-rto', 'tcp-jitter'],
 };
+
+/** "Prova tu" della sezione sul controllo di flusso e di congestione (scheda TCP). */
+export const TCP_CC_EXAMPLES = [
+  'tcp-slow-start',
+  'tcp-dente-di-sega',
+  'tcp-tahoe-reno',
+  'tcp-finestra-zero',
+] as const;

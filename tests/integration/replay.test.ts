@@ -42,6 +42,9 @@ describe('link creati prima del canale avanzato', () => {
     ['sr', 7, ''],
     ['gbn', 4242, 'xd3.1.500_fa2.1.300'],
     ['sr', 4242, 'xd3.1.500_sd5.1.200'],
+    // TCP di F5a (registrato prima di F5b): senza controllo di congestione resta identico
+    ['tcp', 7, ''],
+    ['tcp', 4242, 'xd3.1.500_fa2.1.300'],
   ])('%s, seme %i, azioni "%s": stessa simulazione', async (protocol, seed, script) => {
     await expect(digest(protocol, seed, script).join('\n')).toMatchFileSnapshot(
       `./__golden__/${protocol}-${seed}${script ? '-x' : ''}.txt`,

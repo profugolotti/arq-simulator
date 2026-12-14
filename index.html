@@ -218,9 +218,20 @@
                 >
                   Diagramma
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="view-tab-cwnd"
+                  class="tab"
+                  aria-controls="view-cwnd"
+                  data-i18n="view.cwnd"
+                  hidden
+                >
+                  cwnd
+                </button>
               </div>
               <div id="view-tools" class="view-tools" hidden>
-                <div class="btn-row">
+                <div id="dg-zoom" class="btn-row">
                   <button
                     id="dg-zoom-out"
                     type="button"
@@ -267,6 +278,15 @@
               </div>
               <div id="stage-host" class="stage-host"></div>
               <p class="hint" data-i18n="stage.hint"></p>
+            </div>
+            <div
+              id="view-cwnd"
+              class="view-panel"
+              role="tabpanel"
+              aria-labelledby="view-tab-cwnd"
+              hidden
+            >
+              <div id="cwnd-host" class="cwnd-host"></div>
             </div>
             <div
               id="view-diagram"

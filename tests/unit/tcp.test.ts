@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, normalizeConfig, type SimConfig } from '../../src/core';
 import { CLOCK_G, RTO_MAX } from '../../src/core/protocols/tcp';
+import { decodeActions } from '../../src/core/scenario';
 import type { Flight } from '../../src/channel/channel';
 import { delivered, dropAck, dropData, events, makeSim, range, retransmitted } from '../helpers';
 
@@ -273,5 +274,232 @@ describe('TCP (F5a)', () => {
     expect(sim.snapshot().timers.map((t) => t.column)).toEqual([0]);
     sim.advanceTo(2000);
     expect(sim.snapshot().timers).toEqual([]);
+  });
+});
+
+/** Valori di cwnd emessi dagli eventi 'flow', nell'ordine (solo i cambiamenti). */
+const cwndAt = (sim: ReturnType<typeof makeSim>, t: number) =>
+  events(sim, 'flow')
+    .filter((e) => e.t <= t)
+    .at(-1)?.flow;
+
+const newDataAt = (sim: ReturnType<typeof makeSim>) =>
+  events(sim, 'frame-sent')
+    .filter((e) => e.flight.frame.kind === 'data' && !e.flight.frame.retransmission)
+    .map((e): [number, number] => [e.t, e.flight.column]);
+
+// makeSim: ritardo 1000 ms, L/R = 0: ogni giro (RTT) dura 2000 ms e i segmenti partono insieme
+describe('TCP F5b: controllo di congestione', () => {
+  const sim = (congestion: 'none' | 'tahoe' | 'reno', window = 16) =>
+    makeSim({ protocol: 'tcp', window, congestion });
+
+  it('senza controllo di congestione la finestra resta N (F5a)', () => {
+    const s = sim('none', 4);
+    s.offer(8);
+    s.runUntilIdle();
+    expect(newDataAt(s).filter(([t]) => t === 0)).toHaveLength(4);
+    expect(events(s, 'flow').every((e) => e.flow.cwnd === undefined)).toBe(true);
+  });
+
+  it('slow start: cwnd parte da 1 e raddoppia a ogni RTT fino a ssthresh = buffer (16)', () => {
+    const s = sim('tahoe');
+    s.offer(40);
+    s.advanceTo(8000);
+    // segmenti nuovi per giro: 1, 2, 4, 8, 16
+    const perRound = [0, 2000, 4000, 6000, 8000].map(
+      (t) => newDataAt(s).filter(([x]) => x === t).length,
+    );
+    expect(perRound).toEqual([1, 2, 4, 8, 16]);
+    expect([0, 2000, 4000, 6000].map((t) => cwndAt(s, t)?.cwnd)).toEqual([1, 2, 4, 8]);
+    expect(traces(s, 'sender.congestionAvoidance')).toEqual([{ cwnd: 16, ssthresh: 16 }]);
+    expect(cwndAt(s, 8000)).toMatchObject({ cwnd: 16, phase: 'congestionAvoidance', window: 16 });
+  });
+
+  it('congestion avoidance: +1/cwnd per ACK, circa +1 segmento per RTT', () => {
+    const s = sim('tahoe', 4); // ssthresh = 4: dopo 4000 ms cwnd = 4
+    s.offer(40);
+    s.advanceTo(6000);
+    // a 6000 arrivano i 4 ACK del giro: 4 + 1/4 + 1/4.25 + 1/4.4853 + 1/4.7082
+    let w = 4;
+    for (let i = 0; i < 4; i++) w += 1 / w;
+    expect(cwndAt(s, 6000)?.cwnd).toBeCloseTo(w, 9);
+    expect(w).toBeCloseTo(4.9206, 4);
+  });
+
+  // con ssthresh 16 il segmento 7 è il primo del giro con cwnd = 8 (partito a 6000)
+  it('Tahoe: 3 ACK duplicati, ssthresh = cwnd/2 = 4, cwnd = 1, slow start', () => {
+    const s = sim('tahoe');
+    s.addFault(dropData(7));
+    s.offer(40);
+    s.advanceTo(10_000);
+    expect(traces(s, 'sender.fastRetransmit')).toEqual([{ seq: 700, abs: 7 }]);
+    expect(traces(s, 'sender.slowStart')).toEqual([{ cwnd: 1, ssthresh: 4 }]);
+    // durante il recupero non parte niente di nuovo; all'ACK 1500 cwnd = 2
+    expect(newDataAt(s).filter(([t]) => t === 8000)).toEqual([]);
+    expect(cwndAt(s, 10_000)).toMatchObject({ cwnd: 2, ssthresh: 4, phase: 'slowStart' });
+    expect(s.snapshot().stats.fastRetransmits).toBe(1);
+  });
+
+  it('Reno: ssthresh = 4, cwnd = 7, +1 per duplicato, poi cwnd = ssthresh', () => {
+    const s = sim('reno');
+    s.addFault(dropData(7));
+    s.offer(40);
+    s.advanceTo(10_000);
+    expect(traces(s, 'sender.fastRecovery')).toEqual([{ cwnd: 7, ssthresh: 4 }]);
+    // i duplicati 4…7 gonfiano cwnd a 11: con 8 segmenti in volo ne partono 3 nuovi
+    expect(newDataAt(s).filter(([t]) => t === 8000)).toEqual([
+      [8000, 15],
+      [8000, 16],
+      [8000, 17],
+    ]);
+    expect(cwndAt(s, 9999)).toMatchObject({ cwnd: 11, phase: 'fastRecovery' });
+    expect(traces(s, 'sender.fastRecoveryEnd')).toEqual([{ cwnd: 4, ssthresh: 4 }]);
+    s.runUntilIdle();
+    expect(delivered(s)).toEqual(range(40));
+    expect(s.snapshot().stats.timeouts).toBe(0);
+  });
+
+  it('timeout: ssthresh = cwnd/2, cwnd = 1, sia per Tahoe sia per Reno', () => {
+    for (const cc of ['tahoe', 'reno'] as const) {
+      const s = sim(cc);
+      // 4 messaggi: a 4000 cwnd = 4; il segmento 3 si perde e non ci sono duplicati
+      s.addFault(dropData(3));
+      s.offer(4);
+      s.runUntilIdle();
+      expect(traces(s, 'sender.slowStart')).toEqual([{ cwnd: 1, ssthresh: 2 }]);
+      expect(s.snapshot().stats).toMatchObject({ timeouts: 1, fastRetransmits: 0 });
+    }
+  });
+
+  it('ssthresh non scende sotto 2 segmenti', () => {
+    const s = sim('tahoe');
+    s.addFault(dropData(0));
+    s.offer(1);
+    s.runUntilIdle();
+    expect(traces(s, 'sender.slowStart')).toEqual([{ cwnd: 1, ssthresh: 2 }]);
+  });
+});
+
+describe('TCP F5b: controllo di flusso', () => {
+  // buffer di 4 segmenti, l'applicazione legge un segmento al secondo
+  const slow = (extra: Partial<SimConfig> = {}) =>
+    makeSim({ protocol: 'tcp', window: 4, readRate: 1, ...extra });
+  const ackWindows = (s: ReturnType<typeof makeSim>) =>
+    events(s, 'frame-sent')
+      .filter((e) => e.flight.frame.kind === 'ack')
+      .map((e) => [e.t, e.flight.frame.seq, e.flight.frame.window, !!e.flight.frame.windowUpdate]);
+
+  it('con la lettura "subito" rwnd resta il buffer intero', () => {
+    const s = makeSim({ protocol: 'tcp', window: 4 });
+    s.offer(8);
+    s.runUntilIdle();
+    expect(ackWindows(s).every(([, , w]) => w === 400)).toBe(true);
+  });
+
+  it('rwnd = buffer − non letti; a rwnd 0 il sender si ferma e riparte con l’aggiornamento', () => {
+    const s = slow();
+    s.offer(8);
+    s.advanceTo(3000);
+    expect(ackWindows(s)).toEqual([
+      [1000, 100, 300, false],
+      [1000, 200, 200, false],
+      [1000, 300, 100, false],
+      [1000, 400, 0, false],
+      // a 2000 l'applicazione ha letto il segmento 0: la finestra si riapre di un segmento
+      [2000, 400, 100, true],
+    ]);
+    expect(traces(s, 'receiver.windowUpdate')).toEqual([{ ack: 400, rwnd: 1 }]);
+    expect(traces(s, 'sender.zeroWindow')).toHaveLength(1);
+    expect(traces(s, 'sender.windowOpen')).toEqual([{ rwnd: 1 }]);
+    // a 3000 arriva l'aggiornamento e parte il segmento 4
+    expect(newDataAt(s).filter(([t]) => t > 0)).toEqual([[3000, 4]]);
+    // nessun ACK con lo stesso numero è stato marcato duplicato
+    expect(events(s, 'frame-sent').some((e) => e.flight.frame.duplicate)).toBe(false);
+    s.runUntilIdle();
+    expect(delivered(s)).toEqual(range(8));
+    // consegna al ritmo dell'applicazione: un segmento al secondo, il primo a 2000
+    expect(
+      events(s, 'delivered')
+        .slice(0, 4)
+        .map((e) => e.t),
+    ).toEqual([2000, 3000, 4000, 5000]);
+    expect(s.snapshot().stats.timeouts).toBe(0);
+  });
+
+  it('persist timer: l’aggiornamento si perde, la sonda riapre la finestra', () => {
+    const s = slow();
+    s.addFault({ match: (f) => !!f.frame.windowUpdate, action: 'drop', once: true });
+    s.offer(8);
+    s.runUntilIdle();
+    // RTT sempre 2000: RTO 6000, 5000, 4250, 3687,5 dopo i 4 ACK di t = 2000
+    const persist = events(s, 'timer-started').find((e) => e.timer.kind === 'persist');
+    expect(persist?.timer).toMatchObject({ start: 2000, deadline: 5687.5 });
+    expect(traces(s, 'sender.persistProbe')).toEqual([{ seq: 400, abs: 4 }]);
+    const probe = events(s, 'frame-sent').find((e) => e.flight.frame.probe);
+    expect(probe?.t).toBe(5687.5);
+    // la sonda trova posto (l'applicazione ha letto 0…3) ed è accettata
+    expect(traces(s, 'receiver.full')).toEqual([]);
+    expect(delivered(s)).toEqual(range(8));
+    expect(s.snapshot().stats).toMatchObject({ timeouts: 0, fastRetransmits: 0 });
+    expect(s.snapshot().timers).toEqual([]);
+  });
+
+  it('nei link l’aggiornamento della finestra è l’ACK della colonna 3, seconda trasmissione', () => {
+    const s = slow();
+    // l'azione di uno scenario salvato: elimina a metà strada l'ACK 3 alla seconda trasmissione
+    s.setScript(decodeActions('xa3.2.500'));
+    s.offer(8);
+    s.runUntilIdle();
+    const update = events(s, 'frame-dropped').map((e) => e.flight);
+    expect(update.map((f) => [f.column, f.attempt, !!f.frame.windowUpdate])).toEqual([
+      [3, 2, true],
+    ]);
+    expect(traces(s, 'sender.persistProbe')).toHaveLength(1);
+    expect(delivered(s)).toEqual(range(8));
+  });
+
+  it('sonda rifiutata: risposta con rwnd 0 non duplicata, intervallo che raddoppia', () => {
+    // buffer 2, l'applicazione legge un segmento ogni 10 s
+    const s = makeSim({ protocol: 'tcp', window: 2, readRate: 0.1 });
+    s.offer(4);
+    s.advanceTo(12_500);
+    // a 2000 rwnd = 0; RTO dopo 2 misure = 5000: sonda a 7000, rifiutata a 8000
+    expect(events(s, 'frame-sent').find((e) => e.flight.frame.probe)?.t).toBe(7000);
+    expect(traces(s, 'receiver.full')).toEqual([{ seq: 200, abs: 2 }]);
+    expect(traces(s, 'sender.probeAck')).toEqual([{ seq: 200, rwnd: 0 }]);
+    // a 11 000 l'applicazione legge; l'aggiornamento arriva a 12 000 e la sonda è ritrasmessa
+    const retx = events(s, 'frame-sent').filter((e) => e.flight.frame.retransmission);
+    expect(retx.map((e) => [e.t, e.flight.column])).toEqual([[12_000, 2]]);
+    s.runUntilIdle();
+    expect(delivered(s)).toEqual(range(4));
+  });
+
+  it('sonde rifiutate più volte: nessun ACK duplicato, nessuna fast retransmit, cwnd invariata', () => {
+    const s = makeSim({ protocol: 'tcp', window: 2, readRate: 0.001, congestion: 'reno' });
+    s.offer(6);
+    // cwnd 1: segmento 0 a 0; a 2000 cwnd = 2 = ssthresh (congestion avoidance), segmento 1
+    // (rwnd 1); a 4000 cwnd = 2 + 1/2 e rwnd = 0
+    s.advanceTo(4000);
+    const before = cwndAt(s, 4000)?.cwnd;
+    expect(before).toBe(2.5);
+    s.advanceTo(200_000);
+    const probes = events(s, 'frame-sent').filter((e) => e.flight.frame.probe);
+    // RTO 5000, poi 10 000, 20 000, 40 000, 60 000 (tetto): sonde a 9000, 19 000…
+    expect(probes.map((e) => e.t)).toEqual([9000, 19_000, 39_000, 79_000, 139_000, 199_000]);
+    expect(traces(s, 'receiver.full')).toHaveLength(6);
+    expect(traces(s, 'sender.dupAck')).toEqual([]);
+    expect(s.snapshot().stats).toMatchObject({ fastRetransmits: 0, timeouts: 0 });
+    expect(cwndAt(s, 200_000)?.cwnd).toBe(before);
+  });
+
+  it('passare a "subito" legge tutto il buffer e riapre la finestra', () => {
+    const s = slow();
+    s.offer(8);
+    s.advanceTo(1500);
+    expect(s.snapshot().receiver).toMatchObject({ read: 0, base: 4, rwnd: 0 });
+    s.setReadRate(undefined);
+    expect(s.snapshot().receiver).toMatchObject({ read: 4, base: 4, rwnd: 4 });
+    s.runUntilIdle();
+    expect(delivered(s)).toEqual(range(8));
   });
 });

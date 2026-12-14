@@ -209,7 +209,7 @@ input[type='checkbox'] {
   position: absolute;
   left: 0;
   top: 0;
-  width: 120px;
+  width: var(--gutter, 120px);
   height: 100%;
   pointer-events: none;
   z-index: 1;
@@ -232,9 +232,45 @@ input[type='checkbox'] {
   letter-spacing: 0.08em;
 }
 
+/* TCP: riquadro con le variabili della stazione, a coppie "nome valore" su due colonne */
+.info-box {
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--gutter, 120px) - 32px);
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.info-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 10px;
+  padding: 5px 9px;
+}
+
+.info-group + .info-group,
+.info-extra {
+  border-top: 1px solid var(--border);
+}
+
+.info-v {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.info-extra {
+  padding: 4px 9px;
+  color: var(--timer);
+  font-weight: 700;
+}
+
 .hint {
   margin: 0;
-  padding: 0 16px 12px 120px;
+  padding: 0 16px 12px var(--gutter, 120px);
   font-size: 0.75rem;
   color: var(--muted);
 }
@@ -290,12 +326,21 @@ input[type='checkbox'] {
 }
 
 .s-sent rect {
-  fill: var(--data);
-  stroke: var(--data-border);
+  fill: var(--pending);
+  stroke: var(--pending-border);
 }
 
 .s-sent .seq {
-  fill: var(--data-ink);
+  fill: var(--pending-ink);
+}
+
+.s-confirmed rect {
+  fill: var(--confirmed);
+  stroke: var(--confirmed-border);
+}
+
+.s-confirmed .seq {
+  fill: var(--confirmed-ink);
 }
 
 .s-acked rect {
@@ -324,6 +369,16 @@ input[type='checkbox'] {
 
 .r-buffered .seq {
   fill: var(--acked-ink);
+}
+
+.r-unread rect {
+  fill: var(--unread);
+  stroke: var(--unread-border);
+  stroke-width: 2;
+}
+
+.r-unread .seq {
+  fill: var(--unread-ink);
 }
 
 .r-delivered rect {
@@ -440,6 +495,15 @@ input[type='checkbox'] {
   letter-spacing: 0.02em;
 }
 
+/* TCP: ACK verticale, testo più piccolo (il "dup" segue il numero sullo stesso rigo) */
+.f-ack.vertical .seq {
+  font-size: 11px;
+}
+
+.f-ack.vertical .dup {
+  font-size: 9px;
+}
+
 .flight:focus-visible rect {
   stroke: var(--ink);
   stroke-width: 4;
@@ -458,6 +522,18 @@ input[type='checkbox'] {
 
 .ghost-dropped .cross {
   stroke: var(--ink);
+}
+
+/* scartato dal collo di bottiglia: non è mai partito, la crocetta sta accanto al sender */
+.ghost-overflow {
+  opacity: 0.55;
+}
+
+/* sonda del persist timer: segmento con il bordo a puntini */
+.f-data.f-probe rect {
+  stroke: var(--timer);
+  stroke-width: 3;
+  stroke-dasharray: 2 3;
 }
 
 /* etichetta temporanea sotto una casella del receiver (duplicato scartato) */
@@ -487,6 +563,15 @@ input[type='checkbox'] {
 .timer-frame .track,
 .timer-frame .arc {
   stroke-width: 4;
+}
+
+/* persist timer: traccia tratteggiata, per distinguerlo dal timer di ritrasmissione */
+.timer-persist .track {
+  stroke-dasharray: 4 3;
+}
+
+.timer-persist .timer-text {
+  font-style: italic;
 }
 
 .timer-text {
@@ -672,6 +757,11 @@ input[type='checkbox'] {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* i parametri solo-TCP si nascondono con gli altri protocolli: `display` vincerebbe su hidden */
+.param[hidden] {
+  display: none;
 }
 
 /* le spiegazioni sono nei suggerimenti: lo spazio fra i controlli lo dà il margine */
@@ -1326,6 +1416,22 @@ input[type='checkbox'] {
 
 .diagram-svg {
   display: block;
+}
+
+.view-tools [hidden] {
+  display: none;
+}
+
+.cwnd-host {
+  overflow: hidden;
+}
+
+.cwnd-svg {
+  display: block;
+}
+
+.param-select select {
+  width: 100%;
 }
 
 /* Scenario: azioni registrate, con la ✕ per cancellarle */
