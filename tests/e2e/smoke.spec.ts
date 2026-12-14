@@ -287,7 +287,7 @@ test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page 
     'aria-selected',
     'true',
   );
-  await expect(dialog.locator('svg[role="img"]')).toHaveCount(3);
+  await expect(dialog.locator('svg[role="img"]')).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
@@ -495,4 +495,17 @@ test('TCP: la distanza scende al massimo ammesso e il cursore si ferma lì', asy
   await expect(distance).toHaveAttribute('max', '6');
   await expect(distance).toHaveValue('6');
   await expect(page).toHaveURL(/a=6&/);
+});
+
+test('TCP: la spiegazione si apre sulla scheda TCP e "Prova tu" apre la fast retransmit', async ({
+  page,
+}) => {
+  await page.goto('/#p=tcp');
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  await expect(page.getByRole('tab', { name: 'TCP' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: /Guarda l’esempio: TCP: fast retransmit/ }).click();
+  await expect(page.locator('#example-note')).toContainText('TCP: fast retransmit');
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 30_000 });
+  await expect(stat(page, 'Timeout')).toHaveText('0');
+  await expect(stat(page, 'Ritrasmessi')).toContainText('1');
 });

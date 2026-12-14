@@ -347,7 +347,7 @@ export class App {
     const menu = $<HTMLSelectElement>('examples');
     // un gruppo per protocollo, più quello del canale avanzato
     const groups = [
-      ...(['saw', 'gbn', 'sr'] as const).map((p) => ({
+      ...(['saw', 'gbn', 'sr', 'tcp'] as const).map((p) => ({
         label: `protocol.${p}` as MessageKey,
         items: EXAMPLES.filter((e) => e.protocol === p && !e.advanced),
       })),
@@ -684,9 +684,11 @@ export class App {
     const now = this.sim.now;
     const header = [
       this.t('dg.headerTime', { t: formatSeconds(now, lang) }),
-      this.t('dg.header', {
+      // TCP: niente k (32 bit fissi) ma la MSS; il timeout è l'RTO iniziale
+      this.t(this.mss() === undefined ? 'dg.header' : 'dg.header.tcp', {
         protocol: this.t(`protocol.${c.protocol}`),
         k: c.seqBits,
+        mss: this.mss(),
         n: c.window,
         a: oneDecimal(distanceOf(c.channel), lang),
         to: formatSeconds(c.timeout, lang, 1),

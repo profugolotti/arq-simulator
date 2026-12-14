@@ -1,13 +1,13 @@
 # Roadmap
 
-| Fase   | Contenuto                                                                                                                                                                                                                                                                            | Stato         |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
-| **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
-| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | da fare       |
-| **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
+| Fase   | Contenuto                                                                                                                                                                                                                                                                            | Stato                        |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata                |
+| **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata                |
+| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica                  |
+| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica                  |
+| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | F5a in verifica, F5b da fare |
+| **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare                  |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -255,6 +255,16 @@ raccomandazione indicata per ogni punto; le decisioni si prendono una domanda al
     perso, raddoppio dell'RTO, Karn), RTO confrontato con valori calcolati a mano, proprietà anche
     con canale avanzato, golden invariati, mutation check. Ordine: 1) protocollo e test; 2) interfaccia, poi pausa per la revisione (screenshot solo rame e italiano); 3) esempi, scheda
     TCP, documentazione e giro completo di palette, inglese ed e2e.**
+
+### F5a: attuazione (14/12/2026)
+
+- Passi 1 e 2: protocollo, test e interfaccia (vedi docs/architecture.md, "TCP (F5a)").
+- Passo 3: quattro esempi nel gruppo TCP. "Ultimo segmento perso" è reso con una finestra di
+  3 segmenti: la sorgente è sempre satura, quindi un ultimo segmento non c'è, ma dopo il segmento
+  perso ne partono solo 2 e i duplicati non bastano (come per l'ultimo di un trasferimento). Gli
+  esempi con jitter e riordino stanno nel gruppo TCP, non in quello del canale avanzato.
+- Scheda TCP nella spiegazione delle tecniche, con il diagramma di una fast retransmit; legenda
+  con gli ACK in byte e "dup n"; intestazione dell'SVG esportato con MSS e RTO iniziale.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

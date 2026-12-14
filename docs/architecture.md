@@ -31,6 +31,39 @@ limite (GBN: N ≤ 2^k − 1, SR: N ≤ 2^(k−1)) il receiver può confondere u
 nuovo. Il livello applicativo se ne accorge confrontando il payload con quello atteso e genera
 un evento `delivered` con `correct: false`.
 
+## TCP (F5a)
+
+`src/core/protocols/tcp.ts` segue le stesse regole degli altri protocolli, con i numeri in byte.
+
+- **Numeri**: segmenti di misura fissa (`MSS` = 100 byte), `fixedSeqBits` = 32, primo byte 0.
+  Un segmento porta `seq` = primo byte mod 2^32, l'ACK il prossimo byte atteso. Il protocollo
+  interpreta i numeri con la distanza con segno modulo 2^32 (come i confronti di TCP), non con
+  `findAbs`; la `column` resta l'indice del segmento, solo per il disegno. 2^32 non è multiplo di
+  100: per questo la distanza va presa con segno prima di dividere per la MSS.
+- **Finestra**: N segmenti fissi, al più 64 (`maxWindow` del descrittore). `isWrapRisk` è sempre
+  falso per TCP: con 32 bit i numeri fanno il giro solo dopo 4 GB.
+- **Receiver**: buffer dei segmenti fuori ordine entro N; a ogni segmento risponde subito con
+  l'ACK di rcv_nxt. Se è uguale al precedente l'ACK è duplicato e porta `dupCount` (1, 2, 3…),
+  le ripetizioni consecutive contate dal receiver: è il "dup n" disegnato sulla pastiglia. La
+  colonna dell'ACK è quella del segmento che l'ha provocato.
+- **Timer e RTO** (RFC 6298): un solo timer, sul segmento più vecchio non riscontrato.
+  RTO = SRTT + max(G, 4·RTTVAR) con G = 1 ms; prima misura SRTT = R, RTTVAR = R/2; poi RTTVAR
+  con la SRTT vecchia, quindi SRTT. Prima della prima misura vale `cfg.timeout` ("RTO iniziale",
+  letto a ogni uso). L'RTT si misura dalla chiamata a `send()`, quindi comprende l'attesa in coda
+  di trasmissione. G serve perché su un canale regolare RTTVAR tende a 0: senza, l'RTO coincide con
+  l'RTT e il timer scade nell'istante in cui arriva l'ACK.
+- **Karn**: nessuna misura se l'ACK copre un segmento ritrasmesso, anche non l'ultimo.
+- **Backoff**: a ogni timeout l'RTO raddoppia fino a `RTO_MAX` = 60 s; torna quello calcolato
+  quando un ACK fa avanzare snd_una.
+- **Fast retransmit** al terzo ACK duplicato (`DUP_ACK_THRESHOLD`), senza fast recovery (F5b).
+  Dopo una ritrasmissione di snd_una (fast retransmit o timeout) i duplicati non ritrasmettono più
+  finché un ACK nuovo non fa avanzare snd_una (la "recover" di NewReno). Il conteggio dei duplicati
+  non si azzera al timeout, così coincide con il "dup n" del receiver.
+- **Interfaccia**: `formatEvent` e `DiagramContext` ricevono la MSS e scrivono finestre e
+  snd_una in byte; i numeri nelle caselle e nei frame dati sono verticali; con TCP la distanza
+  arriva al massimo a `TCP_MAX_DISTANCE` (= 6, ricavata dalla geometria: oltre, il numero di
+  5 cifre non sta nel segmento in volo).
+
 ## Canale
 
 - Ogni direzione è un collegamento FIFO: un frame inizia a trasmettere quando il precedente è
@@ -115,7 +148,8 @@ ricava frame, timer, note del receiver e posizioni delle finestre.
   passando con il mouse sull'etichetta del loro frame. Il disegno si rifà a ogni fotogramma,
   quindi l'etichetta sotto il mouse è uno stato di `DiagramView` e non un `:hover` del CSS.
 - Finestra del sender da `sender.windowSlide`; atteso del receiver = numero di consegne fatte.
-  Le etichette le scrivono in numeri di sequenza (modulo 2^k), come le vede il protocollo.
+  Le etichette le scrivono in numeri di sequenza (modulo 2^k), come le vede il protocollo; con
+  TCP in byte (finestra del sender [primo…ultimo segmento], receiver "atteso rcv_nxt").
 
 `DiagramView` (`src/ui/diagram.ts`) disegna solo l'intervallo visibile; `exportDiagram` usa le
 stesse funzioni su tutto l'intervallo 0…now, con i colori della palette scritti nel file.

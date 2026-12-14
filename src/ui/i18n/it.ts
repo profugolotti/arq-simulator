@@ -196,6 +196,9 @@ export const it = {
   'stage.tcpDuplicate': 'già ricevuto → ACK {ack}',
   'stage.ackIgnored': 'ACK {seq} già ricevuto: ignorato',
   'frame.dup': ', duplicato',
+  'legend.f.ack.tcp': 'ACK: il numero è il prossimo byte atteso (riscontra tutti i byte prima)',
+  'legend.f.dup.tcp':
+    'ACK duplicato: il receiver ripete lo stesso ACK per la n-esima volta; al terzo il sender ritrasmette (fast retransmit)',
   'legend.f.dup': 'ACK duplicato: ripete un riscontro già inviato',
   'stage.duplicate': 'già ricevuto → ACK {seq}',
   'trace.receiver.outOfOrder':
@@ -452,6 +455,52 @@ export const it = {
   'ex.sr-giro.title': 'Selective Repeat: un frame vecchio scambiato per nuovo',
   'ex.sr-giro.text':
     'k = 3 e N = 4, il massimo sicuro, nessuna perdita, ma con il riordino. L’ACK 0 è in ritardo: il timer scade e il frame 0 ritrasmesso viene a sua volta ritardato. Intanto i numeri di sequenza fanno il giro: quando arriva, il receiver lo tiene come frame #8, che porta lo stesso numero 0. Consegna errata (casella rossa). Il limite N ≤ 2^(k−1) vale solo se il canale non cambia l’ordine; TCP aggiunge un tempo di vita massimo dei segmenti in rete (MSL).',
+  'ph.fastRetx': 'fast retransmit',
+  'ph.n.tcp.ok': '{seq} ✓ → ACK {ack}',
+  'ph.n.tcp.buffer': '{seq} nel buffer → ACK {ack} dup {n}',
+  'ph.n.tcp.deliver': '{seq} ✓ → ACK {ack}, consegna {from}…{to}',
+  'ph.tcp.idea':
+    'TCP numera i byte, non i segmenti: un segmento porta il numero del suo primo byte e l’ACK indica il prossimo byte atteso. Il receiver conserva i segmenti fuori ordine (come Selective Repeat), ma gli ACK sono cumulativi (come Go-Back-N). C’è un solo timer, con un timeout (RTO) che si adatta ai tempi misurati.',
+  'ph.tcp.figLabel':
+    'Diagramma spazio-tempo di TCP con N = 4 e segmenti da 100 byte: il segmento 100 si perde e tre ACK 100 duplicati fanno scattare la fast retransmit',
+  'ph.tcp.fig':
+    'N = 4, segmenti da 100 byte. Il segmento 100 si perde: 200, 300 e 400 vanno nel buffer e il receiver risponde ogni volta ACK 100 (dup). Al terzo duplicato il sender ritrasmette il 100 senza aspettare il timeout; quando arriva, un solo ACK 500 riscontra tutto. Qui a = 2.',
+  'ph.tcp.s':
+    'Sender: snd_una è il primo byte non riscontrato, snd_nxt il prossimo da inviare; in volo al massimo N segmenti. Un solo timer, sul segmento più vecchio: al timeout si ritrasmette solo quello e l’RTO raddoppia (backoff). Al terzo ACK duplicato si ritrasmette subito (fast retransmit).',
+  'ph.tcp.r':
+    'Receiver: rcv_nxt è il prossimo byte atteso. Tiene nel buffer i segmenti fuori ordine e consegna al livello superiore solo byte in ordine.',
+  'ph.tcp.ack':
+    'ACK cumulativo: ACK n significa “ho tutto fino al byte n − 1, aspetto il byte n”. Il receiver risponde subito a ogni segmento: se rcv_nxt non avanza, l’ACK è uguale al precedente (duplicato).',
+  'ph.tcp.seq':
+    'Numeri a 32 bit che contano i byte: fanno il giro solo dopo 4 GB, quindi il limite della finestra degli altri protocolli qui non conta. L’RTO si calcola dalle misure dell’RTT: SRTT (media), RTTVAR (variazione) e RTO = SRTT + 4·RTTVAR. Algoritmo di Karn: gli ACK dei segmenti ritrasmessi non danno misure.',
+  'ph.tcp.eff':
+    'Senza perdite è come Go-Back-N e Selective Repeat: U = N / (1 + 2a), al massimo 100 %.',
+  'ph.tcp.loss':
+    'Una perdita in mezzo alla finestra costa una sola ritrasmissione e nessun timeout (fast retransmit). Se dopo il segmento perso ne partono meno di 3, si aspetta l’RTO.',
+  'ph.tcp.pro':
+    'Pro: ritrasmette solo ciò che serve, si accorge presto delle perdite e adatta il timeout alla rete.',
+  'ph.tcp.con':
+    'Contro: sender e receiver più complessi; un forte riordino può causare fast retransmit inutili.',
+  'ph.tcp.try1':
+    'Elimina un segmento in mezzo alla finestra: arrivano tre ACK duplicati e il segmento riparte prima del timeout.',
+  'ph.tcp.try2':
+    'Con una finestra di 3 segmenti elimina un segmento: i duplicati sono solo 2 e si aspetta l’RTO.',
+  'ph.tcp.try3':
+    'Attiva il jitter nel Canale avanzato e guarda SRTT, RTTVAR e RTO cambiare accanto al sender.',
+  'ex.tcp-fast-retransmit.title': 'TCP: fast retransmit',
+  'ex.tcp-fast-retransmit.text':
+    'Il segmento 200 viene eliminato. I segmenti 300, 400 e 500 arrivano e vanno nel buffer: a ognuno il receiver risponde ACK 200, il prossimo byte che aspetta (ACK duplicati: dup 1, 2, 3). Al terzo duplicato il sender ritrasmette il 200 subito, senza aspettare il timeout. Quando arriva, il buco è colmato e un solo ACK 800 riscontra tutto. Confronta con l’esempio Go-Back-N con lo stesso guasto.',
+  'ex.tcp-rto.title': 'TCP: pochi ACK duplicati, si aspetta l’RTO',
+  'ex.tcp-rto.text':
+    'Finestra di 3 segmenti: il 200 viene eliminato e dopo di lui partono solo il 300 e il 400. Arrivano quindi solo 2 ACK duplicati, uno meno della soglia: niente fast retransmit, il sender deve aspettare che scada il timer (RTO). Succede lo stesso quando si perde l’ultimo segmento di un trasferimento, che non ha nessun segmento dopo di sé. Al timeout l’RTO raddoppia (backoff) e l’ACK del segmento ritrasmesso non dà misure dell’RTT (algoritmo di Karn).',
+  'ex.tcp-jitter.title': 'TCP: l’RTO si adatta al ritardo variabile',
+  'ex.tcp-jitter.text':
+    'Nessuna perdita, ma ogni viaggio dura un po’ di più o di meno (jitter ± 50 %). All’inizio vale l’RTO iniziale di 4 s, troppo breve: il timer scade e il sender ritrasmette un segmento già arrivato. Poi ogni ACK porta una misura dell’RTT: guarda accanto al sender SRTT (la media), RTTVAR (quanto varia) e RTO = SRTT + 4·RTTVAR, che resta sopra i tempi misurati. Per il resto del minuto non scade più nessun timer: confronta con l’esempio Stop-and-Wait con jitter, che ha un timeout fisso.',
+  'ex.tcp-riordino.title': 'TCP: riordino e fast retransmit inutile',
+  'ex.tcp-riordino.text':
+    'Nessuna perdita, ma il canale ritarda a caso il 30 % dei segmenti e degli ACK. Il segmento 300 è in ritardo: arrivano prima 400, 500 e 600, e i loro 3 ACK 300 duplicati fanno scattare la fast retransmit. Il 300 originale arriva comunque, quindi la ritrasmissione è inutile: il receiver la scarta. Per questo TCP aspetta 3 duplicati e non 1: un piccolo riordino non deve bastare.',
+  'dg.header.tcp':
+    '{protocol} · MSS = {mss} byte · N = {n} · a = {a} · RTO iniziale {to} s · perdita dati {ld} · perdita ACK {la}',
 };
 
 export type MessageKey = keyof typeof it;

@@ -67,6 +67,36 @@ export const TCP_MAX_DISTANCE =
  */
 export const ACK = { w: 36, h: 22, x: -3, numX: 11, dupX: 25 } as const;
 
+/** Larghezza media di un carattere del testo "dup" (9 px). */
+const DUP_CHAR_W = 5.6;
+
+/** Pastiglia dell'ACK: larga quanto il numero (TCP: byte) e l'eventuale "dup n". */
+export interface AckLayout {
+  w: number;
+  /** Centro del numero (se duplicato) e del testo "dup". */
+  numX: number;
+  dupX: number;
+  dupText: string;
+}
+
+export function ackPill(seq: number, duplicate: boolean, dupCount?: number): AckLayout {
+  const digits = String(seq).length;
+  const dupText = dupCount !== undefined ? `dup ${dupCount}` : 'dup';
+  // numeri corti e "dup" semplice: la pastiglia di sempre
+  if (digits <= 2 && dupCount === undefined) {
+    return { w: ACK.w, numX: duplicate ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
+  }
+  const numW = digits * DIGIT_W;
+  const pad = 7;
+  if (!duplicate) {
+    const w = Math.max(ACK.w, numW + 2 * pad);
+    return { w, numX: w / 2, dupX: 0, dupText };
+  }
+  const dupW = dupText.length * DUP_CHAR_W;
+  const w = pad + numW + 5 + dupW + pad;
+  return { w, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
+}
+
 /** L'ACK (o un frame di lunghezza nulla) è un segnale puntiforme, disegnato a misura fissa. */
 export const isMarker = (f: Flight): boolean => f.frame.kind === 'ack' || frameLength(f) <= 0;
 

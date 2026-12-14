@@ -1,13 +1,14 @@
 # Simulatore ARQ
 
 Simulatore didattico interattivo dei protocolli di ritrasmissione automatica (ARQ):
-**Stop-and-Wait, Go-Back-N, Selective Repeat** e, nelle fasi successive, **TCP**.
+**Stop-and-Wait, Go-Back-N, Selective Repeat** e **TCP** (per ora la parte affidabile: numeri in
+byte, ACK cumulativi, fast retransmit, RTO adattivo; controllo di flusso e di congestione in F5b).
 
 Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e i timer.
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F4**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari e canale avanzato. Prossima fase: TCP minimo (F5).
+> Stato: **fase F5a**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari, canale avanzato e TCP affidabile. Prossima fase: rwnd e cwnd di TCP (F5b).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -30,7 +31,7 @@ npm run build        # sito statico in dist/
 - **Avvia / Pausa** (o barra spaziatrice), **Avanza di un evento** (o freccia destra), velocità da ×0.25 a ×16.
 - Sui frame in volo: clic **sinistro** elimina, **destro** accelera ×2, **centrale** rallenta ÷2.
   Sulla LIM un tocco elimina. Da tastiera: Tab sul frame, poi Canc, + o −.
-- Il **"?" accanto al protocollo** spiega le tre tecniche, con un diagramma spazio-tempo e
+- Il **"?" accanto al protocollo** spiega le quattro tecniche, con un diagramma spazio-tempo e
   qualcosa da provare; quello accanto alla **distanza** spiega tempi, utilizzo e casi reali.
 - Per LIM e proiettore basta lo zoom del browser (Ctrl +). Le quattro palette, scelte dal menu
   di strisce colorate in alto a destra, comprendono una scura e una ad alto contrasto.
@@ -44,6 +45,11 @@ npm run build        # sito statico in dist/
 - La sezione **Canale avanzato** (in fondo ai Parametri) aggiunge jitter, riordino e copie dei
   frame e degli ACK: si vedono timeout prematuri, frame fuori ordine e, con finestre al limite,
   numeri di sequenza che fanno il giro. Gli esempi relativi stanno nel gruppo "Canale avanzato".
+- Con **TCP** le caselle e i segmenti portano il numero del primo byte (segmenti da 100 byte,
+  scritto in verticale); accanto al sender si leggono snd_una, snd_nxt, SRTT, RTTVAR e RTO, accanto
+  al receiver rcv_nxt. Gli ACK duplicati sono numerati (dup 1, 2, 3): al terzo parte la fast
+  retransmit. Il cursore del timeout diventa "RTO iniziale" e la distanza arriva al massimo a 6.
+  Quattro esempi nel gruppo TCP.
 - Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.
 
 ## Struttura

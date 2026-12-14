@@ -27,7 +27,7 @@ describe('esempi pronti', () => {
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(7);
+    expect(withFault.length).toBe(9);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -147,5 +147,65 @@ describe('esempi del canale avanzato', () => {
     expect(stats(sim).lost).toBe(0);
     expect(stats(sim).deliveryErrors).toBeGreaterThan(0);
     expect(traces(sim, 'receiver.buffer').some((e) => e.params.abs === 8)).toBe(true);
+  });
+});
+
+describe('esempi TCP', () => {
+  const stats = (sim: Simulation) => sim.snapshot().stats;
+  const at = (sim: Simulation, code: string) => traces(sim, code).map((e) => e.t);
+
+  it('stanno nel gruppo TCP, con una pausa automatica', () => {
+    const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp');
+    expect(tcp.map((e) => e.id)).toEqual([
+      'tcp-fast-retransmit',
+      'tcp-rto',
+      'tcp-jitter',
+      'tcp-riordino',
+    ]);
+    for (const e of tcp) {
+      expect(e.advanced).toBeUndefined();
+      expect(e.stopAt).toBeGreaterThan(0);
+    }
+  });
+
+  it('fast retransmit: tre duplicati, una ritrasmissione, nessun timeout, ACK 800', () => {
+    const sim = run('tcp-fast-retransmit');
+    expect(retransmitted(sim)).toEqual([2]);
+    expect(at(sim, 'sender.fastRetransmit')).toHaveLength(1);
+    expect(stats(sim).timeouts).toBe(0);
+    expect(traces(sim, 'sender.ackCumulative').map((e) => e.params.seq)).toContain(800);
+  });
+
+  it('pochi duplicati: solo 2, nessuna fast retransmit, si aspetta l’RTO', () => {
+    const sim = run('tcp-rto');
+    expect(traces(sim, 'sender.dupAck').map((e) => e.params.count)).toEqual([1, 2]);
+    expect(at(sim, 'sender.fastRetransmit')).toEqual([]);
+    expect(stats(sim).timeouts).toBe(1);
+    expect(retransmitted(sim)).toEqual([2]);
+    expect(traces(sim, 'sender.rtoBackoff')).toHaveLength(1);
+    expect(traces(sim, 'sender.rttKarn')).toHaveLength(1);
+    // alla pausa l'ACK del segmento ritrasmesso è arrivato
+    expect(sim.snapshot().sender.base).toBeGreaterThan(2);
+  });
+
+  it('jitter: un solo timeout, prematuro, all’inizio; poi l’RTO resta sopra gli RTT', () => {
+    const sim = run('tcp-jitter');
+    expect(stats(sim).lost).toBe(0);
+    const timeouts = events(sim, 'timeout').map((e) => e.t);
+    expect(timeouts).toHaveLength(1);
+    expect(timeouts[0]).toBeLessThan(5_000);
+    expect(stats(sim).retransmittedArrived).toBe(1);
+    expect(traces(sim, 'sender.rttSample').length).toBeGreaterThan(30);
+  });
+
+  it('riordino: fast retransmit inutile, il receiver scarta la ritrasmissione', () => {
+    const sim = run('tcp-riordino');
+    expect(isWrapRisk(sim.config)).toBe(false);
+    expect(stats(sim).lost).toBe(0);
+    expect(stats(sim).timeouts).toBe(0);
+    const [fr] = traces(sim, 'sender.fastRetransmit');
+    expect(fr?.params.seq).toBe(300);
+    expect(traces(sim, 'receiver.tcpDuplicate').map((e) => e.params.seq)).toEqual([300]);
+    expect(stats(sim).retransmittedArrived).toBe(1);
   });
 });

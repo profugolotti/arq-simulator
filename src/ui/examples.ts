@@ -78,6 +78,35 @@ export const EXAMPLES: Example[] = [
     // subito dopo la consegna errata (12,75 s)
     stopAt: 13_000,
   },
+  // ---- TCP (F5a) ----------------------------------------------------------------------
+  {
+    id: 'tcp-fast-retransmit',
+    protocol: 'tcp',
+    hash: `p=tcp&n=6&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
+    // fast retransmit al terzo duplicato (4,6 s), arrivato l'ACK cumulativo 800 (7,9 s)
+    stopAt: 8_500,
+  },
+  {
+    id: 'tcp-rto',
+    protocol: 'tcp',
+    hash: `p=tcp&n=3&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
+    // due soli duplicati (6,8 s), timeout (12,0 s), arrivato l'ACK 500 (15,3 s)
+    stopAt: 16_000,
+  },
+  {
+    id: 'tcp-jitter',
+    protocol: 'tcp',
+    hash: `p=tcp&n=4&a=5.5&ld=0&la=0&j=0.5&s=7`,
+    // un timeout prematuro all'inizio (4,3 s), poi l'RTO si adatta: un minuto senza timeout
+    stopAt: 60_000,
+  },
+  {
+    id: 'tcp-riordino',
+    protocol: 'tcp',
+    hash: `p=tcp&n=8&a=5.5&ld=0&la=0&r=0.3&s=19&vista=d`,
+    // il segmento 300 ritardato: 3 duplicati e fast retransmit (4,9 s), copia scartata (6,7 s)
+    stopAt: 7_000,
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',
@@ -120,9 +149,9 @@ export const exampleTitle = (id: string) => `ex.${id}.title` as MessageKey;
 export const exampleText = (id: string) => `ex.${id}.text` as MessageKey;
 
 /** Esempio di ciascun "Prova tu" (try1, try2, try3) della spiegazione delle tecniche. */
-// TCP ha i suoi esempi dal passo 3 di F5a
-export const TRY_EXAMPLES: Record<Exclude<ProtocolId, 'tcp'>, [string, string, string]> = {
+export const TRY_EXAMPLES: Record<ProtocolId, [string, string, string]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
   gbn: ['gbn-finestra', 'gbn-perdita', 'gbn-finestra-errata'],
   sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata'],
+  tcp: ['tcp-fast-retransmit', 'tcp-rto', 'tcp-jitter'],
 };

@@ -1,5 +1,5 @@
 import type { ProtocolId } from '../core';
-import { ACK, G } from './geometry';
+import { ACK, ackPill, G } from './geometry';
 
 /** Altezza di un frame dati nei campioni della legenda. */
 const FRAME_H = 44;
@@ -51,21 +51,27 @@ const frame = (cls: string, label = '3', cross = false) =>
     }
   });
 
-/** ACK: pastiglia di misura fissa come nell'area di simulazione. */
-const ack = () =>
-  swatch(ACK.w, ACK.h, (svg) => shape(svg, 'flight f-ack', ACK.w, ACK.h, ACK.h / 2, '1'));
+/** ACK: pastiglia come nell'area di simulazione (TCP: numero in byte, più larga). */
+const ack = (seq: number) => {
+  const a = ackPill(seq, false);
+  return swatch(a.w, ACK.h, (svg) =>
+    shape(svg, 'flight f-ack', a.w, ACK.h, ACK.h / 2, String(seq)),
+  );
+};
 
-const dupAck = () =>
-  swatch(ACK.w, ACK.h, (svg) => {
-    const g = shape(svg, 'flight f-ack f-dup', ACK.w, ACK.h, ACK.h / 2, '1');
-    g.querySelector('text')!.setAttribute('x', String(ACK.numX));
+const dupAck = (seq: number, dupCount?: number) => {
+  const a = ackPill(seq, true, dupCount);
+  return swatch(a.w, ACK.h, (svg) => {
+    const g = shape(svg, 'flight f-ack f-dup', a.w, ACK.h, ACK.h / 2, String(seq));
+    g.querySelector('text')!.setAttribute('x', String(a.numX));
     const t = document.createElementNS(NS, 'text');
-    t.setAttribute('x', String(ACK.dupX));
+    t.setAttribute('x', String(a.dupX));
     t.setAttribute('y', String(ACK.h / 2 + 4));
     t.setAttribute('class', 'dup');
-    t.textContent = 'dup';
+    t.textContent = a.dupText;
     g.append(t);
   });
+};
 
 const timer = (perFrame: boolean) =>
   swatch(40, 40, (svg) => {
@@ -119,7 +125,8 @@ function section(title: string, rows: [SVGSVGElement | null, string][]): HTMLEle
 export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLElement[] {
   const sr = protocol === 'sr';
   // anche il receiver TCP conserva i segmenti fuori ordine
-  const buffers = sr || protocol === 'tcp';
+  const tcp = protocol === 'tcp';
+  const buffers = sr || tcp;
   const receiverRows: [SVGSVGElement, string][] = [
     [slot('r-outside'), t('legend.r.outside')],
     [slot('r-expected'), t('legend.r.expected')],
@@ -139,8 +146,15 @@ export function buildLegend(t: Tr, protocol: ProtocolId, copies = false): HTMLEl
     section(t('legend.receiver'), receiverRows),
     section(t('legend.frames'), [
       [frame('f-data'), t('legend.f.data')],
-      [ack(), t('legend.f.ack')],
-      [dupAck(), t('legend.f.dup')],
+      ...(tcp
+        ? ([
+            [ack(300), t('legend.f.ack.tcp')],
+            [dupAck(300, 2), t('legend.f.dup.tcp')],
+          ] as [SVGSVGElement, string][])
+        : ([
+            [ack(1), t('legend.f.ack')],
+            [dupAck(1), t('legend.f.dup')],
+          ] as [SVGSVGElement, string][])),
       [frame('f-data f-retx'), t('legend.f.retx')],
       [frame('f-data ghost ghost-lost', '3', true), t('legend.f.lost')],
       ...(copies ? [[frame('f-data f-copy'), t('legend.f.copy')] as [SVGSVGElement, string]] : []),

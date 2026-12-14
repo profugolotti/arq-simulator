@@ -4,7 +4,7 @@ import type { MessageKey } from './i18n';
 import { exampleTitle, TRY_EXAMPLES } from './examples';
 
 /**
- * Diagrammi spazio-tempo dei tre protocolli con una perdita. Stesse convenzioni del simulatore:
+ * Diagrammi spazio-tempo dei protocolli con una perdita. Stesse convenzioni del simulatore:
  * a = 2 come nella spiegazione della distanza, ACK di lunghezza zero che porta il numero del
  * frame riscontrato, timer avviato quando l'ultimo bit del frame è uscito.
  */
@@ -39,13 +39,47 @@ interface DiagramSpec {
   frames: FrameSpec[];
   acks: AckSpec[];
   notes: NoteSpec[];
-  timer: TimerSpec;
+  /** Timer che scade (assente se la perdita si risolve prima, come con la fast retransmit). */
+  timer?: TimerSpec;
+  /** Evento del sender scritto a sinistra (TCP: la fast retransmit). */
+  mark?: NoteSpec;
 }
 
 /** Arrivo dell'ultimo bit del frame inviato a t. */
 const arrival = (t: number) => t + TX + TP;
 
-function specFor(protocol: HelpId, t: Tr): DiagramSpec {
+/** TCP, segmenti da 100 byte: il 100 si perde, tre ACK 100 duplicati, fast retransmit. */
+function tcpSpec(t: Tr): DiagramSpec {
+  const mss = 100;
+  const sent: FrameSpec[] = [0, 1, 2, 3].map((i) => ({ seq: i * mss, t: i * TX, lost: i === 1 }));
+  const ack0 = arrival(0);
+  // l'ACK 100 fa avanzare la finestra: parte il segmento 400
+  const s4 = ack0 + TP;
+  const dups = [arrival(2 * TX), arrival(3 * TX), arrival(s4)];
+  // il terzo duplicato arriva al sender: ritrasmissione immediata del 100
+  const retxAt = dups[2]! + TP;
+  const buffered = (i: number) => t('ph.n.tcp.buffer', { seq: (i + 2) * mss, ack: mss, n: i + 1 });
+  return {
+    frames: [...sent, { seq: 4 * mss, t: s4 }, { seq: mss, t: retxAt, retx: true }],
+    acks: [
+      { seq: mss, t: ack0 },
+      ...dups.map((d) => ({ seq: mss, t: d, dup: true })),
+      { seq: 5 * mss, t: arrival(retxAt) },
+    ],
+    notes: [
+      { t: ack0, text: t('ph.n.tcp.ok', { seq: 0, ack: mss }) },
+      ...dups.map((d, i) => ({ t: d, text: buffered(i) })),
+      {
+        t: arrival(retxAt),
+        text: t('ph.n.tcp.deliver', { seq: mss, ack: 5 * mss, from: mss, to: 4 * mss }),
+      },
+    ],
+    mark: { t: retxAt, text: t('ph.fastRetx') },
+  };
+}
+
+function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
+  if (protocol === 'tcp') return tcpSpec(t);
   const ok = (seq: number) => t('ph.n.ok', { seq });
   if (protocol === 'saw') {
     // 0 arriva; 1 si perde, il timer (avviato a fine trasmissione) scade e 1 riparte
@@ -114,7 +148,7 @@ function specFor(protocol: HelpId, t: Tr): DiagramSpec {
   };
 }
 
-function diagram(protocol: HelpId, t: Tr): SVGSVGElement {
+function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
   const spec = specFor(protocol, t);
   const xs = 210;
   const xr = 400;
@@ -124,7 +158,9 @@ function diagram(protocol: HelpId, t: Tr): SVGSVGElement {
   const y = (time: number) => top + time;
 
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 600 ${bottom + 12}`);
+  // TCP: le note a destra sono più lunghe (numeri in byte)
+  const width = protocol === 'tcp' ? 660 : 600;
+  svg.setAttribute('viewBox', `0 0 ${width} ${bottom + 12}`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', t(`ph.${protocol}.figLabel`));
 
@@ -143,13 +179,17 @@ function diagram(protocol: HelpId, t: Tr): SVGSVGElement {
   svgText(svg, xs + 10, bottom, t('dh.fig.time'), 'dh-muted', 'start');
 
   // timer che scade: parentesi a sinistra, dall'avvio al timeout
-  const t0 = y(spec.timer.t);
-  const t1 = t0 + TO;
   const tx = 92;
-  const timer = svgEl('g', { class: 'dh-timer' }, svg);
-  svgEl('path', { d: `M${tx + 6} ${t0} H${tx} V${t1} H${tx + 6}` }, timer);
-  svgText(timer, tx - 8, (t0 + t1) / 2 + 4, spec.timer.label, '', 'end');
-  svgText(timer, tx - 8, t1 + 4, t('ph.timeout'), 'dh-strong', 'end');
+  if (spec.timer) {
+    const t0 = y(spec.timer.t);
+    const t1 = t0 + TO;
+    const timer = svgEl('g', { class: 'dh-timer' }, svg);
+    svgEl('path', { d: `M${tx + 6} ${t0} H${tx} V${t1} H${tx + 6}` }, timer);
+    svgText(timer, tx - 8, (t0 + t1) / 2 + 4, spec.timer.label, '', 'end');
+    svgText(timer, tx - 8, t1 + 4, t('ph.timeout'), 'dh-strong', 'end');
+  }
+  // evento del sender: sopra l'etichetta del frame che parte in quell'istante
+  if (spec.mark) svgText(svg, xs - 8, y(spec.mark.t) - 10, spec.mark.text, 'dh-strong', 'end');
 
   for (const f of spec.frames) {
     const y0 = y(f.t);
@@ -204,12 +244,10 @@ export interface ProtocolHelpInput {
   onExample: (id: string) => void;
 }
 
-/** Protocolli con una scheda (TCP arriva al passo 3 di F5a). */
-type HelpId = Exclude<ProtocolId, 'tcp'>;
-const ORDER: HelpId[] = ['saw', 'gbn', 'sr'];
+const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr', 'tcp'];
 
 /** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
-function tryList(p: HelpId, t: Tr, onExample: (id: string) => void): HTMLElement {
+function tryList(p: ProtocolId, t: Tr, onExample: (id: string) => void): HTMLElement {
   const ul = document.createElement('ul');
   ul.className = 'try-list';
   TRY_EXAMPLES[p].forEach((id, i) => {
@@ -226,7 +264,7 @@ function tryList(p: HelpId, t: Tr, onExample: (id: string) => void): HTMLElement
   return ul;
 }
 
-function panel(p: HelpId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
+function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   const k = (s: string) => `ph.${p}.${s}` as MessageKey;
   const figure = document.createElement('figure');
   figure.className = 'dh-figure';
@@ -276,6 +314,6 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
   }
 
   tablist.append(...tabs);
-  setupTabs(tabs, panels, Math.max(0, ORDER.indexOf(input.current as HelpId)));
+  setupTabs(tabs, panels, ORDER.indexOf(input.current));
   return [tablist, ...panels];
 }

@@ -2,8 +2,8 @@ import type { Flight } from '../channel/channel';
 import type { Snapshot, TimerInfo } from '../core';
 import {
   ACK,
+  ackPill,
   colX,
-  DIGIT_W,
   flightBox,
   G,
   isMarker,
@@ -18,32 +18,7 @@ const NS = 'http://www.w3.org/2000/svg';
 /** Altezza minima perché il numero di sequenza stia dentro il frame. */
 const MIN_LABEL_H = 16;
 
-/** Larghezza media di un carattere del testo "dup" (9 px). */
-const DUP_CHAR_W = 5.6;
-
-/** Pastiglia dell'ACK: larga quanto il numero (TCP: byte) e l'eventuale "dup n". */
-interface AckLayout {
-  w: number;
-  numX: number;
-  dupX: number;
-  dupText: string;
-}
-
-function ackLayout(f: Flight): AckLayout {
-  const digits = String(f.frame.seq).length;
-  const dup = f.frame.duplicate === true;
-  const dupText = f.frame.dupCount !== undefined ? `dup ${f.frame.dupCount}` : 'dup';
-  // numeri corti e "dup" semplice: la pastiglia di sempre
-  if (digits <= 2 && f.frame.dupCount === undefined) {
-    return { w: ACK.w, numX: dup ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
-  }
-  const numW = digits * DIGIT_W;
-  const pad = 7;
-  if (!dup) return { w: Math.max(ACK.w, numW + 2 * pad), numX: 0, dupX: 0, dupText };
-  const dupW = dupText.length * DUP_CHAR_W;
-  const w = pad + numW + 5 + dupW + pad;
-  return { w, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
-}
+const ackLayout = (f: Flight) => ackPill(f.frame.seq, f.frame.duplicate === true, f.frame.dupCount);
 
 const markerW = (f: Flight): number => ackLayout(f).w;
 
