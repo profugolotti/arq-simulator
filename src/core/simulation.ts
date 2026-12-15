@@ -47,6 +47,8 @@ export interface SimConfig {
   congestion?: CongestionControl;
   /** Solo TCP: segmenti al secondo letti dall'applicazione del receiver (assente = "subito"). */
   readRate?: number;
+  /** Solo SR: finestra del receiver W_r, da 1 a N (assente = N, come prima di F6). */
+  receiverWindow?: number;
 }
 
 export interface TimerInfo {
@@ -124,13 +126,18 @@ export function normalizeConfig(cfg: SimConfig): SimConfig {
   const seqBits = d.fixedSeqBits ?? Math.min(8, Math.max(1, Math.round(cfg.seqBits)));
   const max = Math.min(2 ** seqBits, d.maxWindow ?? Infinity);
   const window = d.fixedWindow ?? Math.min(max, Math.max(1, Math.round(cfg.window)));
-  return { ...cfg, seqBits, window };
+  const out: SimConfig = { ...cfg, seqBits, window };
+  // finestra del receiver: solo SR, e solo se minore di N (assente = N)
+  const wr = cfg.receiverWindow === undefined ? NaN : Math.round(cfg.receiverWindow);
+  if (cfg.protocol === 'sr' && wr < window) out.receiverWindow = Math.max(1, wr);
+  else delete out.receiverWindow;
+  return out;
 }
 
 /** true se la finestra supera il limite corretto per il protocollo e i bit scelti. */
 export function isWindowUnsafe(cfg: SimConfig): boolean {
   const n = normalizeConfig(cfg);
-  return n.window > protocols[n.protocol].safeWindow(n.seqBits);
+  return n.window > protocols[n.protocol].safeWindow(n.seqBits, n.receiverWindow);
 }
 
 /**
@@ -161,7 +168,7 @@ export function isWrapRisk(cfg: SimConfig): boolean {
   const c = n.channel;
   const outOfOrder = maxExtraDelay(c) - (c.jitter ?? 0) * c.propagationDelay;
   if (outOfOrder <= 0) return false;
-  const receiverWindow = n.protocol === 'sr' ? n.window : 1;
+  const receiverWindow = n.protocol === 'sr' ? (n.receiverWindow ?? n.window) : 1;
   const frames = 2 ** n.seqBits - n.window - receiverWindow + 1;
   // il frame in ritardo arriva al più tardi di (jitter + extra), gli altri al più presto di jitter
   return 2 * (c.jitter ?? 0) * c.propagationDelay + outOfOrder > frames * c.transmissionTime;
@@ -226,6 +233,9 @@ export class Simulation {
       timeout: this.config.timeout,
       ...(this.config.congestion ? { congestion: this.config.congestion } : {}),
       ...(this.config.readRate !== undefined ? { readRate: this.config.readRate } : {}),
+      ...(this.config.receiverWindow !== undefined
+        ? { receiverWindow: this.config.receiverWindow }
+        : {}),
     };
     this.channel = new Channel(
       this.scheduler,

@@ -171,7 +171,7 @@ test('cambio di lingua e di palette', async ({ page }) => {
   await picker.click();
   const list = page.getByRole('listbox', { name: 'Palette' });
   await expect(list).toBeVisible();
-  await expect(list.getByRole('option', { name: 'Night' })).toHaveAttribute('title', 'Night');
+  await expect(list.getByRole('option', { name: 'Night' })).toHaveAttribute('data-tip', 'Night');
   expect((await new AxeBuilder({ page }).include('.palette-picker').analyze()).violations).toEqual(
     [],
   );
@@ -213,11 +213,11 @@ test('il seme: casuale all’apertura, dal link se c’è, nuovo con Ricomincia'
 test('lo stato si legge dal link', async ({ page }) => {
   await page.goto('/#p=sr&k=2&n=3&lang=it');
   // i parametri solo-TCP non compaiono
-  await expect(page.getByLabel('Controllo di congestione')).toBeHidden();
+  await expect(page.getByLabel('Controllo di congestione', { exact: true })).toBeHidden();
   await expect(page.locator('label[for=param-readRate]')).toBeHidden();
   await expect(page.getByLabel('Protocollo')).toHaveValue('sr');
   await expect(page.locator('#warning')).toContainText('Finestra non sicura');
-  await expect(page.locator('#warning')).toHaveAttribute('title', /con k = 2 bit .* 0…3/);
+  await expect(page.locator('#warning')).toHaveAttribute('data-tip', /k = 2 bit .* 0…3/);
 });
 
 for (const pal of ['rame', 'indaco', 'notte', 'contrasto']) {
@@ -260,7 +260,7 @@ test('distanza in frame: il "?" apre la spiegazione, il timeout si adegua', asyn
   await expect(distance).toHaveValue('5.5');
   await distance.fill('1');
   await distance.dispatchEvent('change');
-  await expect(page.getByLabel('Timeout')).toHaveValue('5500');
+  await expect(page.getByLabel('Timeout', { exact: true })).toHaveValue('5500');
   expect(page.url()).toContain('a=1');
 
   await page.getByRole('button', { name: /Distanza, tempi e utilizzo/ }).click();
@@ -307,9 +307,57 @@ test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page 
 
 test('i comandi hanno un suggerimento', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#step')).toHaveAttribute('title', /prossimo evento/);
+  await expect(page.locator('#step')).toHaveAttribute('data-tip', /un solo evento/);
   await page.locator('#lang').selectOption('en');
-  await expect(page.locator('#step')).toHaveAttribute('title', /next event/);
+  await expect(page.locator('#step')).toHaveAttribute('data-tip', /single event/);
+});
+
+test('riquadro delle spiegazioni: mouse, Tab, "?" ed Esc', async ({ page }) => {
+  await page.goto('/#p=sr&k=3&n=5&wr=2');
+  const tip = page.locator('#tip');
+  // mouse: compare dopo un attimo, con la spiegazione e la riga che dipende dal valore
+  await page.locator('#param-window').hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText('senza aspettare un ACK');
+  await expect(tip).toContainText('Massimo sicuro: 6');
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  // tastiera: il cursore con il fuoco mostra la sua spiegazione
+  await page.mouse.move(0, 0);
+  await page.locator('#param-seqBits').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#param-window')).toBeFocused();
+  await expect(tip).toContainText('senza aspettare un ACK');
+  await expect(page.locator('#param-window')).toHaveAccessibleDescription(/Massimo sicuro: 6/);
+  // "?": resta aperto finché non si fa clic altrove
+  const btn = page.getByRole('button', { name: 'Perdita ACK: spiegazione' });
+  await btn.click();
+  await expect(btn).toHaveAttribute('aria-expanded', 'true');
+  await expect(tip).toContainText('il sender non lo sa');
+  await page.locator('h1').click();
+  await expect(tip).toBeHidden();
+  // statistiche e comandi: niente etichette native
+  await page.locator('#stats div', { hasText: 'Timeout' }).hover();
+  await expect(tip).toContainText('timer è scaduto');
+  expect(await page.locator('[title]').count()).toBe(0);
+});
+
+test('tornando a Finestre dopo il diagramma la vista è subito sulla finestra', async ({ page }) => {
+  await page.goto('/#p=gbn&v=16');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await page.locator('#view-tab-diagram').click();
+  await page.waitForTimeout(6000);
+  await page.locator('#view-tab-windows').click();
+  await page.waitForTimeout(150);
+  // la cornice del sender sta dentro la parte visibile (viewBox) già dopo pochi fotogrammi
+  const inside = await page.evaluate(() => {
+    const svg = document.querySelector('.stage-svg')!;
+    const [x, , w] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+    const wx = Number(document.querySelector('.win-sender')!.getAttribute('x'));
+    return wx >= x! && wx <= x! + w!;
+  });
+  expect(inside).toBe(true);
 });
 
 test('un duplicato al receiver viene segnalato sopra la casella', async ({ page }) => {
@@ -414,7 +462,7 @@ test('canale avanzato: sezione chiusa all’inizio, "attivo", statistiche e avvi
   await expect(page.locator('#advanced-on')).toBeHidden();
   await expect(page.locator('#stats div', { hasText: 'Arrivati più volte' })).toHaveCount(0);
   await page.getByText('Canale avanzato').click();
-  const reorder = page.getByLabel('Riordino');
+  const reorder = page.getByLabel('Riordino', { exact: true });
   await reorder.fill('0.2');
   await expect(page.locator('#advanced-on')).toBeVisible();
   await expect(page.locator('#warning-wrap')).toBeVisible();
@@ -441,7 +489,7 @@ test('diagramma: la copia del canale è a puntini e non ripete l’etichetta di 
   await page.goto('/#p=saw&v=8&s=3');
   await page.getByRole('tab', { name: 'Diagramma' }).click();
   await page.getByText('Canale avanzato').click();
-  await page.getByLabel('Duplicazione').fill('0.5');
+  await page.getByLabel('Duplicazione', { exact: true }).fill('0.5');
   await page.getByRole('button', { name: 'Avvia' }).click();
   const svg = page.getByRole('img', { name: /Diagramma spazio-tempo/ });
   // le copie sono disegnate a puntini (nella pagina il tratteggio è nello stile)
@@ -468,11 +516,11 @@ test('canale avanzato nel link: la sezione si apre da sola e i valori tornano ne
 }) => {
   await page.goto('/#p=gbn&k=4&n=4&j=0.2&r=0.1&d=0.3');
   await expect(page.locator('#advanced')).toHaveAttribute('open');
-  await expect(page.getByLabel('Jitter')).toHaveValue('0.2');
-  await expect(page.getByLabel('Duplicazione')).toHaveValue('0.3');
+  await expect(page.getByLabel('Jitter', { exact: true })).toHaveValue('0.2');
+  await expect(page.getByLabel('Duplicazione', { exact: true })).toHaveValue('0.3');
   await expect(page).toHaveURL(/[#&]j=0\.2(&|$)/);
   await expect(page).toHaveURL(/[#&]r=0\.1(&|$)/);
-  await page.getByLabel('Duplicazione').fill('0');
+  await page.getByLabel('Duplicazione', { exact: true }).fill('0');
   await expect(page).not.toHaveURL(/[#&]d=/);
 });
 
@@ -488,7 +536,7 @@ test('TCP: 32 bit fissi, RTO iniziale, variabili in byte e niente avviso sulla f
   await expect(page.locator('.flight.f-data:not(.vertical)')).toHaveCount(0);
   await expect(page.locator('.flight.f-data.vertical').first()).toBeAttached();
   await expect(page.locator('#param-seqBits')).toBeDisabled();
-  await expect(page.locator('label[for=param-seqBits] output')).toHaveText('32');
+  await expect(page.locator('output[for=param-seqBits]')).toHaveText('32');
   await expect(page.locator('label[for=param-timeout]')).toContainText('RTO iniziale');
   await expect(page.locator('label[for=param-window]')).toContainText(
     'Buffer del receiver (segmenti)',
@@ -543,7 +591,7 @@ test('TCP F5b: "Prova tu" apre Tahoe contro Reno nella vista cwnd, cambiare il m
   await expect(stat(page, 'Fast retransmit')).toHaveText('1');
   const reno = Number(await stat(page, 'Consegnati').innerText());
   // Tahoe: stessa perdita (l'azione resta nello scenario), meno segmenti consegnati alla pausa
-  await page.getByLabel('Controllo di congestione').selectOption('tahoe');
+  await page.getByLabel('Controllo di congestione', { exact: true }).selectOption('tahoe');
   await expect(page).toHaveURL(/cc=t/);
   await expect(page).toHaveURL(/x=xd12/);
   await page.getByRole('button', { name: 'Avvia' }).click();

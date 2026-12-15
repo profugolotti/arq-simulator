@@ -9,6 +9,7 @@ import {
   type ActionOp,
   MetricsMeter,
   modulus,
+  normalizeConfig,
   propagationRatio,
   protocols,
   Simulation,
@@ -49,6 +50,7 @@ import {
   type DiagramContext,
 } from './diagram';
 import { setupTabs } from './help-dom';
+import { installTipBox, setTip, tipButton } from './tip';
 import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
@@ -67,8 +69,10 @@ const TIME_SCALE = 0.56;
 interface ParamDef {
   id: string;
   label: MessageKey | ((c: SimConfig) => MessageKey);
-  /** Testo d'aiuto sotto il controllo (può dipendere dal valore). */
-  help: MessageKey | ((c: SimConfig) => MessageKey);
+  /** Spiegazione nel riquadro: che cos'è (può dipendere dal protocollo). */
+  tip: MessageKey | ((c: SimConfig) => MessageKey);
+  /** Seconda riga della spiegazione, che dipende dal valore (facoltativa). */
+  help?: MessageKey | ((c: SimConfig) => MessageKey);
   min: number;
   max: (c: SimConfig) => number;
   step: number;
@@ -80,12 +84,12 @@ interface ParamDef {
   fixed?: (c: SimConfig) => boolean;
   helpParams?: (c: SimConfig, lang: Lang) => Record<string, string | number>;
   kind?: 'range' | 'number';
-  /** Pulsante "?" accanto al nome: apre una finestra di spiegazione. */
-  info?: { label: MessageKey; open: (app: App) => void };
+  /** Pulsante "?" accanto al nome: apre una finestra di spiegazione (al posto del riquadro). */
+  info?: { label: MessageKey; tip: MessageKey; open: (app: App) => void };
   /** Controlli della sezione richiudibile "Canale avanzato". */
   advanced?: boolean;
-  /** Visibile solo con TCP (controllo di flusso e di congestione, F5b). */
-  tcpOnly?: boolean;
+  /** Visibile solo con questo protocollo (TCP: flusso e congestione, F5b; SR: finestra del receiver). */
+  only?: ProtocolId;
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
@@ -97,6 +101,8 @@ const oneDecimal = (v: number, lang: Lang) =>
   });
 
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
+/** SR: finestra del receiver W_r se minore di N, altrimenti undefined (vale N). */
+const receiverWindowOf = (c: SimConfig): number | undefined => normalizeConfig(c).receiverWindow;
 /** TCP con Tahoe o Reno: c'è una cwnd da mostrare. */
 const hasCc = (c: SimConfig) => isTcp(c) && (c.congestion ?? 'none') !== 'none';
 
@@ -151,6 +157,7 @@ function simConfigOf(c: SimConfig): SimConfig {
   if (!isTcp(cfg) || cfg.readRate === undefined) delete cfg.readRate;
   if (!isTcp(cfg) || cfg.channel.bottleneckBuffer === undefined)
     delete cfg.channel.bottleneckBuffer;
+  if (cfg.protocol !== 'sr') delete cfg.receiverWindow;
   return cfg;
 }
 /** Bit effettivi: quelli imposti dal protocollo (Stop-and-Wait, TCP) o quelli scelti. */
@@ -162,6 +169,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'seqBits',
     label: 'params.seqBits',
+    tip: 'params.seqBits.tip',
     help: 'params.seqBits.help',
     min: 1,
     max: () => 8,
@@ -176,25 +184,49 @@ const PARAMS: ParamDef[] = [
   {
     id: 'window',
     label: (c) => (isTcp(c) ? 'params.window.tcp' : 'params.window'),
+    tip: (c) => (isTcp(c) ? 'params.window.tcp.tip' : 'params.window.tip'),
     help: (c) => (isTcp(c) ? 'params.window.tcp.help' : 'params.window.help'),
     min: 1,
     max: (c) => Math.min(64, 2 ** bitsOf(c)),
     step: 1,
     get: (c) => c.window,
-    set: (c, v) => (c.window = v),
+    set: (c, v) => {
+      c.window = v;
+      // la finestra del receiver non supera N; uguale a N vuol dire "assente"
+      if ((c.receiverWindow ?? v) >= v) delete c.receiverWindow;
+    },
     show: (v) => String(v),
     restart: true,
     fixed: (c) => protocols[c.protocol].fixedWindow !== undefined,
     helpParams: (c) => ({
-      safe: protocols[c.protocol].safeWindow(c.seqBits),
+      safe: protocols[c.protocol].safeWindow(c.seqBits, receiverWindowOf(c)),
       n: c.window,
       mss: MSS,
       bytes: c.window * MSS,
     }),
   },
   {
+    id: 'receiverWindow',
+    label: 'params.receiverWindow',
+    tip: 'params.receiverWindow.tip',
+    help: 'params.receiverWindow.help',
+    min: 1,
+    max: (c) => c.window,
+    step: 1,
+    get: (c) => receiverWindowOf(c) ?? c.window,
+    set: (c, v) => {
+      if (v >= c.window) delete c.receiverWindow;
+      else c.receiverWindow = v;
+    },
+    show: (v) => String(v),
+    restart: true,
+    only: 'sr',
+    helpParams: (c) => ({ m: 2 ** c.seqBits, safe: Math.max(0, 2 ** c.seqBits - c.window) }),
+  },
+  {
     id: 'distance',
     label: 'params.distance',
+    tip: 'params.distance.tip',
     help: (c) => (isTcp(c) ? 'params.distance.tcp.help' : 'params.distance.help'),
     min: DISTANCE.min,
     // TCP: oltre questa distanza il numero in byte non sta più nel segmento in volo
@@ -212,11 +244,16 @@ const PARAMS: ParamDef[] = [
       ttx: formatSeconds(c.channel.transmissionTime, lang),
       max: oneDecimal(TCP_MAX_DISTANCE, lang),
     }),
-    info: { label: 'params.distance.info', open: (app) => app.openDistanceHelp() },
+    info: {
+      label: 'params.distance.info',
+      tip: 'params.distance.info.tip',
+      open: (app) => app.openDistanceHelp(),
+    },
   },
   {
     id: 'timeout',
     label: (c) => (isTcp(c) ? 'params.timeout.tcp' : 'params.timeout'),
+    tip: (c) => (isTcp(c) ? 'params.timeout.tcp.tip' : 'params.timeout.tip'),
     help: (c) => (isTcp(c) ? 'params.timeout.tcp.help' : 'params.timeout.help'),
     min: 500,
     max: () => 30_000,
@@ -229,6 +266,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'readRate',
     label: 'params.read',
+    tip: 'params.read.tip',
     help: (c) => (c.readRate === undefined ? 'params.read.help.now' : 'params.read.help'),
     min: 0,
     max: () => READ_RATES.length - 1,
@@ -241,11 +279,12 @@ const PARAMS: ParamDef[] = [
     },
     show: (v, lang) => readRateText(READ_RATES[v], lang),
     restart: false,
-    tcpOnly: true,
+    only: 'tcp',
   },
   {
     id: 'bottleneck',
     label: 'params.bottleneck',
+    tip: 'params.bottleneck.tip',
     help: (c) =>
       c.channel.bottleneckBuffer === undefined
         ? 'params.bottleneck.help.none'
@@ -261,13 +300,13 @@ const PARAMS: ParamDef[] = [
     },
     show: (v, lang) => bottleneckText(BOTTLENECK[v], lang),
     restart: false,
-    tcpOnly: true,
+    only: 'tcp',
     helpParams: (c) => ({ k: c.channel.bottleneckBuffer ?? '∞' }),
   },
   {
     id: 'lossData',
     label: 'params.lossData',
-    help: 'params.loss.help',
+    tip: 'params.lossData.tip',
     min: 0,
     max: () => 1,
     step: 0.05,
@@ -279,7 +318,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'lossAck',
     label: 'params.lossAck',
-    help: 'params.loss.help',
+    tip: 'params.lossAck.tip',
     min: 0,
     max: () => 1,
     step: 0.05,
@@ -291,6 +330,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'jitter',
     label: 'params.jitter',
+    tip: 'params.jitter.tip',
     help: (c) => ((c.channel.jitter ?? 0) > 0 ? 'params.jitter.help' : 'params.jitter.off'),
     min: 0,
     max: () => JITTER_MAX,
@@ -309,6 +349,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'reorder',
     label: 'params.reorder',
+    tip: 'params.reorder.tip',
     help: 'params.reorder.help',
     min: 0,
     max: () => ADVANCED_MAX,
@@ -322,7 +363,7 @@ const PARAMS: ParamDef[] = [
   {
     id: 'duplicate',
     label: 'params.duplicate',
-    help: 'params.duplicate.help',
+    tip: 'params.duplicate.tip',
     min: 0,
     max: () => ADVANCED_MAX,
     step: 0.05,
@@ -370,10 +411,12 @@ export class App {
       help: HTMLElement;
       box: HTMLElement;
       name: HTMLElement;
+      tipBtn: HTMLButtonElement | null;
     }
   >();
 
   constructor() {
+    installTipBox();
     this.ui = decodeState(location.hash);
     this.stage = new Stage($('stage-host'), {
       drop: (id) => this.userAction(id, 'drop'),
@@ -643,6 +686,13 @@ export class App {
         text: this.t('stage.outOfOrder', p),
         until: 0,
       };
+    } else if (e.code === 'receiver.cumulativeAck' && p.abs !== undefined) {
+      note = {
+        side: 'receiver',
+        column: Number(p.abs),
+        text: this.t('stage.cumulativeAck', p),
+        until: 0,
+      };
     } else if (e.code === 'receiver.tcpDuplicate' && p.abs !== undefined) {
       note = {
         side: 'receiver',
@@ -761,6 +811,12 @@ export class App {
   private renderStationInfo(snap: Snapshot): void {
     const mss = this.mss();
     $('view-windows').style.setProperty('--gutter', `${this.gutter()}px`);
+    const tcp = mss !== undefined ? '.tcp' : '';
+    setTip(document.querySelector<HTMLElement>('.sender-label')!, this.t(`stage.sender.tip${tcp}`));
+    setTip(
+      document.querySelector<HTMLElement>('.receiver-label')!,
+      this.t(`stage.receiver.tip${tcp}`),
+    );
     if (mss === undefined) {
       delete $('sender-info').dataset.key;
       delete $('receiver-info').dataset.key;
@@ -856,7 +912,7 @@ export class App {
             (f.frame.retransmission ? this.t('frame.retx') : '') +
             (f.frame.probe ? this.t('frame.probe') : '') +
             (f.copy ? this.t('frame.copy') : '')
-          : this.t('frame.ack', { seq: f.frame.seq }) +
+          : this.t(f.frame.cumulative ? 'frame.ackCum' : 'frame.ack', { seq: f.frame.seq }) +
             (f.frame.duplicate ? this.t('frame.dup') : '') +
             (f.frame.window !== undefined ? this.t('frame.rwnd', { w: f.frame.window }) : '') +
             (f.copy ? this.t('frame.copy') : ''),
@@ -1062,19 +1118,24 @@ export class App {
         tip: this.t('stats.eff.tip'),
         metric: true,
       },
-      { key: 'stats.sent', value: String(s.framesSent) },
+      { key: 'stats.sent', value: String(s.framesSent), tip: this.t('stats.sent.tip') },
       {
         key: 'stats.retx',
         value: String(s.retransmissions),
         sub: s.framesSent > 0 ? formatPercent(m.retransmissionRatio, lang) : '',
         tip: this.t('stats.retx.tip'),
       },
-      { key: 'stats.acks', value: String(s.acksSent) },
-      { key: 'stats.lost', value: String(s.lost) },
-      { key: 'stats.dropped', value: String(s.dropped) },
-      { key: 'stats.timeouts', value: String(s.timeouts) },
-      { key: 'stats.delivered', value: String(s.delivered) },
-      { key: 'stats.errors', value: String(s.deliveryErrors), bad: s.deliveryErrors > 0 },
+      { key: 'stats.acks', value: String(s.acksSent), tip: this.t('stats.acks.tip') },
+      { key: 'stats.lost', value: String(s.lost), tip: this.t('stats.lost.tip') },
+      { key: 'stats.dropped', value: String(s.dropped), tip: this.t('stats.dropped.tip') },
+      { key: 'stats.timeouts', value: String(s.timeouts), tip: this.t('stats.timeouts.tip') },
+      { key: 'stats.delivered', value: String(s.delivered), tip: this.t('stats.delivered.tip') },
+      {
+        key: 'stats.errors',
+        value: String(s.deliveryErrors),
+        bad: s.deliveryErrors > 0,
+        tip: this.t('stats.errors.tip'),
+      },
     ];
     // TCP F5b: con una finestra che cambia N / (1 + 2a) non vale; al suo posto la media nel tempo
     // di cwnd (Tahoe, Reno) o della finestra min(N, rwnd) (lettura lenta senza controllo)
@@ -1144,7 +1205,8 @@ export class App {
       const d = dl.children[i] as HTMLElement;
       const cls = [bad ? 'bad' : '', metric ? 'metric' : ''].join(' ').trim();
       if (d.className !== cls) d.className = cls;
-      if (d.title !== (tip ?? '')) d.title = tip ?? '';
+      setTip(d, tip ?? '');
+      d.tabIndex = tip ? 0 : -1;
       const dt = d.children[0]!;
       const label = this.t(key);
       if (dt.textContent !== label) dt.textContent = label;
@@ -1362,7 +1424,7 @@ export class App {
         btn.className = 'btn-info';
         btn.textContent = '?';
         btn.dataset.i18nAria = info.label;
-        btn.dataset.i18nTitle = info.label;
+        btn.dataset.i18nTip = info.tip;
         btn.setAttribute('aria-haspopup', 'dialog');
         btn.addEventListener('click', () => info.open(this));
         head.append(btn);
@@ -1370,9 +1432,12 @@ export class App {
       const name = document.createElement('span');
       const out = p.kind === 'number' ? null : document.createElement('output');
       label.append(name);
+      // "?" accanto al nome (la distanza ha già il suo, che apre la spiegazione completa)
+      const tipBtn = p.info ? null : tipButton(box, '');
+      if (tipBtn) label.after(tipBtn);
       if (out) {
         out.htmlFor.add(id);
-        label.append(out);
+        head.append(out);
       }
       const input = document.createElement('input');
       input.id = id;
@@ -1386,7 +1451,7 @@ export class App {
       input.setAttribute('aria-describedby', help.id);
       box.append(head, input, help);
       host.append(box);
-      this.paramInputs.set(p.id, { input, out, help, box, name });
+      this.paramInputs.set(p.id, { input, out, help, box, name, tipBtn });
 
       input.addEventListener('input', () => {
         const v = Number(input.value);
@@ -1430,7 +1495,10 @@ export class App {
       else delete this.ui.config.congestion;
       this.restart();
     });
-    box.append(label, select, help);
+    const head = document.createElement('div');
+    head.className = 'param-head';
+    head.append(label, tipButton(box, ''));
+    box.append(head, select, help);
     return box;
   }
 
@@ -1460,50 +1528,46 @@ export class App {
       ref.input.value = String(value);
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
-      ref.box.hidden = !!p.tcpOnly && !isTcp(c);
+      ref.box.hidden = p.only !== undefined && p.only !== c.protocol;
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
       // il nome può dipendere dal protocollo (TCP: "RTO iniziale", "Finestra N (segmenti)")
-      ref.name.textContent = this.t(labelOf(p, c));
-      this.setHelp(
-        ref,
-        fixed
-          ? this.t(p.id === 'seqBits' && isTcp(c) ? 'params.seqBits.tcp' : 'params.fixed')
-          : this.t(
-              typeof p.help === 'function' ? p.help(c) : p.help,
-              p.helpParams?.(c, this.ui.lang),
-            ),
-      );
+      const name = this.t(labelOf(p, c));
+      ref.name.textContent = name;
+      ref.tipBtn?.setAttribute('aria-label', this.t('param.tipButton', { name }));
+      this.setHelp(ref, this.paramTip(p, c, fixed));
     }
     $('param-cc-box').hidden = !isTcp(c);
-    $('param-cc-box').title = this.t('params.cc.help');
+    setTip($('param-cc-box'), this.t('params.cc.help'));
+    $('param-cc-box')
+      .querySelector('.btn-tip')
+      ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t('params.cc') }));
     this.refreshWarning();
   }
 
   /** Testi che dipendono dai parametri modificabili a simulazione in corso. */
   private refreshLive(): void {
     const c = this.ui.config;
-    // lettura e collo di bottiglia: il testo d'aiuto dipende dal valore scelto
-    for (const id of ['readRate', 'bottleneck']) {
+    // lettura, collo di bottiglia e jitter: la spiegazione dipende dal valore scelto
+    for (const id of ['readRate', 'bottleneck', 'jitter']) {
       const p = PARAMS.find((x) => x.id === id)!;
-      this.setHelp(
-        this.paramInputs.get(id)!,
-        this.t(typeof p.help === 'function' ? p.help(c) : p.help, p.helpParams?.(c, this.ui.lang)),
-      );
+      this.setHelp(this.paramInputs.get(id)!, this.paramTip(p, c, false));
     }
-    const jitter = PARAMS.find((p) => p.id === 'jitter')!;
-    this.setHelp(
-      this.paramInputs.get('jitter')!,
-      this.t(
-        typeof jitter.help === 'function' ? jitter.help(c) : jitter.help,
-        jitter.helpParams?.(c, this.ui.lang),
-      ),
-    );
+  }
+
+  /** Spiegazione di un parametro: che cos'è, poi il testo che dipende dal valore. */
+  private paramTip(p: ParamDef, c: SimConfig, fixed: boolean): string {
+    // TCP: i bit non si scelgono, la spiegazione è un'altra
+    if (p.id === 'seqBits' && isTcp(c)) return this.t('params.seqBits.tcp');
+    const key = (k: NonNullable<ParamDef['help']>) => (typeof k === 'function' ? k(c) : k);
+    const values = p.helpParams?.(c, this.ui.lang);
+    const second = fixed ? this.t('params.fixed') : p.help && this.t(key(p.help), values);
+    return [this.t(key(p.tip), values), second].filter(Boolean).join('\n');
   }
 
   /** Spiegazione di un controllo: suggerimento al passaggio del mouse e testo per i lettori. */
   private setHelp(ref: { help: HTMLElement; box: HTMLElement }, text: string): void {
     ref.help.textContent = text;
-    ref.box.title = text;
+    setTip(ref.box, text);
   }
 
   private refreshWarning(): void {
@@ -1519,17 +1583,22 @@ export class App {
     box.hidden = false;
     const unsafe = isWindowUnsafe(c);
     box.classList.toggle('unsafe', unsafe);
+    const wr = receiverWindowOf(c);
     const params = {
       k: c.seqBits,
-      safe: d.safeWindow(c.seqBits),
+      safe: d.safeWindow(c.seqBits, wr),
       m: 2 ** c.seqBits,
       max: 2 ** c.seqBits - 1,
+      ...(wr !== undefined && { n: c.window, wr }),
     };
     // con riordino o copie il limite non basta: "sicura" solo se il canale non cambia l'ordine
     const key = unsafe ? 'warn.unsafe' : isWrapRisk(c) ? 'warn.safeIfOrdered' : 'warn.safe';
-    box.textContent = this.t(key, params);
+    // SR con finestra del receiver W_r < N: la regola è N + W_r ≤ 2^k
+    box.textContent = this.t(wr === undefined ? key : `${key}.wr`, params);
     // spiegazione del limite al passaggio del mouse
-    box.title = this.t(c.protocol === 'sr' ? 'warn.tip.sr' : 'warn.tip.gbn', params);
+    const tip =
+      c.protocol !== 'sr' ? 'warn.tip.gbn' : wr === undefined ? 'warn.tip.sr' : 'warn.tip.wr';
+    setTip(box, this.t(tip, params));
   }
 
   /** Avvisi del canale avanzato: timeout che può scadere presto, numeri che fanno il giro. */
@@ -1547,16 +1616,16 @@ export class App {
         rtt: formatSeconds(rtt, lang, 1),
         timeout: formatSeconds(c.timeout, lang, 1),
       });
-      early.title = this.t('warn.timeoutEarly.tip');
+      setTip(early, this.t('warn.timeoutEarly.tip'));
     }
     const wrap = $('warning-wrap');
     wrap.hidden = !isWrapRisk(c);
     if (!wrap.hidden) {
       const saw = protocols[c.protocol].fixedWindow !== undefined;
       wrap.textContent = this.t(saw ? 'warn.wrap.saw' : 'warn.wrap', {
-        safe: protocols[c.protocol].safeWindow(c.seqBits),
+        safe: protocols[c.protocol].safeWindow(c.seqBits, receiverWindowOf(c)),
       });
-      wrap.title = this.t('warn.wrap.tip');
+      setTip(wrap, this.t('warn.wrap.tip'));
     }
   }
 
@@ -1585,8 +1654,8 @@ export class App {
     document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((e) => {
       e.setAttribute('aria-label', this.t(e.dataset.i18nAria as MessageKey));
     });
-    document.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((e) => {
-      e.title = this.t(e.dataset.i18nTitle as MessageKey);
+    document.querySelectorAll<HTMLElement>('[data-i18n-tip]').forEach((e) => {
+      setTip(e, this.t(e.dataset.i18nTip as MessageKey));
     });
     document.querySelectorAll<HTMLOptGroupElement>('[data-i18n-label]').forEach((e) => {
       e.label = this.t(e.dataset.i18nLabel as MessageKey);
@@ -1605,6 +1674,7 @@ export class App {
           unread: isTcp(this.ui.config) && this.ui.config.readRate !== undefined,
           bottleneck:
             isTcp(this.ui.config) && this.ui.config.channel.bottleneckBuffer !== undefined,
+          cumulative: receiverWindowOf(this.ui.config) !== undefined,
         },
       ),
     );

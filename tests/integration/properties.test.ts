@@ -363,3 +363,106 @@ describe('proprietà TCP F5b', () => {
     );
   });
 });
+
+/**
+ * F6: Selective Repeat con finestra del receiver W_r ≤ N. N è scelto in tutto 1…2^k − 1, poi
+ * W_r entro la regola N + W_r ≤ 2^k: così si arriva spesso a N > 2^(k−1), dove un frame vecchio e
+ * uno "avanti" possono avere lo stesso numero.
+ */
+describe('proprietà SR con finestra del receiver', () => {
+  const windows = fc.integer({ min: 2, max: 4 }).chain((seqBits) =>
+    fc.integer({ min: 1, max: 2 ** seqBits - 1 }).chain((window) =>
+      fc.record({
+        seqBits: fc.constant(seqBits),
+        window: fc.constant(window),
+        receiverWindow: fc.integer({ min: 1, max: Math.min(window, 2 ** seqBits - window) }),
+      }),
+    ),
+  );
+
+  it('consegna completa, ordinata e senza duplicati con perdite casuali', () => {
+    fc.assert(
+      fc.property(
+        windows,
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          lossData: fc.double({ min: 0, max: 0.4, noNaN: true }),
+          lossAck: fc.double({ min: 0, max: 0.4, noNaN: true }),
+          timeout: fc.constantFrom(1500, 2500, 4000),
+          transmissionTime: fc.constantFrom(0, 100, 300),
+          messages: fc.integer({ min: 1, max: 25 }),
+        }),
+        (w, p) => {
+          const sim = makeSim({
+            protocol: 'sr',
+            ...w,
+            seed: p.seed,
+            timeout: p.timeout,
+            channel: {
+              propagationDelay: 1000,
+              transmissionTime: p.transmissionTime,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+            },
+          });
+          sim.offer(p.messages);
+          sim.runUntilIdle();
+          expect(sim.isIdle()).toBe(true);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+          expect(sim.snapshot().timers).toEqual([]);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it('riordino e copie: consegna corretta quando i numeri non possono fare il giro', () => {
+    let ran = 0;
+    fc.assert(
+      fc.property(
+        windows,
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          jitter: fc.double({ min: 0, max: 0.2, noNaN: true }),
+          reorder: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 0.5, noNaN: true })),
+          duplicate: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 0.5, noNaN: true })),
+          lossData: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          lossAck: fc.double({ min: 0, max: 0.3, noNaN: true }),
+          timeout: fc.constantFrom(1500, 2500, 4000),
+          transmissionTime: fc.constantFrom(300, 1200, 2500),
+          messages: fc.integer({ min: 1, max: 20 }),
+        }),
+        (w, p) => {
+          const cfg = {
+            protocol: 'sr' as const,
+            ...w,
+            seed: p.seed,
+            timeout: p.timeout,
+            ratePerMinute: 60,
+            channel: {
+              propagationDelay: 1000,
+              transmissionTime: p.transmissionTime,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+              jitter: p.jitter,
+              reorder: p.reorder,
+              duplicate: p.duplicate,
+            },
+          };
+          fc.pre(!isWrapRisk(cfg as SimConfig));
+          ran++;
+          const sim = makeSim(cfg);
+          sim.offer(p.messages);
+          sim.runUntilIdle();
+          expect(sim.isIdle()).toBe(true);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+          expect(sim.snapshot().timers).toEqual([]);
+        },
+      ),
+      { numRuns: 200 },
+    );
+    expect(ran).toBeGreaterThanOrEqual(100);
+  });
+});

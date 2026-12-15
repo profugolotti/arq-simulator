@@ -52,7 +52,7 @@ const frame = (cls: string, label = '3', cross = false) =>
   });
 
 /** ACK: pastiglia come nell'area di simulazione (TCP: numero in byte, più larga). */
-const ack = (seq: number) => {
+const ack = (seq: number | string) => {
   const a = ackPill(seq, false);
   return swatch(a.w, ACK.h, (svg) =>
     shape(svg, 'flight f-ack', a.w, ACK.h, ACK.h / 2, String(seq)),
@@ -149,8 +149,8 @@ export function buildLegend(
   t: Tr,
   protocol: ProtocolId,
   copies = false,
-  /** TCP F5b: lettura lenta dell'applicazione, collo di bottiglia. */
-  flow: { unread?: boolean; bottleneck?: boolean } = {},
+  /** TCP F5b: lettura lenta, collo di bottiglia; SR F6: finestra del receiver < N (ACK "≤ n"). */
+  flow: { unread?: boolean; bottleneck?: boolean; cumulative?: boolean } = {},
 ): HTMLElement[] {
   const sr = protocol === 'sr';
   // anche il receiver TCP conserva i segmenti fuori ordine
@@ -187,6 +187,7 @@ export function buildLegend(
         : ([
             [ack(1), t('legend.f.ack')],
             [dupAck(1), t('legend.f.dup')],
+            ...(flow.cumulative ? [[ack('≤1'), t('legend.f.cum')]] : []),
           ] as [SVGSVGElement, string][])),
       [frame('f-data f-retx'), t('legend.f.retx')],
       [frame('f-data ghost ghost-lost', '3', true), t('legend.f.lost')],

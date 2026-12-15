@@ -28,6 +28,11 @@ export interface Frame {
   retransmission?: boolean;
   /** Solo ack: true se ripete un riscontro già inviato (ACK duplicato). */
   duplicate?: boolean;
+  /**
+   * Solo ack SR con finestra del receiver minore di N: riscontra in modo cumulativo tutti i
+   * frame fino a `seq` compreso (risposta a un frame fuori dalla finestra del receiver).
+   */
+  cumulative?: boolean;
   /** Solo ack TCP duplicato: quante volte di fila il receiver ha ripetuto questo ACK (1, 2, 3…). */
   dupCount?: number;
   /** Solo ack TCP: finestra di ricezione annunciata, rwnd, in byte. */
@@ -68,6 +73,7 @@ export type TraceCode =
   | 'receiver.duplicate'
   | 'receiver.outOfOrder'
   | 'receiver.outOfWindow'
+  | 'receiver.cumulativeAck'
   | 'receiver.deliver'
   | 'receiver.tcpDuplicate'
   | 'receiver.full'
@@ -105,8 +111,10 @@ export type CongestionPhase = 'slowStart' | 'congestionAvoidance' | 'fastRecover
 export interface ProtocolConfig {
   /** Bit del numero di sequenza: lo spazio dei numeri è 0 … 2^k − 1. */
   seqBits: number;
-  /** Ampiezza della finestra di invio (e di ricezione, per SR). */
+  /** Ampiezza della finestra di invio, N (e di ricezione per SR, se `receiverWindow` manca). */
   window: number;
+  /** Solo SR: finestra del receiver, da 1 a N (assente = N). */
+  receiverWindow?: number;
   /** Timeout di ritrasmissione in ms. */
   timeout: Time;
   /** Solo TCP: controllo di congestione (assente = 'none'). */
@@ -209,8 +217,11 @@ export interface ProtocolDescriptor {
   fixedWindow?: number;
   /** Finestra massima ammessa (TCP: con 32 bit il limite 2^k non serve). */
   maxWindow?: number;
-  /** Finestra massima corretta per k bit (oltre, il protocollo può sbagliare: utile in didattica). */
-  safeWindow(seqBits: number): number;
+  /**
+   * Finestra massima corretta per k bit (oltre, il protocollo può sbagliare: utile in didattica).
+   * SR: dipende anche dalla finestra del receiver W_r (N + W_r ≤ 2^k); assente = W_r uguale a N.
+   */
+  safeWindow(seqBits: number, receiverWindow?: number): number;
   createSender(ctx: EndpointContext, cfg: ProtocolConfig): SenderProtocol;
   createReceiver(ctx: EndpointContext, cfg: ProtocolConfig): ReceiverProtocol;
 }

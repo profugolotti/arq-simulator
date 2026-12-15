@@ -20,6 +20,8 @@ export interface DiagramFrame {
   column: number;
   retx: boolean;
   dup: boolean;
+  /** SR con finestra del receiver < N: ACK cumulativo ("≤ n"). */
+  cum?: boolean;
   /** TCP: numero del duplicato (1, 2, 3…) contato dal receiver. */
   dupCount?: number;
   /** Copia creata dal canale (duplicazione). */
@@ -96,6 +98,7 @@ export class DiagramModel {
           column: f.column,
           retx: f.frame.retransmission === true,
           dup: f.frame.duplicate === true,
+          ...(f.frame.cumulative && { cum: true }),
           ...(f.frame.dupCount !== undefined && { dupCount: f.frame.dupCount }),
           ...(f.frame.window !== undefined && { window: f.frame.window }),
           ...(f.frame.probe && { probe: true }),

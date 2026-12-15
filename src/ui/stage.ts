@@ -222,6 +222,10 @@ export class Stage {
         this.viewTarget = target;
       }
     }
+    // salto più largo della vista (si torna da un'altra vista o da una scheda in background):
+    // niente scorrimento attraverso le code già consegnate, la vista va subito al punto giusto
+    const jump = Math.abs(this.viewTarget - this.viewX) > worldW;
+    if (jump) this.slide = null;
     this.viewX = this.slideX();
     this.svg.setAttribute('viewBox', `${this.viewX - gutter} 0 ${worldW + gutter} ${G.height}`);
     this.svg.setAttribute('height', String(G.height));
@@ -233,9 +237,10 @@ export class Stage {
     this.vertical = input.vertical;
 
     // finestre
-    this.winX.s = this.ease(this.winX.s, colX(s.base), 0.25);
+    const k = jump ? 1 : 0.25;
+    this.winX.s = this.ease(this.winX.s, colX(s.base), k);
     // TCP: il buffer del receiver parte dal primo segmento non letto dall'applicazione
-    this.winX.r = this.ease(this.winX.r, colX(r.read ?? r.base), 0.25);
+    this.winX.r = this.ease(this.winX.r, colX(r.read ?? r.base), k);
     const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 8;
     this.setAttrs(this.senderWin, {
       x: this.winX.s - 4,

@@ -89,6 +89,9 @@ export function encodeState(s: UiState): string {
   if (c.congestion === 'tahoe' || c.congestion === 'reno') q.set('cc', c.congestion[0]!);
   if (c.readRate !== undefined) q.set('rd', String(c.readRate));
   if (ch.bottleneckBuffer !== undefined) q.set('q', String(ch.bottleneckBuffer));
+  // SR F6: finestra del receiver, solo se minore di N (link di prima invariati)
+  if (c.protocol === 'sr' && c.receiverWindow !== undefined && c.receiverWindow < c.window)
+    q.set('wr', String(c.receiverWindow));
   if (s.actions.length) q.set('x', encodeActions(s.actions));
   if (s.view === 'diagram') q.set('vista', 'd');
   if (s.view === 'cwnd') q.set('vista', 'c');
@@ -114,10 +117,12 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   const congestion = cc === 't' ? 'tahoe' : cc === 'r' ? 'reno' : undefined;
   const readRate = q.has('rd') ? num('rd', 1, READ_RATE_MIN, READ_RATE_MAX) : undefined;
   const buffer = q.has('q') ? Math.round(num('q', 0, 0, BOTTLENECK_MAX)) : undefined;
+  const receiverWindow = q.has('wr') ? Math.round(num('wr', 1, 1, 256)) : undefined;
   // i valori di F5b vengono solo dal link: quelli della base non valgono
   const rest: SimConfig = { ...c };
   delete rest.congestion;
   delete rest.readRate;
+  delete rest.receiverWindow;
   const channel = { ...c.channel };
   delete channel.bottleneckBuffer;
   return {
@@ -125,6 +130,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       ...rest,
       ...(congestion ? { congestion } : {}),
       ...(readRate !== undefined ? { readRate } : {}),
+      ...(receiverWindow !== undefined ? { receiverWindow } : {}),
       protocol: p && protocolIds.includes(p) ? p : c.protocol,
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),

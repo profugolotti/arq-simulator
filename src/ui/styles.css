@@ -216,6 +216,8 @@ input[type='checkbox'] {
 }
 
 .row-label {
+  /* la spiegazione compare al passaggio del mouse (le etichette stanno nel margine, non sui frame) */
+  pointer-events: auto;
   position: absolute;
   left: 16px;
   display: flex;
@@ -811,7 +813,14 @@ input[type='checkbox'] {
 }
 
 .param-head label {
-  flex: 1;
+  flex: none;
+}
+
+/* il valore resta a destra; "?" segue il nome */
+.param-head output {
+  margin-left: auto;
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 
 /* piccolo pulsante tondo "?" accanto al nome di un parametro */
@@ -1544,4 +1553,61 @@ input[type='checkbox'] {
 
 .example-done[hidden] {
   display: none;
+}
+
+/* ---- riquadro delle spiegazioni (F6): sostituisce le etichette native ------ */
+
+.tip {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+.tip[hidden] {
+  display: none;
+}
+
+.tip p {
+  margin: 0;
+}
+
+.tip p + p {
+  margin-top: 5px;
+  color: var(--muted);
+}
+
+/* "?" accanto al nome di un controllo: apre lo stesso riquadro e lo tiene aperto */
+.btn-tip {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.btn-tip:hover,
+.btn-tip[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--ink);
 }

@@ -101,6 +101,21 @@ describe('stato nell’URL', () => {
     // un link senza i parametri non eredita quelli della base
     expect(decodeState('#p=tcp', s).config.congestion).toBeUndefined();
   });
+  it('SR F6 nel link: finestra del receiver solo se minore di N', () => {
+    const s = decodeState('#p=sr&k=3&n=7&wr=1');
+    expect(s.config.receiverWindow).toBe(1);
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    // i link di prima: W_r = N, nessuna chiave
+    const old = decodeState('#p=sr&k=3&n=4');
+    expect(old.config.receiverWindow).toBeUndefined();
+    expect(encodeState(old)).not.toMatch(/(^|&)wr=/);
+    // W_r ≥ N vale N; con un altro protocollo non compare
+    expect(encodeState(decodeState('#p=sr&n=4&wr=4'))).not.toMatch(/(^|&)wr=/);
+    expect(encodeState(decodeState('#p=gbn&n=4&wr=2'))).not.toMatch(/(^|&)wr=/);
+    expect(decodeState('#wr=-3').config.receiverWindow).toBe(1);
+    // un link senza la chiave non eredita quella della base
+    expect(decodeState('#p=sr', s).config.receiverWindow).toBeUndefined();
+  });
   it('canale avanzato nel link: solo valori diversi da zero, entro i limiti', () => {
     const s = decodeState('#p=gbn&j=0.3&r=0.2&d=0.1');
     expect(s.config.channel).toMatchObject({ jitter: 0.3, reorder: 0.2, duplicate: 0.1 });

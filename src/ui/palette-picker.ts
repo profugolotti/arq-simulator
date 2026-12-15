@@ -1,3 +1,4 @@
+import { setTip } from './tip';
 import type { MessageKey } from './i18n';
 import { paletteIds, palettes, type Palette, type PaletteId } from './palettes';
 
@@ -60,12 +61,12 @@ export class PalettePicker {
     const name = (id: PaletteId) => t(`palette.${id}`);
     const label = `${t('control.palette')}: ${name(selected)}`;
     this.button.setAttribute('aria-label', label);
-    this.button.title = label;
+    setTip(this.button, label);
     this.current.replaceChildren(...strip(selected).childNodes);
     for (const [id, li] of this.options) {
       li.setAttribute('aria-selected', String(id === selected));
       li.setAttribute('aria-label', name(id));
-      li.title = name(id);
+      setTip(li, name(id));
     }
   }
 

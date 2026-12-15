@@ -7,7 +7,8 @@
 | **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
-| **F6** | Opzionali: SACK, fast recovery completo, modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                                         | da valutare   |
+| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in corso      |
+| **F7** | Opzionali: SACK, fast recovery completo (NewReno), modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                               | da valutare   |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -368,6 +369,66 @@ variabili di sender e receiver, che toglie alle code 4 caselle.
 finestra zero con n = 4, a = 3, lettura 1 ogni 2 s e l'aggiornamento eliminato (`xa3.2.500`).
 Nella scheda TCP della spiegazione la sezione "Controllo di flusso e di congestione" con i suoi
 quattro "Prova tu".
+
+## F6: proposta (approvata il 15/12/2026)
+
+Nata dalla revisione di F5b: arrivare a TCP per gradi e spiegare meglio controlli e meccanismi.
+Le decisioni sono state prese una domanda alla volta; piano approvato il 15/12/2026.
+
+1. **Percorso verso TCP.** Nessun controllo nuovo (né menu "Livello di TCP" né interruttori per
+   funzione): esempi in successione, numerati, ciascuno introduce un meccanismo o un parametro
+   tenendo fermi gli altri. RTO adattivo e fast retransmit restano sempre attivi: dove non sono
+   ancora spiegati lo scenario li neutralizza (ritardo costante, nessuna perdita o finestra
+   piccola) e il testo rimanda all'esempio che li tratta. **Deciso (15/12): C, esempi numerati.**
+2. **Dove sta il percorso.** Sostituisce il gruppo TCP degli esempi: titoli "TCP 1 · …" … "TCP 9 · …",
+   gli identificativi restano (i link salvati funzionano). Tappe: 1 da SR a TCP, byte e ACK
+   cumulativo che copre un ACK perso (**nuovo**); 2 pochi ACK duplicati, si aspetta l'RTO (tcp-rto);
+   3 RTO adattivo (tcp-jitter); 4 fast retransmit (tcp-fast-retransmit); 5 il riordino inganna il
+   fast retransmit (tcp-riordino); 6 controllo di flusso e finestra zero (tcp-finestra-zero);
+   7 collo di bottiglia, slow start e congestion avoidance (tcp-slow-start); 8 Reno e il dente di
+   sega (tcp-dente-di-sega); 9 Tahoe contro Reno (tcp-tahoe-reno). Ogni riquadro apre con
+   "Novità: …", "Parametro nuovo: …" e, dove serve, "Già visto: …". **Deciso (15/12): A,
+   sostituisce il gruppo TCP.**
+3. **Finestra del receiver per Selective Repeat.** Cursore "Finestra del receiver" da 1 a N,
+   iniziale = N (nulla cambia per i link esistenti), solo per SR. Il massimo sicuro diventa
+   N + finestra del receiver ≤ 2^k e l'avviso di consegna errata segue la nuova regola. Un esempio
+   guidato confronta finestra del receiver N e 1. Go-Back-N e Stop-and-Wait non cambiano.
+   Verifiche: proprietà di consegna completa, ordinata e senza duplicati per ogni finestra del
+   receiver 1…N con perdite, riordino e duplicazione; consegna errata possibile solo oltre la
+   regola; golden e link di SW, GBN, TCP identici; mutation check (receiver che ignora la finestra).
+   **Deciso (15/12): A, solo SR.**
+   **Aggiunta (15/12, passo 1): ACK cumulativo fuori finestra.** Con ACK solo individuali e
+   W_r < N la regola non basta: il sender può trasmettere frame oltre la finestra del receiver, e
+   se 2N > 2^k un frame "avanti" ha lo stesso numero di uno vecchio già consegnato (es. k = 3,
+   N = 7, W_r = 1: il numero 0 può essere il frame 0 ritrasmesso o l'8). Riscontrarlo blocca il
+   sender, ignorarlo lo fa ritrasmettere all'infinito. Deciso (A): con W_r < N il receiver risponde
+   a ogni frame fuori finestra con un ACK cumulativo "≤ n" dell'ultimo frame consegnato in ordine
+   (come Go-Back-N, vedi Tanenbaum e Bertsekas-Gallager); con W_r = N tutto resta come prima,
+   golden di SR compresi. Link: chiave `wr`, solo se W_r < N.
+4. **Spiegazioni in riquadro.** Al posto delle etichette native del browser un riquadro (circa
+   320 px, fino a 4 righe) al passaggio del mouse e con il tasto Tab, su quasi ogni controllo,
+   etichetta e statistica: cos'è; se c'è una formula, i parametri in breve; se il concetto è
+   difficile, cosa rappresenta. Dove c'è posto un piccolo pulsante "?" apre lo stesso riquadro
+   (la LIM si usa dal PC con il mouse). Testi riscritti in IT ed EN. **Deciso (15/12): B, con "?"
+   dove c'è posto.**
+5. **Guida dei protocolli.** Niente elenco dei parametri: la guida racconta i meccanismi partendo
+   dal problema che risolvono, gli esempi lo fanno vedere. Le schede di Stop-and-Wait, Go-Back-N e
+   Selective Repeat restano come sono: si integra solo ciò che manca (finestra del receiver e
+   regola N + finestra del receiver ≤ 2^k in SR). TCP passa a due schede, "TCP affidabile" (tappe
+   1–5) e "TCP: flusso e congestione" (tappe 6–9), ciascuna con un diagramma spazio-tempo: nella
+   prima un ACK perso coperto dall'ACK cumulativo e un segmento perso recuperato con 3 ACK
+   duplicati e fast retransmit; nella seconda lo slow start (1, 2, 4 segmenti per RTT, cwnd a
+   fianco del sender). **Deciso (15/12): B, due schede; figura della seconda: A, slow start.**
+6. **Dettagli da fissare durante il lavoro (raccomandazioni).** Chiave del link per la finestra
+   del receiver: `wr`, omessa quando vale N. La guida aperta con TCP mostra la seconda scheda se
+   sono attivi controllo di congestione o lettura lenta, altrimenti la prima.
+
+**Piano (4 passi).** 1) Finestra del receiver SR: protocollo, parametro, link, avviso, test e
+mutation check; breve resoconto, senza pausa. 2) Riquadro delle spiegazioni e pulsanti "?", testi
+riscritti IT/EN; pausa per la revisione. 3) Percorso TCP: esempio 1 nuovo, testi degli altri 8
+riscritti e numerati, esempio SR con la finestra del receiver, test degli scenari. 4) Guida: due
+schede TCP con le figure, integrazione di SR, documentazione, giro completo (4 palette, EN, e2e);
+pausa per la revisione.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

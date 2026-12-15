@@ -138,7 +138,8 @@ export interface AckStyle {
 export const ackLabel = (f: Flight, s: AckStyle): string =>
   s.window && f.frame.window !== undefined
     ? `${f.frame.seq} w${f.frame.window}`
-    : String(f.frame.seq);
+    : // SR con finestra del receiver < N: "≤3" riscontra tutti i frame fino al 3
+      `${f.frame.cumulative ? '≤' : ''}${f.frame.seq}`;
 
 export const ackLayoutOf = (f: Flight, s: AckStyle): AckLayout =>
   ackPill(ackLabel(f, s), f.frame.duplicate === true, f.frame.dupCount, s.vertical);

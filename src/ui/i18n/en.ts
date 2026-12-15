@@ -18,17 +18,18 @@ export const en: Messages = {
   'palette.indaco': 'Indigo & coral',
   'palette.notte': 'Night',
   'palette.contrasto': 'High contrast',
-  'tip.play': 'Play or pause the flow of time (space bar)',
-  'tip.step': 'Runs only the next event, then stops (right arrow)',
+  'tip.play': 'Starts or stops the simulation clock.\nKey: space bar.',
+  'tip.step': 'Runs a single event (a send, an arrival, a timeout) and stops.\nKey: right arrow.',
   'tip.reset':
-    'Restart with the same parameters: random losses change, unless there are recorded actions (then everything repeats identically)',
+    'Starts again with the same parameters. Random losses change; the actions recorded on frames are repeated exactly.',
   'scenario.one': 'Scenario: 1 recorded action',
   'scenario.count': 'Scenario: {n} recorded actions',
   'scenario.tip':
-    'Your actions on frames (drop, speed up, slow down) are recorded: Restart repeats them on the same frames, even after changing protocol, and the link contains them',
+    'Your actions on frames (drop, speed up, slow down) are recorded: Restart repeats them on the same frames, even with another protocol, and the link contains them.',
   'scenario.clear': 'Clear the recorded actions',
-  'tip.speed': 'Animation speed',
-  'tip.legend': 'Colour and command legend (? key)',
+  'tip.speed':
+    'Animation speed: it does not change the simulated times, only how fast you watch them go by.',
+  'tip.legend': 'Legend: colours, symbols, mouse and keyboard commands.\nKey: ?',
   'legend.open': 'Open the legend',
   'legend.close': 'Close the legend',
   'legend.title': 'Legend',
@@ -76,14 +77,15 @@ export const en: Messages = {
   'frame.retx': ', retransmission',
   'stats.theory': 'Theoretical U',
   'stats.theory.tip':
-    'Utilization from the textbook formula: U = N / (1 + 2a), at most 100 %. Here a = {a} (distance in frames) and N = {n}. The simulator treats ACKs as zero-length: without losses the measured utilization tends to this value.',
+    'U = N / (1 + 2a): the fraction of time the sender transmits if nothing is lost (at most 100 %). Here N = {n} and a = {a}.',
   'stats.util': 'Measured utilization',
   'stats.util.tip':
     'Fraction of time the sender spends transmitting data frames, retransmissions included: total transmission time / elapsed time.',
   'stats.eff': 'Useful efficiency',
   'stats.eff.tip':
-    'Like utilization, but counts only frames delivered correctly to the upper layer: retransmissions keep the channel busy without carrying new data.',
-  'stats.retx.tip': 'Retransmissions: count and percentage of data frames sent.',
+    'Like utilization, but it counts only frames delivered to the upper layer: retransmissions occupy the channel without carrying new data.',
+  'stats.retx.tip':
+    'Data frames transmitted again, after a timeout or a fast retransmit; the percentage is of all frames sent.',
   'stats.sent': 'Sent',
   'stats.retx': 'Retrans\u00ADmitted',
   'stats.acks': 'ACKs',
@@ -104,19 +106,16 @@ export const en: Messages = {
   'params.window': 'Window N',
   'params.window.help': 'Safe maximum: {safe}',
   'params.window.tcp': 'Receiver buffer (segments)',
-  'params.window.tcp.help':
-    '{n} segments of {mss} bytes = {bytes} bytes: the largest receive window',
+  'params.window.tcp.help': '{n} × {mss} bytes = {bytes} bytes',
   'params.seqBits.tcp':
     'TCP: 32-bit numbers that count bytes. Here the first byte is 0; in real TCP the initial number (ISN) is random.',
   'params.timeout.tcp': 'Initial RTO',
-  'params.timeout.tcp.help':
-    'Used until the first RTT sample; then RTO = SRTT + 4·RTTVAR, doubling at every timeout',
+  'params.timeout.tcp.help': 'Then RTO = SRTT + 4·RTTVAR; it doubles at every timeout.',
   'params.timeout': 'Timeout',
   'params.timeout.help': 'Shown by the ring on the sender',
   'params.distance': 'Distance (in frames)',
   'params.distance.help': 'L/R = {ttx} s · the timeout adapts',
-  'params.distance.tcp.help':
-    'L/R = {ttx} s · the timeout adapts · with TCP at most {max}, so the byte number fits in the segment',
+  'params.distance.tcp.help': 'L/R = {ttx} s · the timeout adapts · with TCP at most {max}',
   'params.distance.info': 'Distance, times and utilization: explanation',
   'dh.title': 'Distance, times and utilization',
   'dh.close': 'Close the explanation',
@@ -168,7 +167,6 @@ export const en: Messages = {
     'The simulator shows a between 1 and 12: city fibre fits, the other cases are off the scale. On a LAN even Stop-and-Wait uses almost all of the channel; on a backbone or via satellite you need huge windows, and therefore many sequence-number bits.',
   'params.lossData': 'Data frame loss',
   'params.lossAck': 'ACK loss',
-  'params.loss.help': 'Loss probability on the channel',
   'params.fixed': 'Fixed by the protocol',
   'params.resetNote': 'Protocol, k, N and distance restart the simulation.',
   'params.copyLink': 'Copy scenario link',
@@ -177,9 +175,9 @@ export const en: Messages = {
   'warn.safeIfOrdered':
     'Window within the limit (with k = {k}, N ≤ {safe}): safe only without reordering or copies.',
   'warn.tip.gbn':
-    'Why a limit? Sequence numbers repeat: with k = {k} bits only the numbers 0…{max} exist, so frame #{m} carries the same number as #0. A Go-Back-N receiver waits for a single number. If all ACKs of a window are lost, the sender retransmits the old frames while the receiver waits for new ones. With N ≤ {safe} the expected number is never among the retransmitted ones, and duplicates are discarded. With N = {m} an old frame can be delivered as new data (red slot). In TCP numbers are 32 bits and count bytes: they repeat only after 4 GB of data.',
+    'With k = {k} bits the numbers are 0…{max}, then they repeat. If ACKs are lost the sender retransmits old frames: with N ≤ {safe} none has the number the receiver awaits.',
   'warn.tip.sr':
-    'Why a limit? Sequence numbers repeat: with k = {k} bits only the numbers 0…{max} exist, so frame #{m} carries the same number as #0. If ACKs are lost, the receiver has already moved its window forward while the sender retransmits the old frames. With N ≤ {safe} the receiver’s new window and the old one never contain the same number: a duplicate is always recognised and discarded. Beyond the limit an old frame can be delivered as new data (red slot). In TCP numbers are 32 bits and count bytes: they repeat only after 4 GB of data.',
+    'With k = {k} bits the numbers are 0…{max}, then they repeat. If ACKs are lost the receiver moves on while the sender retransmits old frames: with N ≤ {safe} the windows share no number.',
   'warn.unsafe':
     'Unsafe window: with k = {k} the limit is N = {safe}. The receiver may mistake old frames for new ones.',
   'trace.sender.send': 'sends DATA #{abs} (seq {seq})',
@@ -249,12 +247,11 @@ export const en: Messages = {
   'params.advanced.on': 'on',
   'params.advanced.what': 'Variable delays, reordering and copies of frames and ACKs',
   'params.jitter': 'Jitter',
-  'params.jitter.help': 'Each frame takes {min} to {max} s; the order does not change',
+  'params.jitter.help': '{min} to {max} s per trip',
   'params.jitter.off': 'Off: every frame takes {min} s',
   'params.reorder': 'Reordering',
   'params.reorder.help': 'Frame or ACK delayed by 2–4 L/R: it can arrive after frames sent later',
   'params.duplicate': 'Duplication',
-  'params.duplicate.help': 'The channel also delivers a copy, a little later',
   'warn.timeoutEarly':
     'With variable delays a round trip can take up to {rtt} s: the timeout ({timeout} s) may expire too early and cause needless retransmissions.',
   'warn.timeoutEarly.tip':
@@ -264,7 +261,7 @@ export const en: Messages = {
   'warn.wrap.saw':
     'Warning: Stop-and-Wait assumes a channel that keeps the order. With reordering or copies an old frame or ACK can be taken for a new one.',
   'warn.wrap.tip':
-    'The window limits hold if the channel keeps the order. With reordering and copies an old frame can stay in the network for a long time and arrive when the same number already means a new frame. TCP prevents this with 32-bit numbers and a maximum segment lifetime in the network (MSL).',
+    'The limits hold if the channel keeps the order: a late frame can arrive when its number already means a new frame. TCP uses 32-bit numbers and a maximum lifetime.',
   'stats.retxArrived': 'Resent, already arrived',
   'stats.retxArrived.tip':
     'Retransmissions of frames the receiver had already received (or that were on their way). In Go-Back-N they include frames that arrived out of order and were discarded.',
@@ -432,7 +429,7 @@ export const en: Messages = {
   'ex.menu': 'Examples',
   'ex.placeholder': 'Examples…',
   'ex.tip':
-    'Ready-made scenarios: parameters and actions already set, with a box explaining what to watch',
+    'Ready-made scenarios, with parameters and actions already set and a box that says what to watch.',
   'ex.observe': 'What to watch',
   'ex.close': 'Close the example explanation',
   'ph.try.open': '▶ See the example',
@@ -529,21 +526,19 @@ export const en: Messages = {
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
   'params.cc.help':
-    "None: the window stays N. Tahoe: every loss sets cwnd back to 1. Reno: after 3 duplicate ACKs it halves and continues with fast recovery. cwnd starts at 1 segment (today's TCPs start at 10, RFC 6928).",
+    'How TCP adjusts the congestion window cwnd. None: fixed at N. Tahoe: back to 1 on every loss. Reno: halved after 3 duplicate ACKs.\ncwnd starts at 1 (today at 10, RFC 6928).',
   'params.read': 'Application reading',
   'params.read.now': 'immediate',
   'params.read.perSec': '{r} segm./s',
   'params.read.every': '1 every {s} s',
   'params.read.help.now':
-    'The application reads every segment as soon as it arrives: rwnd stays the whole buffer.',
+    'Every segment is read as soon as it arrives: rwnd stays the whole buffer.',
   'params.read.help':
-    'Segments stay in the buffer until the application reads them: rwnd = buffer − unread. At rwnd 0 the sender stops and the persist timer starts.',
+    'rwnd = buffer − unread segments. At rwnd 0 the sender stops and the persist timer starts.',
   'params.bottleneck': 'Bottleneck buffer',
   'params.bottleneck.none': 'unlimited',
-  'params.bottleneck.help.none':
-    "The sender's transmit queue has no limit: the only losses are the random ones.",
-  'params.bottleneck.help':
-    'At most {k} segments in the transmit queue: the extra ones are discarded (tail drop). More buffer means longer RTTs.',
+  'params.bottleneck.help.none': 'Unlimited queue: the only losses are the random ones.',
+  'params.bottleneck.help': 'At most {k} segments in the queue; more buffer means longer RTTs.',
   'phase.slowStart': 'slow start',
   'phase.congestionAvoidance': 'congestion avoidance',
   'phase.fastRecovery': 'fast recovery',
@@ -608,4 +603,74 @@ export const en: Messages = {
   'ph.tcp.cc.try4':
     'The application reads slowly: the window goes to zero and the persist timer is needed.',
   'dg.header.flow': 'congestion control {cc} · bottleneck {q} · reading {read}',
+  'params.receiverWindow': 'Receiver window Wr',
+  'params.receiverWindow.help': 'Safe if N + Wr ≤ {m}: here Wr ≤ {safe}',
+  'warn.safe.wr': 'Safe windows: with k = {k}, N + Wr ≤ {m} must hold; here {n} + {wr}.',
+  'warn.safeIfOrdered.wr':
+    'Windows within the limit (with k = {k}, N + Wr ≤ {m}; here {n} + {wr}): safe only without reordering or copies.',
+  'warn.unsafe.wr':
+    'Unsafe windows: with k = {k}, N + Wr ≤ {m} must hold; here {n} + {wr}. The receiver may mistake old frames for new ones.',
+  'warn.tip.wr':
+    'With k = {k} bits the numbers are 0…{max}. The sender retransmits up to N = {n} old frames, the receiver accepts Wr = {wr}: with N + Wr ≤ {m} they never mix. Outside the window: ACK “≤ n”.',
+  'stage.cumulativeAck': 'outside the window → ACK ≤{ack}',
+  'frame.ackCum': 'cumulative ACK ≤ {seq}',
+  'dg.ackCum': 'ACK ≤{seq}',
+  'trace.receiver.cumulativeAck':
+    'DATA seq {seq} outside the window (expecting #{abs}): discarded, cumulative ACK ≤ {ack}',
+  'dg.note.receiver.cumulativeAck': '{seq} out of window',
+  'protocol.tip':
+    'The ARQ protocol to simulate. Changing it restarts the simulation with the same parameters.',
+  'ph.open.tip':
+    'Guide to the protocols: the problem each one solves, how it works, examples to watch.',
+  'lang.tip': 'Language of the interface and of the event log.',
+  'stage.sender.tip':
+    'Slots are the messages to send; the frame is the sender window.\nbase = first unacknowledged · next = next one to send.',
+  'stage.receiver.tip':
+    'Filled slots: frames delivered in order. The frame is the receiver window, the numbers it accepts.\nexpecting = next frame in order.',
+  'stage.sender.tip.tcp':
+    'Slots = segments, numbers in bytes.\nsnd_una = first unacknowledged byte · snd_nxt = next to send · SRTT, RTTVAR = RTT estimate, which gives the RTO.',
+  'stage.receiver.tip.tcp':
+    'TCP receiver: rcv_nxt is the next byte expected, which is the number in every ACK. With slow reading, rwnd is the free space in the buffer, announced in the ACKs.',
+  'params.seqBits.tip':
+    'Bits of the “sequence number” field in the header: numbers go from 0 to 2^k − 1 and then start again from 0.',
+  'params.window.tip':
+    'How many frames the sender may have in flight without waiting for an ACK: the more, the fuller the channel.',
+  'params.window.tcp.tip':
+    'Receiver space for segments not yet read: it is the receive window rwnd, announced in the ACKs.',
+  'params.receiverWindow.tip':
+    'Out-of-order frames the receiver keeps in its buffer. With Wr = 1 it accepts only the expected frame, like Go-Back-N.',
+  'params.distance.tip':
+    'a = propagation / transmission (L/R): how many frames fit on the channel one behind the other.',
+  'params.timeout.tip':
+    'How long the sender waits for the ACK before retransmitting. Too short: needless retransmissions; too long: time lost.',
+  'params.timeout.tcp.tip': 'TCP’s timeout until there is a round-trip (RTT) sample.',
+  'params.lossData.tip':
+    'Probability that the channel loses a data frame. Each frame is lost at random, independently of the others.',
+  'params.lossAck.tip':
+    'Probability that the channel loses an ACK: the frame has arrived, but the sender does not know it and sooner or later retransmits it.',
+  'params.jitter.tip':
+    'Each trip takes a little more or less than the propagation time, but frames never overtake each other.',
+  'params.reorder.tip':
+    'Probability that a frame or an ACK falls behind and arrives after others sent later.',
+  'params.duplicate.tip':
+    'Probability that the channel also delivers a copy of the frame or ACK, shortly after the original.',
+  'params.read.tip': 'Segments per second that the receiver’s application reads from the buffer.',
+  'params.bottleneck.tip':
+    'Queue of the bottleneck router: when it is full it drops the extra segments (tail drop).',
+  'params.copyLink.tip':
+    'Copies a link that reopens this simulation: parameters, recorded actions, view and language.',
+  'params.distance.info.tip':
+    'Opens the explanation of distance, times and utilization, with the formulas.',
+  'param.tipButton': '{name}: explanation',
+  'stats.sent.tip': 'Data frames transmitted by the sender, retransmissions included.',
+  'stats.acks.tip': 'ACKs sent by the receiver, repeated and cumulative ones included.',
+  'stats.lost.tip':
+    'Data frames and ACKs lost at random by the channel, according to the loss probabilities.',
+  'stats.dropped.tip':
+    'Frames and ACKs dropped with the mouse or keyboard, or by the recorded actions of the example.',
+  'stats.timeouts.tip': 'Times a timer expired before the ACK arrived.',
+  'stats.delivered.tip': 'Messages delivered in order to the receiver’s upper layer.',
+  'stats.errors.tip':
+    'Messages delivered wrongly: an old frame taken for a new one. It happens with a window beyond the safe limit, or if numbers wrap around with reordering and copies.',
+  'legend.f.cum': 'Cumulative ACK (Wr < N): acknowledges every frame up to the given number',
 };

@@ -144,7 +144,7 @@ const frameText = (f: DiagramFrame, ctx: DiagramContext) => {
     ? t('dg.data', { seq: f.seq })
     : (f.dupCount !== undefined
         ? t('dg.ackDupN', { seq: f.seq, n: f.dupCount })
-        : t(f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq })) +
+        : t(f.cum ? 'dg.ackCum' : f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq })) +
         // TCP con la lettura lenta: la finestra annunciata, in byte come nell'intestazione
         (ctx.ackWindow && f.window !== undefined ? ` w${f.window}` : '');
 };
@@ -167,6 +167,7 @@ const OUTCOME: Partial<Record<DiagramNote['code'], Outcome>> = {
   'receiver.tcpDuplicate': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfOrder': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.outOfWindow': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
+  'receiver.cumulativeAck': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
   'receiver.full': { mark: '✕', color: 'muted', explain: 'dg.explain.discard' },
 };
 
@@ -206,7 +207,7 @@ function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
       ? t('frame.data', { abs: f.column, seq: f.seq }) +
         (f.retx ? t('frame.retx') : '') +
         (f.copy ? t('frame.copy') : '')
-      : t('frame.ack', { seq: f.seq }) +
+      : t(f.cum ? 'frame.ackCum' : 'frame.ack', { seq: f.seq }) +
         (f.dup ? t('frame.dup') : '') +
         (f.window !== undefined ? t('frame.rwnd', { w: f.window }) : '') +
         (f.copy ? t('frame.copy') : ''),

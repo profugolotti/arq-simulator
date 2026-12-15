@@ -17,7 +17,7 @@
 
         <div class="field-inline">
           <label for="protocol" class="sr-only" data-i18n="protocol.label">Protocollo</label>
-          <select id="protocol">
+          <select id="protocol" data-i18n-tip="protocol.tip">
             <option value="saw" data-i18n="protocol.saw">Stop-and-Wait</option>
             <option value="gbn" data-i18n="protocol.gbn">Go-Back-N</option>
             <option value="sr" data-i18n="protocol.sr">Selective Repeat</option>
@@ -28,7 +28,7 @@
             type="button"
             class="btn-info"
             data-i18n-aria="ph.open"
-            data-i18n-title="ph.open"
+            data-i18n-tip="ph.open.tip"
             aria-haspopup="dialog"
           >
             ?
@@ -39,7 +39,7 @@
           id="examples"
           class="examples-select"
           data-i18n-aria="ex.menu"
-          data-i18n-title="ex.tip"
+          data-i18n-tip="ex.tip"
         >
           <option value="" data-i18n="ex.placeholder">Esempi…</option>
         </select>
@@ -49,7 +49,7 @@
             type="button"
             class="btn-icon btn-primary"
             data-i18n-aria="control.play"
-            data-i18n-title="tip.play"
+            data-i18n-tip="tip.play"
           >
             <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 5l12 7-12 7z" />
@@ -63,7 +63,7 @@
             type="button"
             class="btn-icon"
             data-i18n-aria="control.step"
-            data-i18n-title="tip.step"
+            data-i18n-tip="tip.step"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14" /></svg>
           </button>
@@ -72,7 +72,7 @@
             type="button"
             class="btn-icon"
             data-i18n-aria="control.reset"
-            data-i18n-title="tip.reset"
+            data-i18n-tip="tip.reset"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5" />
@@ -80,7 +80,7 @@
           </button>
         </div>
 
-        <label class="field-inline" data-i18n-title="tip.speed">
+        <label class="field-inline" data-i18n-tip="tip.speed">
           <span data-i18n="control.speed">Velocità</span>
           <select id="speed">
             <option value="0.25">×0.25</option>
@@ -117,16 +117,16 @@
             hidden
           ></ul>
         </div>
-        <select id="lang" data-i18n-aria="control.language">
-          <option value="it" lang="it" data-i18n-title="lang.it">IT</option>
-          <option value="en" lang="en" data-i18n-title="lang.en">EN</option>
+        <select id="lang" data-i18n-aria="control.language" data-i18n-tip="lang.tip">
+          <option value="it" lang="it">IT</option>
+          <option value="en" lang="en">EN</option>
         </select>
         <button
           id="legend-open"
           type="button"
           class="btn-icon btn-help"
           data-i18n-aria="legend.open"
-          data-i18n-title="tip.legend"
+          data-i18n-tip="tip.legend"
           aria-haspopup="dialog"
         >
           ?
@@ -190,7 +190,7 @@
               type="button"
               class="btn-icon"
               data-i18n-aria="ex.close"
-              data-i18n-title="ex.close"
+              data-i18n-tip="ex.close"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
@@ -237,7 +237,7 @@
                     type="button"
                     class="btn-small btn-square"
                     data-i18n-aria="dg.zoomOut"
-                    data-i18n-title="dg.zoomOut"
+                    data-i18n-tip="dg.zoomOut"
                   >
                     −
                   </button>
@@ -246,7 +246,7 @@
                     type="button"
                     class="btn-small btn-square"
                     data-i18n-aria="dg.zoomIn"
-                    data-i18n-title="dg.zoomIn"
+                    data-i18n-tip="dg.zoomIn"
                   >
                     +
                   </button>
@@ -256,7 +256,7 @@
                   type="button"
                   class="btn-small"
                   data-i18n="dg.export"
-                  data-i18n-title="dg.export.tip"
+                  data-i18n-tip="dg.export.tip"
                 ></button>
               </div>
             </div>
@@ -308,7 +308,7 @@
                   type="button"
                   class="dg-jump dg-jump-up"
                   data-i18n-aria="dg.toStart"
-                  data-i18n-title="dg.toStart"
+                  data-i18n-tip="dg.toStart"
                   hidden
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -320,7 +320,7 @@
                   type="button"
                   class="dg-jump dg-jump-down"
                   data-i18n-aria="dg.toEnd"
-                  data-i18n-title="dg.toEnd"
+                  data-i18n-tip="dg.toEnd"
                   hidden
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -396,26 +396,32 @@
           <div id="announcer" class="sr-only" aria-live="polite"></div>
         </main>
 
-        <aside class="card params" aria-labelledby="params-title">
+        <aside class="card params" aria-labelledby="params-title" data-tip-place="left">
           <h2 id="params-title" data-i18n="params.title">Parametri</h2>
           <div id="params"></div>
-          <div id="warning" role="status" class="warning"></div>
-          <div id="warning-timeout" role="status" class="warning" hidden></div>
-          <div id="warning-wrap" role="status" class="warning unsafe" hidden></div>
+          <div id="warning" role="status" class="warning" tabindex="0"></div>
+          <div id="warning-timeout" role="status" class="warning" tabindex="0" hidden></div>
+          <div id="warning-wrap" role="status" class="warning unsafe" tabindex="0" hidden></div>
           <p class="note" data-i18n="params.resetNote"></p>
-          <span id="scenario" class="scenario-chip" data-i18n-title="scenario.tip" hidden>
+          <span id="scenario" class="scenario-chip" data-i18n-tip="scenario.tip" hidden>
             <span id="scenario-count"></span>
             <button
               id="scenario-clear"
               type="button"
               class="chip-clear"
               data-i18n-aria="scenario.clear"
-              data-i18n-title="scenario.clear"
+              data-i18n-tip="scenario.clear"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
             </button>
           </span>
-          <button id="copy-link" type="button" class="btn-outline" data-i18n="params.copyLink">
+          <button
+            id="copy-link"
+            type="button"
+            class="btn-outline"
+            data-i18n="params.copyLink"
+            data-i18n-tip="params.copyLink.tip"
+          >
             Copia link scenario
           </button>
         </aside>
