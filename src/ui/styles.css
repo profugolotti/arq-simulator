@@ -1557,6 +1557,111 @@ input[type='checkbox'] {
   display: none;
 }
 
+/* ---- modalità lezione (F7): domanda, risposte, spiegazione ------------------ */
+
+.lesson-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lesson-toggle[hidden],
+.lesson[hidden] {
+  display: none;
+}
+
+.lesson {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.example-note .lesson-number {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.example-note .lesson-q {
+  font-weight: 700;
+  outline-offset: 2px;
+}
+
+.lesson-answers {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-answers li + li {
+  margin-top: 6px;
+}
+
+.lesson-answer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 75ch;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-answer:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.lesson-answer:disabled {
+  cursor: default;
+}
+
+.lesson-answer .mark {
+  flex: none;
+  width: 1.2em;
+  font-weight: 700;
+}
+
+/* dopo la risposta: la giusta con ✓, la scelta sbagliata con ✗ (non solo il colore) */
+.lesson-answer.is-right {
+  border-color: var(--acked-border);
+  background: var(--acked);
+  color: var(--acked-ink);
+}
+
+.lesson-answer.is-wrong {
+  border: 2px solid var(--lost);
+}
+
+.example-note .lesson-feedback:empty {
+  display: none;
+}
+
+.example-note .lesson-feedback {
+  margin-top: 8px;
+}
+
+#lesson-continue {
+  margin-top: 8px;
+}
+
+#lesson-continue[hidden] {
+  display: none;
+}
+
 /* ---- riquadro delle spiegazioni (F6): sostituisce le etichette native ------ */
 
 .tip {

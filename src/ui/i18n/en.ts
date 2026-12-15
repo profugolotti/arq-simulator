@@ -436,6 +436,195 @@ export const en: Messages = {
   'ph.try.open': '▶ See the example',
   'ex.done':
     'End of the example: the simulation is paused so you can study it. Press Play to go on.',
+  'lesson.toggle': 'With questions',
+  'lesson.intro':
+    'With questions: the simulation stops before the important moments and asks you what will happen. The full explanation appears at the end of the example.',
+  'lesson.number': 'Question {n} of {total}',
+  'lesson.answers': 'Answers',
+  'lesson.right': 'Right.',
+  'lesson.wrong': 'Not quite: the right answer is the one marked ✓.',
+  'lesson.continue': 'Continue',
+  'lesson.mark.right': '(right answer)',
+  'lesson.mark.wrong': '(your answer, wrong)',
+  'lesson.summary': 'Questions: {right} right answers out of {total}.',
+  'lesson.summary.one': 'Questions: 1 right answer out of {total}.',
+  'q.saw-frame-perso.1': 'Frame 1 was deleted before arriving. What happens now?',
+  'q.saw-frame-perso.1.a1': 'The receiver notices it is missing and asks for it again.',
+  'q.saw-frame-perso.1.a2': 'The sender waits for the timer to expire, then resends frame 1.',
+  'q.saw-frame-perso.1.a3': 'The sender moves on to frame 2: frame 1 is lost for good.',
+  'q.saw-frame-perso.1.why':
+    'The receiver got nothing, so it can neither answer nor ask for anything. Only the sender’s timer reveals the loss: when it expires, frame 1 is sent again.',
+  'q.gbn-perdita.1':
+    'Frame 2 was deleted. What will the receiver do with frames 3, 4 and 5 when they arrive?',
+  'q.gbn-perdita.1.a1': 'It keeps them in its buffer until 2 arrives.',
+  'q.gbn-perdita.1.a2': 'It delivers them to the upper layer at once.',
+  'q.gbn-perdita.1.a3':
+    'It discards them and repeats the ACK of the last frame received in order, 1.',
+  'q.gbn-perdita.1.why':
+    'In Go-Back-N the receiver accepts only the frame it expects, 2: it discards all the others and repeats ACK 1 (a duplicate).',
+  'q.gbn-perdita.2': 'The timer of frame 2 is about to expire. What will the sender resend?',
+  'q.gbn-perdita.2.a1': 'Only frame 2.',
+  'q.gbn-perdita.2.a2': 'Frame 2 and all those sent after it: 3, 4 and 5.',
+  'q.gbn-perdita.2.a3': 'Nothing: it waits for another ACK.',
+  'q.gbn-perdita.2.why':
+    'The receiver discarded 3, 4 and 5, so the sender must resend them all: it goes back N (Go-Back-N). That is the price of a receiver without a buffer.',
+  'q.sr-perdita.1':
+    'The same fault with Selective Repeat: frame 2 was deleted. What will the receiver do with frames 3, 4 and 5?',
+  'q.sr-perdita.1.a1': 'It keeps them in its buffer and sends an ACK for each.',
+  'q.sr-perdita.1.a2': 'It discards them and repeats ACK 1.',
+  'q.sr-perdita.1.a3': 'It delivers them at once: 2 will arrive later.',
+  'q.sr-perdita.1.why':
+    'The Selective Repeat receiver has a buffer: it keeps out-of-order frames and acknowledges them one by one. It does not deliver them yet, because the upper layer must receive them in order.',
+  'q.sr-perdita.2': 'The timer of frame 2 expires. What does the sender resend?',
+  'q.sr-perdita.2.a1': 'Frame 2 and all those after it.',
+  'q.sr-perdita.2.a2': 'Nothing: the ACKs of 3, 4 and 5 are enough.',
+  'q.sr-perdita.2.a3': 'Only frame 2.',
+  'q.sr-perdita.2.why':
+    'Each frame has its own timer and its own ACK: 3, 4 and 5 are already acknowledged, so only 2 is sent again.',
+  'q.sr-perdita.3': 'The resent frame 2 is about to arrive. What will the receiver deliver?',
+  'q.sr-perdita.3.a1': 'Only frame 2: the others were discarded.',
+  'q.sr-perdita.3.a2': 'Frames 2, 3, 4 and 5 together, in order.',
+  'q.sr-perdita.3.a3': 'Frame 2, then it waits for the sender to resend 3, 4 and 5.',
+  'q.sr-perdita.3.why':
+    'With 2 the sequence is complete: the receiver delivers 2 and the frames it kept in its buffer in one go.',
+  'q.tcp-ack-cumulativo.1':
+    'ACK 200, which acknowledges segment 100, was deleted. What happens to segment 100?',
+  'q.tcp-ack-cumulativo.1.a1': 'Its timer expires and the sender resends it.',
+  'q.tcp-ack-cumulativo.1.a2': 'The receiver notices that the ACK is lost and sends it again.',
+  'q.tcp-ack-cumulativo.1.a3': 'Nothing: ACK 300, arriving right after, acknowledges 100 too.',
+  'q.tcp-ack-cumulativo.1.why':
+    'A TCP ACK says “I have received everything up to this byte”: ACK 300 also covers segment 100. No timeout and no retransmission.',
+  'q.tcp-rto.1':
+    '200 was lost: 2 duplicate ACK 200s have arrived, then nothing more. What will happen?',
+  'q.tcp-rto.1.a1': 'When the RTO expires the sender resends 200.',
+  'q.tcp-rto.1.a2': 'The sender makes a fast retransmit at once.',
+  'q.tcp-rto.1.a3': 'The sender resends 200, 300 and 400.',
+  'q.tcp-rto.1.why':
+    'The window is 3 segments: only 2 left after 200, so there are 2 duplicates and the third never comes. The sender waits for the timer and resends only the oldest unacknowledged segment. Meanwhile the RTO doubles (backoff): if it were lost again, the sender would wait twice as long.',
+  'q.tcp-rto.2':
+    '200 has been resent and the receiver has 300 and 400 in its buffer. Which ACK will reach the sender?',
+  'q.tcp-rto.2.a1': 'ACK 300',
+  'q.tcp-rto.2.a2': 'ACK 500',
+  'q.tcp-rto.2.a3': 'Another duplicate ACK 200',
+  'q.tcp-rto.2.why':
+    'With 200 the hole is filled and the receiver answers with the next byte it expects: a single ACK 500 acknowledges 200, 300 and 400.',
+  'q.tcp-jitter.1':
+    'Segment 0 has already arrived (look at the receiver), but its ACK is not back yet and the initial RTO is 4 s. What happens?',
+  'q.tcp-jitter.1.a1': 'Nothing: the sender knows the segment arrived.',
+  'q.tcp-jitter.1.a2':
+    'The timer expires and the sender resends segment 0, even though it had arrived.',
+  'q.tcp-jitter.1.a3': 'The receiver sends a second ACK.',
+  'q.tcp-jitter.1.why':
+    'The sender cannot see the receiver: it only knows the ACKs. If an ACK takes longer than the RTO, the timer expires and the segment is resent for nothing. This is why the RTO must follow the measured times.',
+  'q.tcp-jitter.2':
+    'Now every ACK brings an RTT sample and the RTO adapts: SRTT + 4·RTTVAR. How many timeouts will there be in the rest of the minute?',
+  'q.tcp-jitter.2.a1': 'One each time a trip takes longer than usual.',
+  'q.tcp-jitter.2.a2': 'More than before, because the RTO goes down.',
+  'q.tcp-jitter.2.a3': 'None: the RTO stays above the measured times.',
+  'q.tcp-jitter.2.why':
+    'RTTVAR measures how much the times vary and 4·RTTVAR acts as a margin: with this jitter no ACK arrives after the RTO expires.',
+  'q.tcp-fast-retransmit.1':
+    'Segment 200 was lost and the sender has already received 2 duplicate ACK 200s. What will it do when the third one arrives?',
+  'q.tcp-fast-retransmit.1.a1': 'Nothing special: it waits for the RTO to expire.',
+  'q.tcp-fast-retransmit.1.a2': 'It resends 200 and all the following segments.',
+  'q.tcp-fast-retransmit.1.a3': 'It resends 200 at once, without waiting for the timeout.',
+  'q.tcp-fast-retransmit.1.why':
+    'Three duplicate ACKs say that the segments after 200 are arriving while 200 is missing: TCP resends it at once (fast retransmit). Only 200, because the others are already in the receiver buffer.',
+  'q.tcp-fast-retransmit.2':
+    'The resent 200 is about to arrive and the receiver has segments 300 to 700 in its buffer. Which ACK will it send?',
+  'q.tcp-fast-retransmit.2.a1': 'ACK 800',
+  'q.tcp-fast-retransmit.2.a2': 'ACK 300',
+  'q.tcp-fast-retransmit.2.a3': 'ACK 200, one more duplicate',
+  'q.tcp-fast-retransmit.2.why':
+    'With 200 the hole is filled: the receiver delivers 200 to 700 and answers with the next byte it expects, 800. A single cumulative ACK acknowledges everything.',
+  'q.tcp-riordino.1':
+    'Segment 300 is late: 400, 500 and 600 overtook it and their duplicate ACK 300s are on their way back. What will the sender do?',
+  'q.tcp-riordino.1.a1': 'It resends 300: for the sender 3 duplicates mean a loss.',
+  'q.tcp-riordino.1.a2': 'Nothing: it knows 300 is only late.',
+  'q.tcp-riordino.1.a3': 'It waits for the timeout, to be sure.',
+  'q.tcp-riordino.1.why':
+    'The sender only sees the ACKs and cannot tell a late segment from a lost one: at the third duplicate it makes a fast retransmit.',
+  'q.tcp-riordino.2':
+    'The original 300 had already arrived; now the resent copy arrives too. What does the receiver do with it?',
+  'q.tcp-riordino.2.a1': 'It delivers it again to the upper layer.',
+  'q.tcp-riordino.2.a2':
+    'It discards it, because 300 has already been received, and answers with an ACK.',
+  'q.tcp-riordino.2.a3': 'It puts it in the buffer in place of the original.',
+  'q.tcp-riordino.2.why':
+    'The receiver recognises the copy from its sequence number, already acknowledged, and discards it. The retransmission was useless: the price of reordering mistaken for a loss.',
+  'q.tcp-finestra-zero.1':
+    'The sender received rwnd = 0 and stopped. The ACK in which the receiver announced the reopened window was deleted. What happens?',
+  'q.tcp-finestra-zero.1.a1': 'Both stay stuck, for ever.',
+  'q.tcp-finestra-zero.1.a2':
+    'The receiver sends the announcement again when a timer of its own expires.',
+  'q.tcp-finestra-zero.1.a3': 'When the persist timer expires the sender sends a probe.',
+  'q.tcp-finestra-zero.1.why':
+    'The receiver has no timer for its ACKs. This is why the sender, with the window at zero, starts the persist timer and sends a probe segment when it expires: the answer announces the real window.',
+  'q.tcp-slow-start.1':
+    'cwnd has grown 1, 2, 4, 8: it doubles every RTT. Once it reaches ssthresh = 10, how will it grow?',
+  'q.tcp-slow-start.1.a1': 'It keeps doubling.',
+  'q.tcp-slow-start.1.a2': 'By about 1 segment per RTT (congestion avoidance).',
+  'q.tcp-slow-start.1.a3': 'It stops growing.',
+  'q.tcp-slow-start.1.why':
+    'Above ssthresh TCP proceeds with care: +1/cwnd for each ACK, about +1 segment per RTT. This is congestion avoidance.',
+  'q.tcp-slow-start.2':
+    'The bottleneck queue discarded a segment and duplicate ACKs are arriving. At the third, what does Tahoe do?',
+  'q.tcp-slow-start.2.a1': 'ssthresh = cwnd/2 and cwnd goes back to 1: slow start again.',
+  'q.tcp-slow-start.2.a2': 'cwnd is halved and goes on from there.',
+  'q.tcp-slow-start.2.a3': 'cwnd stays the same: it is only a fast retransmit.',
+  'q.tcp-slow-start.2.why':
+    'Tahoe treats every loss the same way: ssthresh at half of cwnd and a restart from 1. Slow start quickly brings cwnd back to ssthresh, then growth becomes linear again.',
+  'q.tcp-dente-di-sega.1':
+    'A new loss at the bottleneck: 2 duplicate ACKs have arrived and the third is coming. What does Reno do?',
+  'q.tcp-dente-di-sega.1.a1': 'Like Tahoe: cwnd = 1 and slow start.',
+  'q.tcp-dente-di-sega.1.a2': 'Nothing, until the timer expires.',
+  'q.tcp-dente-di-sega.1.a3':
+    'It resends, halves ssthresh and enters fast recovery with cwnd = ssthresh + 3.',
+  'q.tcp-dente-di-sega.1.why':
+    'The duplicates say that segments keep arriving: the network is not stuck. Reno does not restart from 1 but enters fast recovery, and inflates cwnd by 1 for every further duplicate.',
+  'q.tcp-dente-di-sega.2':
+    'The first new ACK, acknowledging the resent segment, is about to arrive. What will cwnd be?',
+  'q.tcp-dente-di-sega.2.a1': '1, as after a timeout.',
+  'q.tcp-dente-di-sega.2.a2': 'ssthresh, half of its value before the loss.',
+  'q.tcp-dente-di-sega.2.a3': 'As now: ssthresh + 3, plus the duplicates.',
+  'q.tcp-dente-di-sega.2.why':
+    'When fast recovery ends cwnd drops to ssthresh and grows linearly from there: the multiplicative decrease of the sawtooth.',
+  'q.tcp-tahoe-reno.1':
+    'Segment 1200 was deleted; when the sender notices, cwnd will be 13. With Reno, what will cwnd be after fast recovery?',
+  'q.tcp-tahoe-reno.1.a1': '1',
+  'q.tcp-tahoe-reno.1.a2': 'About half: ssthresh = 6.5',
+  'q.tcp-tahoe-reno.1.a3': '13, as before',
+  'q.tcp-tahoe-reno.1.why':
+    'Reno halves: ssthresh = cwnd/2 = 6.5 and, at the end of fast recovery, cwnd = ssthresh. Tahoe would restart from 1 instead: try it in the Congestion control menu.',
+  'q.tcp-tahoe-reno.2':
+    'The same moment, with Tahoe. What will cwnd do when the 3 duplicate ACKs arrive?',
+  'q.tcp-tahoe-reno.2.a1': 'It goes back to 1 and climbs in slow start up to ssthresh = 6.5.',
+  'q.tcp-tahoe-reno.2.a2': 'It is halved to 6.5.',
+  'q.tcp-tahoe-reno.2.a3': 'It stays at 13.',
+  'q.tcp-tahoe-reno.2.why':
+    'Tahoe has no fast recovery: after the fast retransmit cwnd goes back to 1 and slow start brings it up to ssthresh = 6.5. This is why at the pause it has delivered fewer segments.',
+  'q.tcp-newreno.1':
+    '1300 has been resent, but 1600 was lost too. ACK 1600 is about to arrive, acknowledging 1300, 1400 and 1500. What does Reno do?',
+  'q.tcp-newreno.1.a1':
+    'It leaves fast recovery: for Reno this is a new ACK, the loss is repaired.',
+  'q.tcp-newreno.1.a2': 'It resends 1600 at once.',
+  'q.tcp-newreno.1.a3': 'It goes back to slow start with cwnd = 1.',
+  'q.tcp-newreno.1.why':
+    'Reno can repair only one hole: the first new ACK ends fast recovery and cwnd drops to ssthresh. It will find out later that 1600 is missing too.',
+  'q.tcp-newreno.2': 'After ACK 1600, 2 duplicate ACK 1600s have arrived. How will 1600 be resent?',
+  'q.tcp-newreno.2.a1': 'With a fast retransmit, at the third duplicate.',
+  'q.tcp-newreno.2.a2': 'It will not be resent: the next cumulative ACK will cover it.',
+  'q.tcp-newreno.2.a3': 'Only when the timer expires: a third duplicate will not come.',
+  'q.tcp-newreno.2.why':
+    'There are only 2 duplicates, so no fast retransmit: 1600 is resent when the timer expires, and cwnd goes back to 1. NewReno avoids exactly this: try it in the Congestion control menu.',
+  'q.tcp-newreno.3':
+    'The same moment, with NewReno. ACK 1600 does not cover everything that was in flight when 1300 was lost. What does NewReno do?',
+  'q.tcp-newreno.3.a1': 'It leaves fast recovery, like Reno.',
+  'q.tcp-newreno.3.a2':
+    'It treats it as a partial ACK: it resends 1600 at once and stays in fast recovery.',
+  'q.tcp-newreno.3.a3': 'It waits for 3 duplicate ACK 1600s.',
+  'q.tcp-newreno.3.why':
+    'An ACK that covers only part of what was in flight reveals the next hole: NewReno resends 1600 at once and stays in fast recovery until everything is acknowledged. No timeout.',
   'ex.saw-distanza.title': 'Stop-and-Wait: how much distance matters',
   'ex.saw-distanza.text':
     'With a = 1 the sender transmits for a third of the cycle: theoretical U 33 %. Set Distance (in frames) to 12 in the Parameters panel: the frame takes an ever smaller part of the cycle and U drops to 4 %.',

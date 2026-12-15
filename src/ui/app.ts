@@ -54,6 +54,7 @@ import { installTipBox, setTip, tipButton } from './tip';
 import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
 import { decodeState, encodeState, type UiState } from './url-state';
+import { Lesson, questionKey, questionsFor } from './lesson';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
@@ -402,6 +403,10 @@ export class App {
   private selectView!: (view: 'windows' | 'diagram' | 'cwnd') => void;
   /** Istante in cui fermarsi da soli: la fine dell'esempio aperto. */
   private stopAt: number | undefined;
+  /** L'esempio aperto è arrivato alla sua pausa finale. */
+  private exampleDone = false;
+  /** F7: domande della corsa in atto (modalità lezione); undefined se non ce ne sono. */
+  private lesson: Lesson | undefined;
   private dg = { zoom: ZOOM_INITIAL };
   private paramInputs = new Map<
     string,
@@ -455,6 +460,8 @@ export class App {
         ? this.sim.dropFlight(id)
         : this.sim.retimeFlight(id, op === 'faster' ? 2 : 0.5);
     if (!ok) return;
+    // la corsa non è più quella dell'esempio: le domande che restano non varrebbero
+    this.lesson?.suspend();
     this.ui.actions.push(action);
     this.showScenario();
     this.updateUrl();
@@ -474,6 +481,7 @@ export class App {
       lang: this.ui.lang,
       speed: this.ui.speed,
       example: id,
+      ...(this.ui.questions ? { questions: true } : {}),
     };
     $<HTMLSelectElement>('protocol').value = this.ui.config.protocol;
     this.selectView(this.ui.view);
@@ -491,7 +499,125 @@ export class App {
     $('example-title').dataset.i18n = exampleTitle(ex.id);
     $('example-body').dataset.i18n = exampleText(ex.id);
     $('example-title').textContent = this.t(exampleTitle(ex.id));
-    $('example-body').textContent = this.t(exampleText(ex.id));
+    this.renderLesson();
+  }
+
+  // ---- modalità lezione (F7) -----------------------------------------------------
+
+  /** Domande per la corsa appena partita: solo con l'interruttore acceso e la corsa giusta. */
+  private makeLesson(): Lesson | undefined {
+    const ex = exampleById(this.ui.example);
+    if (!ex?.questions?.length || !this.ui.questions) return undefined;
+    const numbers = questionsFor(ex, this.ui);
+    return numbers.length ? new Lesson(ex, numbers) : undefined;
+  }
+
+  /** Il tempo è arrivato alla prossima domanda: si ferma e la mostra. */
+  private askQuestion(): void {
+    this.lesson!.open();
+    this.setPlaying(false);
+    this.renderLesson();
+    $('lesson-q').focus();
+  }
+
+  private answerQuestion(choice: number): void {
+    this.lesson?.answer(choice);
+    this.renderLesson();
+    $('lesson-continue').focus();
+  }
+
+  /** Fine dell'esempio: pausa, il testo completo e il riepilogo delle risposte. */
+  private finishExample(): void {
+    this.stopAt = undefined;
+    this.setPlaying(false);
+    this.exampleDone = true;
+    $('example-done').hidden = false;
+    this.renderLesson();
+  }
+
+  /**
+   * Interruttore, domanda aperta e riepilogo. Con le domande il testo dell'esempio, che racconta
+   * che cosa succede, lascia il posto a un'introduzione fino alla fine.
+   */
+  private renderLesson(): void {
+    const ex = exampleById(this.ui.example);
+    $('lesson-toggle-box').hidden = !ex?.questions?.length;
+    $<HTMLInputElement>('lesson-toggle').checked = !!this.ui.questions;
+    const l = this.lesson;
+    if (ex) {
+      const key = l && !this.exampleDone ? 'lesson.intro' : exampleText(ex.id);
+      $('example-body').dataset.i18n = key;
+      $('example-body').textContent = this.t(key);
+    }
+    const cur = ex && l?.current;
+    $('lesson').hidden = !cur;
+    if (ex && l && cur) {
+      const q = l.question(cur.n);
+      const answered = cur.choice !== undefined;
+      $('lesson-number').textContent = this.t('lesson.number', { n: l.position, total: l.total });
+      $('lesson-q').textContent = this.t(questionKey(ex.id, cur.n));
+      const items = Array.from({ length: q.answers }, (_, i) => {
+        const a = i + 1;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lesson-answer';
+        const mark = document.createElement('span');
+        mark.className = 'mark';
+        mark.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span');
+        text.textContent = this.t(questionKey(ex.id, cur.n, `a${a}`));
+        b.append(mark, text);
+        if (answered) {
+          b.disabled = true;
+          const state = a === q.correct ? 'right' : a === cur.choice ? 'wrong' : undefined;
+          if (state) {
+            b.classList.add(`is-${state}`);
+            mark.textContent = state === 'right' ? '✓' : '✗';
+            const sr = document.createElement('span');
+            sr.className = 'sr-only';
+            sr.textContent = ' ' + this.t(`lesson.mark.${state}`);
+            b.append(sr);
+          }
+        } else b.addEventListener('click', () => this.answerQuestion(a));
+        const li = document.createElement('li');
+        li.append(b);
+        return li;
+      });
+      $('lesson-answers').replaceChildren(...items);
+      $('lesson-feedback').textContent = answered
+        ? `${this.t(cur.choice === q.correct ? 'lesson.right' : 'lesson.wrong')} ${this.t(questionKey(ex.id, cur.n, 'why'))}`
+        : '';
+      $('lesson-continue').hidden = !answered;
+    }
+    const summary = $('lesson-summary');
+    summary.hidden = !(l && this.exampleDone && l.asked > 0);
+    if (l)
+      summary.textContent = this.t(l.right === 1 ? 'lesson.summary.one' : 'lesson.summary', {
+        right: l.right,
+        total: l.asked,
+      });
+  }
+
+  /** Passo singolo: non scavalca la prossima domanda né la fine dell'esempio. */
+  private stepOnce(): void {
+    this.setPlaying(false);
+    if (this.lesson?.blocking) {
+      $('lesson-q').focus();
+      return;
+    }
+    if (this.lesson?.current) {
+      this.lesson.close();
+      this.renderLesson();
+    }
+    const next = this.sim.nextEventTime();
+    const q = this.lesson?.nextAt();
+    if (q !== undefined && (next === undefined || next > q)) {
+      this.sim.advanceTo(q);
+      this.askQuestion();
+    } else if (this.stopAt !== undefined && (next === undefined || next > this.stopAt)) {
+      this.sim.advanceTo(this.stopAt);
+      this.finishExample();
+    } else this.sim.step();
   }
 
   /** Voci del menu Esempi, raggruppate per protocollo. */
@@ -527,6 +653,7 @@ export class App {
     $('example-close').addEventListener('click', () => {
       this.ui.example = undefined;
       this.stopAt = undefined;
+      this.lesson = undefined;
       // chiuso l'esempio, se ne tolgono anche le azioni registrate: il prossimo Ricomincia
       // parte pulito, con un seme nuovo (la simulazione in corso resta com'è)
       this.ui.actions = [];
@@ -593,7 +720,10 @@ export class App {
     this.stage.resetView();
     // con un esempio aperto, a ogni ripartenza ci si ferma di nuovo alla sua conclusione
     this.stopAt = exampleById(this.ui.example)?.stopAt;
+    this.exampleDone = false;
     $('example-done').hidden = true;
+    this.lesson = this.makeLesson();
+    this.renderLesson();
     // le azioni registrate si ripetono sugli stessi frame (prima dei primi invii)
     this.sim.setScript(this.ui.actions);
     this.showScenario();
@@ -729,12 +859,15 @@ export class App {
     this.lastTs = ts;
     if (this.playing) {
       const target = this.sim.now + dt * this.ui.speed * TIME_SCALE;
-      if (this.stopAt !== undefined && target >= this.stopAt) {
+      const question = this.lesson?.nextAt();
+      if (question !== undefined && target >= question) {
+        // una domanda: il tempo si ferma esattamente lì, prima del fenomeno
+        this.sim.advanceTo(question);
+        this.askQuestion();
+      } else if (this.stopAt !== undefined && target >= this.stopAt) {
         // fine dell'esempio: si ferma esattamente lì, per lasciare il tempo di studiarlo
         this.sim.advanceTo(this.stopAt);
-        this.stopAt = undefined;
-        this.setPlaying(false);
-        $('example-done').hidden = false;
+        this.finishExample();
       } else this.sim.advanceTo(target);
     }
     this.render();
@@ -1265,6 +1398,14 @@ export class App {
   // ---- controlli -----------------------------------------------------------------
 
   private setPlaying(on: boolean): void {
+    if (on && this.lesson?.blocking) {
+      // prima la risposta: il tempo resta fermo sulla domanda
+      $('lesson-q').focus();
+      on = false;
+    } else if (on && this.lesson?.current) {
+      this.lesson.close();
+      this.renderLesson();
+    }
     this.playing = on;
     document.body.classList.toggle('playing', on);
     $('play').setAttribute('aria-label', this.t(on ? 'control.pause' : 'control.play'));
@@ -1280,9 +1421,20 @@ export class App {
     });
 
     $('play').addEventListener('click', () => this.setPlaying(!this.playing));
-    $('step').addEventListener('click', () => {
-      this.setPlaying(false);
-      this.sim.step();
+    $('step').addEventListener('click', () => this.stepOnce());
+    $('lesson-continue').addEventListener('click', () => this.setPlaying(true));
+    $<HTMLInputElement>('lesson-toggle').addEventListener('change', (e) => {
+      const on = (e.target as HTMLInputElement).checked;
+      if (on) this.ui.questions = true;
+      else delete this.ui.questions;
+      // accese, l'esempio riparte da capo perché le domande arrivino in ordine; spente, si
+      // prosegue e torna il testo completo
+      if (on && this.ui.example) this.loadExample(this.ui.example);
+      else {
+        this.lesson = undefined;
+        this.renderLesson();
+        this.updateUrl();
+      }
     });
     $('reset').addEventListener('click', () => {
       this.setPlaying(false);
@@ -1373,8 +1525,7 @@ export class App {
         this.setPlaying(!this.playing);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        this.setPlaying(false);
-        this.sim.step();
+        this.stepOnce();
       } else if (e.key === '?') {
         e.preventDefault();
         this.openLegend();
@@ -1512,6 +1663,9 @@ export class App {
 
   /** Applica alla simulazione in corso i parametri che non richiedono un riavvio. */
   private applyLive(): void {
+    // perdite, RTO, lettura, collo di bottiglia cambiati a corsa in atto: le domande che restano
+    // erano scritte per la corsa dell'esempio
+    this.lesson?.suspend();
     const c = simConfigOf(this.ui.config);
     this.sim.setTimeout(c.timeout);
     // la chiave esplicita: togliere il collo di bottiglia vuol dire tornare alla coda illimitata
@@ -1665,6 +1819,7 @@ export class App {
     });
     this.setPlaying(this.playing);
     this.palettePicker.update(this.ui.palette, (k) => this.t(k));
+    this.renderLesson();
   }
 
   private openLegend(): void {

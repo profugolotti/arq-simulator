@@ -517,6 +517,30 @@ resoconto, senza pausa. 2) Modalità lezione: meccanismo, domande IT/EN sugli es
 pausa per la revisione. 3) Guida, documentazione, giro completo (4 palette, EN, e2e); pausa per la
 revisione.
 
+**Passo 1 fatto** (commit 69341cc). **Passo 2 fatto, in revisione (15/12).** Scelte
+nell'implementazione:
+
+- 25 domande sui 13 esempi, 3 risposte ciascuna; la giusta in posizione variabile (1, 2 o 3).
+  Dati in `examples.ts` (`questions`: istante, numero di risposte, giusta, variante `when`),
+  testi `q.<esempio>.<n>`, `.a1`…, `.why`; logica pura in `src/ui/lesson.ts`.
+- **Varianti.** Una domanda vale solo per la corsa per cui è scritta: l'esempio così com'è
+  oppure con le chiavi di `when` cambiate (TCP 9 con Tahoe, TCP 10 con NewReno hanno la loro).
+  Un altro parametro cambiato (anche dal vivo: perdite, RTO, lettura, collo di bottiglia) o un
+  frame eliminato/rallentato a mano sospendono le domande che restano.
+- **Testo dell'esempio nascosto.** Con le domande il riquadro "Cosa osservare" mostra
+  un'introduzione al posto del testo, che racconterebbe le risposte; il testo torna alla fine,
+  con il riepilogo "x risposte giuste su n".
+- **Tempo fermo.** Finché non si risponde, Avvia, barra spaziatrice e passo singolo non fanno
+  avanzare il tempo; il passo singolo non scavalca più né le domande né la fine dell'esempio.
+  Dopo la risposta: ✓ sulla giusta, ✗ sulla scelta sbagliata, spiegazione e "Continua".
+- **Interruttore** "Con le domande" accanto alla chiusura del riquadro, solo negli esempi con
+  domande; accenderlo fa ripartire l'esempio da capo.
+- **Verifiche.** Per ogni domanda un test esegue la sua corsa e controlla che la domanda non cada
+  sull'istante di un evento e che ciò che dice la risposta giusta accada dopo, entro la pausa
+  finale e prima della domanda successiva della stessa corsa; le premesse del testo ("sono
+  arrivati 2 ACK duplicati") sono controllate anch'esse. E2e: giro completo su TCP 10 (con axe
+  sul riquadro), link con `dom=1` per ognuno dei 13 esempi, TCP 9 con Tahoe, sospensione.
+
 **SACK (rinviato).** Casella "SACK" nei parametri TCP indipendente dal controllo di congestione
 (`sack=1`); receiver con fino a 3 blocchi per ACK, il più recente per primo (RFC 2018); sender
 che ritrasmette i buchi non coperti, uno per ACK duplicato entro cwnd (RFC 6675 semplificato, senza

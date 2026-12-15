@@ -6,6 +6,24 @@
 import type { ProtocolId } from '../core';
 import type { MessageKey } from './i18n';
 
+/**
+ * Domanda della modalità lezione (F7): la simulazione si ferma all'istante `at` e chiede che
+ * cosa succederà. Testi in `q.<esempio>.<n>` (la domanda), `.a1`…`.a4` (le risposte) e `.why`
+ * (la spiegazione), con n contato da 1 nell'ordine dell'elenco.
+ */
+export interface Question {
+  /** Istante virtuale (ms): prima del fenomeno e mai sull'istante di un evento. */
+  at: number;
+  answers: 3 | 4;
+  /** Numero della risposta giusta, da 1. */
+  correct: 1 | 2 | 3 | 4;
+  /**
+   * Corsa a cui vale la domanda: le chiavi del link che cambiano rispetto all'esempio (per
+   * esempio `{ cc: 'n' }` dopo aver scelto NewReno nel menu). Assente: l'esempio così com'è.
+   */
+  when?: Readonly<Record<string, string>>;
+}
+
 export interface Example {
   id: string;
   protocol: ProtocolId;
@@ -18,6 +36,8 @@ export interface Example {
   stopAt?: number;
   /** Esempio del canale avanzato: nel menu sta nel suo gruppo, non in quello del protocollo. */
   advanced?: boolean;
+  /** Domande della modalità lezione, in ordine di tempo per ogni corsa. */
+  questions?: readonly Question[];
 }
 
 /** "elimina gli ACK delle colonne from…to alla prima trasmissione, a metà strada" */
@@ -34,6 +54,8 @@ export const EXAMPLES: Example[] = [
     hash: `p=saw&a=2&${NO_LOSS}&x=xd1.1.500&vista=d`,
     // arrivato l'ACK del frame 1 ritrasmesso (12,75 s)
     stopAt: 13_000,
+    // frame 1 eliminato (4,88 s), timeout (9 s)
+    questions: [{ at: 5_100, answers: 3, correct: 2 }],
   },
   {
     id: 'saw-ack-perso',
@@ -49,6 +71,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=gbn&k=3&n=4&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
     // arrivato l'ACK 5 dopo le ritrasmissioni (11,6 s)
     stopAt: 12_000,
+    questions: [
+      // frame 2 eliminato (1,43 s); 3, 4, 5 scartati (2,59 s…); timeout e ritrasmissioni (7,55 s)
+      { at: 1_500, answers: 3, correct: 3 },
+      { at: 7_400, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'gbn-finestra-errata',
@@ -63,6 +90,12 @@ export const EXAMPLES: Example[] = [
     hash: `p=sr&k=3&n=4&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
     // arrivato l'ACK 2 dopo la consegna del blocco 2…5 (8,1 s)
     stopAt: 8_500,
+    questions: [
+      // 3 nel buffer (2,59 s), timeout del solo 2 (4,82 s), consegna di 2…5 (6,59 s)
+      { at: 1_500, answers: 3, correct: 1 },
+      { at: 4_700, answers: 3, correct: 3 },
+      { at: 6_000, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'sr-confronto',
@@ -94,6 +127,8 @@ export const EXAMPLES: Example[] = [
     // l'ACK 300 copre l'ACK 200 perso (3,8 s); con Selective Repeat, stesso guasto: timeout del
     // frame 1 (4,6 s) e arrivato l'ACK della ritrasmissione (7,8 s)
     stopAt: 8_000,
+    // ACK 200 eliminato (2,8 s), ACK 300 cumulativo (3,8 s); con SR nessuna domanda
+    questions: [{ at: 2_900, answers: 3, correct: 3 }],
   },
   {
     id: 'tcp-rto',
@@ -101,6 +136,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=3&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
     // due soli duplicati (6,8 s), timeout (12,0 s), arrivato l'ACK 500 (15,3 s)
     stopAt: 16_000,
+    questions: [
+      // dopo i 2 duplicati (6,8 s); poi, ripartito il 200, prima dell'ACK 500 (15,3 s)
+      { at: 7_000, answers: 3, correct: 1 },
+      { at: 13_000, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'tcp-jitter',
@@ -108,6 +148,10 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=4&a=5.5&ld=0&la=0&j=0.5&s=7`,
     // un timeout prematuro all'inizio (4,3 s), poi l'RTO si adatta: un minuto senza timeout
     stopAt: 60_000,
+    questions: [
+      { at: 4_000, answers: 3, correct: 2 },
+      { at: 10_000, answers: 3, correct: 3 },
+    ],
   },
   {
     id: 'tcp-fast-retransmit',
@@ -115,6 +159,12 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=6&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
     // fast retransmit al terzo duplicato (4,6 s), arrivato l'ACK cumulativo 800 (7,9 s)
     stopAt: 8_500,
+    questions: [
+      // dopo il secondo duplicato (4,36 s), prima del terzo (4,64 s)
+      { at: 4_500, answers: 3, correct: 3 },
+      // 300…700 nel buffer (5,32 s), il 200 ritrasmesso arriva a 6,41 s
+      { at: 5_500, answers: 3, correct: 1 },
+    ],
   },
   {
     id: 'tcp-riordino',
@@ -122,6 +172,10 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=8&a=5.5&ld=0&la=0&r=0.3&s=19&vista=d`,
     // il segmento 300 ritardato: 3 duplicati e fast retransmit (4,9 s), copia scartata (6,7 s)
     stopAt: 7_000,
+    questions: [
+      { at: 4_200, answers: 3, correct: 1 },
+      { at: 5_500, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'tcp-finestra-zero',
@@ -130,6 +184,7 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=4&a=3&rd=0.5&${NO_LOSS}&x=xa3.2.500`,
     // finestra zero (5 s), sonda del persist timer (14,1 s), finestra riaperta (17,6 s)
     stopAt: 18_500,
+    questions: [{ at: 5_300, answers: 3, correct: 3 }],
   },
   {
     id: 'tcp-slow-start',
@@ -138,6 +193,11 @@ export const EXAMPLES: Example[] = [
     // slow start fino a 10, scarto e fast retransmit (19,8 s), slow start fino a ssthresh,
     // congestion avoidance (31,8 s), nuova perdita (59,4 s)
     stopAt: 60_000,
+    questions: [
+      // congestion avoidance a 15 s; duplicati a 18,6 s e 19,2 s, Tahoe a 19,8 s
+      { at: 13_200, answers: 3, correct: 2 },
+      { at: 19_000, answers: 3, correct: 1 },
+    ],
   },
   {
     id: 'tcp-dente-di-sega',
@@ -145,6 +205,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=10&a=2&cc=r&q=4&${NO_LOSS}&vista=c`,
     // tre fast retransmit (24,8 s, 68,3 s, 111,8 s), nessun timeout
     stopAt: 120_000,
+    questions: [
+      // duplicati a 23,25 s e 24 s, fast recovery a 24,75 s; fine a 30 s
+      { at: 24_400, answers: 3, correct: 3 },
+      { at: 29_600, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'tcp-tahoe-reno',
@@ -152,6 +217,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=16&a=3&cc=r&${NO_LOSS}&x=xd12.1.300&vista=c`,
     // fast retransmit a 18 s; alla pausa Reno ha consegnato 42 segmenti, Tahoe 32
     stopAt: 32_000,
+    questions: [
+      // 1200 eliminato (13,6 s); Reno: fine della fast recovery a 23 s; Tahoe: slow start a 18 s
+      { at: 13_700, answers: 3, correct: 2 },
+      { at: 13_700, answers: 3, correct: 1, when: { cc: 't' } },
+    ],
   },
   {
     id: 'tcp-newreno',
@@ -161,6 +231,14 @@ export const EXAMPLES: Example[] = [
     // timeout di 16 (30,7 s), alla pausa 29 consegnati. NewReno: ACK parziale e ritrasmissione
     // di 16 (24 s), fine della fast recovery (27,5 s), nessun timeout, 42 consegnati
     stopAt: 34_000,
+    questions: [
+      // Reno: l'ACK 1600 arriva a 24 s e chiude la fast recovery
+      { at: 23_700, answers: 3, correct: 1 },
+      // Reno: 2 duplicati (25 s, 25,5 s), timeout a 30,7 s
+      { at: 26_000, answers: 3, correct: 3 },
+      // NewReno: lo stesso ACK è parziale, il 1600 riparte subito
+      { at: 23_700, answers: 3, correct: 2, when: { cc: 'n' } },
+    ],
   },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {

@@ -434,6 +434,191 @@ export const it = {
   'ph.try.open': '▶ Guarda l’esempio',
   'ex.done':
     'Fine dell’esempio: la simulazione è in pausa, così puoi studiarla con calma. Avvia per proseguire.',
+  'lesson.toggle': 'Con le domande',
+  'lesson.intro':
+    'Con le domande: la simulazione si ferma prima dei momenti importanti e ti chiede che cosa succederà. La spiegazione completa compare alla fine dell’esempio.',
+  'lesson.number': 'Domanda {n} di {total}',
+  'lesson.answers': 'Risposte',
+  'lesson.right': 'Giusto.',
+  'lesson.wrong': 'Non proprio: la risposta giusta è quella segnata con ✓.',
+  'lesson.continue': 'Continua',
+  'lesson.mark.right': '(risposta giusta)',
+  'lesson.mark.wrong': '(la tua risposta, sbagliata)',
+  'lesson.summary': 'Domande: {right} risposte giuste su {total}.',
+  'lesson.summary.one': 'Domande: 1 risposta giusta su {total}.',
+  'q.saw-frame-perso.1': 'Il frame 1 è stato eliminato prima di arrivare. Che cosa succede adesso?',
+  'q.saw-frame-perso.1.a1': 'Il receiver si accorge che manca e chiede di rimandarlo.',
+  'q.saw-frame-perso.1.a2': 'Il sender aspetta che scada il timer, poi ritrasmette il frame 1.',
+  'q.saw-frame-perso.1.a3': 'Il sender passa al frame 2: il frame 1 è perso per sempre.',
+  'q.saw-frame-perso.1.why':
+    'Il receiver non ha ricevuto nulla, quindi non può rispondere né chiedere niente. Solo il timer del sender rivela la perdita: quando scade, il frame 1 riparte.',
+  'q.gbn-perdita.1':
+    'Il frame 2 è stato eliminato. Che cosa farà il receiver con i frame 3, 4 e 5 quando arrivano?',
+  'q.gbn-perdita.1.a1': 'Li conserva nel buffer finché arriva il 2.',
+  'q.gbn-perdita.1.a2': 'Li consegna subito al livello superiore.',
+  'q.gbn-perdita.1.a3': 'Li scarta e ripete l’ACK dell’ultimo frame arrivato in ordine, l’1.',
+  'q.gbn-perdita.1.why':
+    'In Go-Back-N il receiver accetta solo il frame che aspetta, il 2: scarta tutti gli altri e ripete l’ACK 1 (duplicato).',
+  'q.gbn-perdita.2': 'Sta per scadere il timer del frame 2. Che cosa ritrasmetterà il sender?',
+  'q.gbn-perdita.2.a1': 'Solo il frame 2.',
+  'q.gbn-perdita.2.a2': 'Il frame 2 e tutti quelli inviati dopo: 3, 4 e 5.',
+  'q.gbn-perdita.2.a3': 'Niente: aspetta un altro ACK.',
+  'q.gbn-perdita.2.why':
+    'Il receiver ha scartato 3, 4 e 5, quindi il sender deve rimandarli tutti: torna indietro di N (Go-Back-N). È il prezzo di un receiver senza buffer.',
+  'q.sr-perdita.1':
+    'Lo stesso guasto con Selective Repeat: il frame 2 è stato eliminato. Che cosa farà il receiver con i frame 3, 4 e 5?',
+  'q.sr-perdita.1.a1': 'Li conserva nel buffer e manda l’ACK di ciascuno.',
+  'q.sr-perdita.1.a2': 'Li scarta e ripete l’ACK 1.',
+  'q.sr-perdita.1.a3': 'Li consegna subito: il 2 arriverà dopo.',
+  'q.sr-perdita.1.why':
+    'Il receiver di Selective Repeat ha un buffer: tiene i frame fuori ordine e li riscontra uno per uno. Non li consegna ancora, perché il livello superiore li deve ricevere in ordine.',
+  'q.sr-perdita.2': 'Scade il timer del frame 2. Che cosa ritrasmette il sender?',
+  'q.sr-perdita.2.a1': 'Il frame 2 e tutti quelli dopo.',
+  'q.sr-perdita.2.a2': 'Niente: gli ACK di 3, 4 e 5 bastano.',
+  'q.sr-perdita.2.a3': 'Solo il frame 2.',
+  'q.sr-perdita.2.why':
+    'Ogni frame ha il suo timer e il suo ACK: 3, 4 e 5 sono già riscontrati, quindi riparte solo il 2.',
+  'q.sr-perdita.3': 'Il frame 2 ritrasmesso sta per arrivare. Che cosa consegnerà il receiver?',
+  'q.sr-perdita.3.a1': 'Solo il frame 2: gli altri sono stati scartati.',
+  'q.sr-perdita.3.a2': 'I frame 2, 3, 4 e 5 insieme, in ordine.',
+  'q.sr-perdita.3.a3': 'Il frame 2, poi aspetta che il sender rimandi 3, 4 e 5.',
+  'q.sr-perdita.3.why':
+    'Con il 2 la sequenza è completa: il receiver consegna in un colpo il 2 e i frame che teneva nel buffer.',
+  'q.tcp-ack-cumulativo.1':
+    'L’ACK 200, che riscontra il segmento 100, è stato eliminato. Che cosa succede al segmento 100?',
+  'q.tcp-ack-cumulativo.1.a1': 'Il suo timer scade e il sender lo ritrasmette.',
+  'q.tcp-ack-cumulativo.1.a2': 'Il receiver si accorge che l’ACK è perso e lo rimanda.',
+  'q.tcp-ack-cumulativo.1.a3': 'Niente: l’ACK 300, che arriva subito dopo, riscontra anche il 100.',
+  'q.tcp-ack-cumulativo.1.why':
+    'Un ACK TCP dice «ho ricevuto tutto fino a questo byte»: l’ACK 300 vale anche per il segmento 100. Nessun timeout e nessuna ritrasmissione.',
+  'q.tcp-rto.1':
+    'Il 200 si è perso: sono arrivati 2 ACK 200 duplicati, poi più niente. Che cosa succederà?',
+  'q.tcp-rto.1.a1': 'Allo scadere dell’RTO il sender ritrasmette il 200.',
+  'q.tcp-rto.1.a2': 'Il sender fa subito una fast retransmit.',
+  'q.tcp-rto.1.a3': 'Il sender ritrasmette 200, 300 e 400.',
+  'q.tcp-rto.1.why':
+    'La finestra è di 3 segmenti: dopo il 200 ne sono partiti solo 2, quindi i duplicati sono 2 e il terzo non arriva. Il sender aspetta il timer e ritrasmette solo il segmento più vecchio non riscontrato. Intanto l’RTO raddoppia (backoff): se si perdesse ancora, aspetterebbe il doppio.',
+  'q.tcp-rto.2':
+    'Il 200 è ripartito e il receiver ha nel buffer il 300 e il 400. Quale ACK arriverà al sender?',
+  'q.tcp-rto.2.a1': 'ACK 300',
+  'q.tcp-rto.2.a2': 'ACK 500',
+  'q.tcp-rto.2.a3': 'Un altro ACK 200 duplicato',
+  'q.tcp-rto.2.why':
+    'Con il 200 il buco è colmato e il receiver risponde con il prossimo byte che aspetta: un solo ACK 500 riscontra 200, 300 e 400.',
+  'q.tcp-jitter.1':
+    'Il segmento 0 è già arrivato (guarda il receiver), ma il suo ACK non è ancora tornato e l’RTO iniziale è di 4 s. Che cosa succede?',
+  'q.tcp-jitter.1.a1': 'Niente: il sender sa che il segmento è arrivato.',
+  'q.tcp-jitter.1.a2':
+    'Il timer scade e il sender ritrasmette il segmento 0, anche se era arrivato.',
+  'q.tcp-jitter.1.a3': 'Il receiver manda un secondo ACK.',
+  'q.tcp-jitter.1.why':
+    'Il sender non vede il receiver: conosce solo gli ACK. Se un ACK tarda più dell’RTO, il timer scade e il segmento riparte inutilmente. Per questo l’RTO deve seguire i tempi misurati.',
+  'q.tcp-jitter.2':
+    'Ora ogni ACK porta una misura dell’RTT e l’RTO si adatta: SRTT + 4·RTTVAR. Quanti timeout ci saranno nel resto del minuto?',
+  'q.tcp-jitter.2.a1': 'Uno ogni volta che un viaggio dura più del solito.',
+  'q.tcp-jitter.2.a2': 'Più di prima, perché l’RTO scende.',
+  'q.tcp-jitter.2.a3': 'Nessuno: l’RTO resta sopra i tempi misurati.',
+  'q.tcp-jitter.2.why':
+    'RTTVAR misura quanto variano i tempi e 4·RTTVAR fa da margine: con questo jitter nessun ACK arriva dopo lo scadere dell’RTO.',
+  'q.tcp-fast-retransmit.1':
+    'Il segmento 200 è andato perso e il sender ha già ricevuto 2 ACK 200 duplicati. Che cosa farà quando arriva il terzo?',
+  'q.tcp-fast-retransmit.1.a1': 'Niente di speciale: aspetta che scada l’RTO.',
+  'q.tcp-fast-retransmit.1.a2': 'Ritrasmette il 200 e tutti i segmenti successivi.',
+  'q.tcp-fast-retransmit.1.a3': 'Ritrasmette subito il 200, senza aspettare il timeout.',
+  'q.tcp-fast-retransmit.1.why':
+    'Tre ACK duplicati dicono che i segmenti dopo il 200 arrivano, mentre il 200 manca: TCP lo ritrasmette subito (fast retransmit). Solo il 200, perché gli altri sono già nel buffer del receiver.',
+  'q.tcp-fast-retransmit.2':
+    'Il 200 ritrasmesso sta per arrivare e il receiver ha nel buffer i segmenti dal 300 al 700. Quale ACK manderà?',
+  'q.tcp-fast-retransmit.2.a1': 'ACK 800',
+  'q.tcp-fast-retransmit.2.a2': 'ACK 300',
+  'q.tcp-fast-retransmit.2.a3': 'ACK 200, un altro duplicato',
+  'q.tcp-fast-retransmit.2.why':
+    'Con il 200 il buco è colmato: il receiver consegna dal 200 al 700 e risponde con il prossimo byte che aspetta, 800. Un solo ACK cumulativo riscontra tutto.',
+  'q.tcp-riordino.1':
+    'Il segmento 300 è in ritardo: 400, 500 e 600 l’hanno superato e i loro ACK 300 duplicati stanno tornando. Che cosa farà il sender?',
+  'q.tcp-riordino.1.a1': 'Ritrasmette il 300: per lui 3 duplicati vogliono dire una perdita.',
+  'q.tcp-riordino.1.a2': 'Niente: sa che il 300 è solo in ritardo.',
+  'q.tcp-riordino.1.a3': 'Aspetta il timeout, per esserne sicuro.',
+  'q.tcp-riordino.1.why':
+    'Il sender vede solo gli ACK e non può distinguere un segmento in ritardo da uno perso: al terzo duplicato fa la fast retransmit.',
+  'q.tcp-riordino.2':
+    'Il 300 originale era già arrivato; ora arriva anche la copia ritrasmessa. Che cosa ne fa il receiver?',
+  'q.tcp-riordino.2.a1': 'La consegna di nuovo al livello superiore.',
+  'q.tcp-riordino.2.a2': 'La scarta, perché il 300 è già stato ricevuto, e risponde con un ACK.',
+  'q.tcp-riordino.2.a3': 'La mette nel buffer al posto dell’originale.',
+  'q.tcp-riordino.2.why':
+    'Il receiver riconosce la copia dal numero di sequenza, già riscontrato, e la scarta. La ritrasmissione era inutile: è il prezzo di un riordino scambiato per una perdita.',
+  'q.tcp-finestra-zero.1':
+    'Il sender ha ricevuto rwnd = 0 e si è fermato. L’ACK con cui il receiver annunciava la finestra riaperta è stato eliminato. Che cosa succede?',
+  'q.tcp-finestra-zero.1.a1': 'Restano fermi tutti e due, per sempre.',
+  'q.tcp-finestra-zero.1.a2': 'Il receiver rimanda l’annuncio allo scadere di un suo timer.',
+  'q.tcp-finestra-zero.1.a3': 'Allo scadere del persist timer il sender manda una sonda.',
+  'q.tcp-finestra-zero.1.why':
+    'Il receiver non ha timer per i suoi ACK. Per questo il sender, con la finestra a zero, avvia il persist timer e alla scadenza manda un segmento di sonda: la risposta annuncia la finestra vera.',
+  'q.tcp-slow-start.1':
+    'cwnd è cresciuta 1, 2, 4, 8: raddoppia a ogni RTT. Raggiunta ssthresh = 10, come crescerà?',
+  'q.tcp-slow-start.1.a1': 'Continua a raddoppiare.',
+  'q.tcp-slow-start.1.a2': 'Di circa 1 segmento per RTT (congestion avoidance).',
+  'q.tcp-slow-start.1.a3': 'Smette di crescere.',
+  'q.tcp-slow-start.1.why':
+    'Oltre ssthresh TCP procede con cautela: +1/cwnd per ogni ACK, cioè circa +1 segmento per RTT. È la congestion avoidance.',
+  'q.tcp-slow-start.2':
+    'La coda del collo di bottiglia ha scartato un segmento e stanno arrivando ACK duplicati. Al terzo, che cosa fa Tahoe?',
+  'q.tcp-slow-start.2.a1': 'ssthresh = cwnd/2 e cwnd torna a 1: di nuovo slow start.',
+  'q.tcp-slow-start.2.a2': 'cwnd si dimezza e prosegue da lì.',
+  'q.tcp-slow-start.2.a3': 'cwnd resta uguale: è solo una fast retransmit.',
+  'q.tcp-slow-start.2.why':
+    'Tahoe tratta ogni perdita allo stesso modo: ssthresh a metà di cwnd e ripartenza da 1. Lo slow start riporta in fretta cwnd fino a ssthresh, poi la crescita torna lineare.',
+  'q.tcp-dente-di-sega.1':
+    'Una nuova perdita nel collo di bottiglia: sono arrivati 2 ACK duplicati e sta per arrivare il terzo. Che cosa fa Reno?',
+  'q.tcp-dente-di-sega.1.a1': 'Come Tahoe: cwnd = 1 e slow start.',
+  'q.tcp-dente-di-sega.1.a2': 'Niente, finché non scade il timer.',
+  'q.tcp-dente-di-sega.1.a3':
+    'Ritrasmette, dimezza ssthresh e passa in fast recovery con cwnd = ssthresh + 3.',
+  'q.tcp-dente-di-sega.1.why':
+    'I duplicati dicono che i segmenti continuano ad arrivare: la rete non è ferma. Reno non riparte da 1 ma passa in fast recovery, e gonfia cwnd di 1 per ogni altro duplicato.',
+  'q.tcp-dente-di-sega.2':
+    'Sta per arrivare il primo ACK nuovo, che riscontra il segmento ritrasmesso. Quanto varrà cwnd?',
+  'q.tcp-dente-di-sega.2.a1': '1, come dopo un timeout.',
+  'q.tcp-dente-di-sega.2.a2': 'ssthresh, cioè la metà del valore prima della perdita.',
+  'q.tcp-dente-di-sega.2.a3': 'Quanto ora: ssthresh + 3, più i duplicati.',
+  'q.tcp-dente-di-sega.2.why':
+    'Finita la fast recovery cwnd scende a ssthresh e da lì cresce lineare: è il decremento moltiplicativo del dente di sega.',
+  'q.tcp-tahoe-reno.1':
+    'Il segmento 1200 è stato eliminato; quando il sender se ne accorgerà, cwnd varrà 13. Con Reno, quanto varrà cwnd dopo la fast recovery?',
+  'q.tcp-tahoe-reno.1.a1': '1',
+  'q.tcp-tahoe-reno.1.a2': 'Circa la metà: ssthresh = 6,5',
+  'q.tcp-tahoe-reno.1.a3': '13, come prima',
+  'q.tcp-tahoe-reno.1.why':
+    'Reno dimezza: ssthresh = cwnd/2 = 6,5 e, alla fine della fast recovery, cwnd = ssthresh. Tahoe invece ripartirebbe da 1: provalo nel menu Controllo di congestione.',
+  'q.tcp-tahoe-reno.2':
+    'Lo stesso momento, con Tahoe. Che cosa farà cwnd quando arrivano i 3 ACK duplicati?',
+  'q.tcp-tahoe-reno.2.a1': 'Torna a 1 e risale in slow start fino a ssthresh = 6,5.',
+  'q.tcp-tahoe-reno.2.a2': 'Si dimezza a 6,5.',
+  'q.tcp-tahoe-reno.2.a3': 'Resta 13.',
+  'q.tcp-tahoe-reno.2.why':
+    'Tahoe non ha la fast recovery: dopo la fast retransmit cwnd torna a 1 e lo slow start la riporta a ssthresh = 6,5. Per questo alla pausa ha consegnato meno segmenti.',
+  'q.tcp-newreno.1':
+    'Il 1300 è stato ritrasmesso, ma si è perso anche il 1600. Sta per arrivare l’ACK 1600, che riscontra 1300, 1400 e 1500. Che cosa fa Reno?',
+  'q.tcp-newreno.1.a1': 'Esce dalla fast recovery: per Reno è un ACK nuovo, la perdita è riparata.',
+  'q.tcp-newreno.1.a2': 'Ritrasmette subito il 1600.',
+  'q.tcp-newreno.1.a3': 'Torna in slow start con cwnd = 1.',
+  'q.tcp-newreno.1.why':
+    'Reno sa riparare un solo buco: il primo ACK nuovo chiude la fast recovery e cwnd scende a ssthresh. Che manchi anche il 1600 lo scoprirà più tardi.',
+  'q.tcp-newreno.2': 'Dopo l’ACK 1600 sono arrivati 2 ACK 1600 duplicati. Come ripartirà il 1600?',
+  'q.tcp-newreno.2.a1': 'Con una fast retransmit, al terzo duplicato.',
+  'q.tcp-newreno.2.a2': 'Non ripartirà: il prossimo ACK cumulativo lo coprirà.',
+  'q.tcp-newreno.2.a3': 'Solo quando scade il timer: un terzo duplicato non arriverà.',
+  'q.tcp-newreno.2.why':
+    'I duplicati sono solo 2, quindi niente fast retransmit: il 1600 riparte allo scadere del timer, e cwnd torna a 1. NewReno evita proprio questo: provalo nel menu Controllo di congestione.',
+  'q.tcp-newreno.3':
+    'Lo stesso momento, con NewReno. L’ACK 1600 non copre tutto ciò che era in volo quando si è perso il 1300. Che cosa fa NewReno?',
+  'q.tcp-newreno.3.a1': 'Esce dalla fast recovery, come Reno.',
+  'q.tcp-newreno.3.a2':
+    'Lo tratta come un ACK parziale: ritrasmette subito il 1600 e resta in fast recovery.',
+  'q.tcp-newreno.3.a3': 'Aspetta 3 ACK duplicati del 1600.',
+  'q.tcp-newreno.3.why':
+    'Un ACK che copre solo una parte di ciò che era in volo rivela il buco successivo: NewReno ritrasmette subito il 1600 e resta in fast recovery finché non è riscontrato tutto. Nessun timeout.',
   'ex.saw-distanza.title': 'Stop-and-Wait: quanto conta la distanza',
   'ex.saw-distanza.text':
     'Con a = 1 il sender trasmette per un terzo del ciclo: U teorico 33 %. Porta la Distanza (in frame) a 12 nel pannello Parametri: il frame occupa una parte sempre più piccola del ciclo e U scende al 4 %.',

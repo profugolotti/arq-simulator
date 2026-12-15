@@ -183,8 +183,26 @@
               <p class="example-kicker" data-i18n="ex.observe">Cosa osservare</p>
               <h2 id="example-title"></h2>
               <p id="example-body"></p>
+              <div id="lesson" class="lesson" role="group" aria-labelledby="lesson-number" hidden>
+                <p id="lesson-number" class="lesson-number"></p>
+                <p id="lesson-q" class="lesson-q" tabindex="-1"></p>
+                <ol id="lesson-answers" class="lesson-answers" data-i18n-aria="lesson.answers"></ol>
+                <p id="lesson-feedback" class="lesson-feedback" aria-live="polite"></p>
+                <button
+                  id="lesson-continue"
+                  type="button"
+                  class="btn-small"
+                  data-i18n="lesson.continue"
+                  hidden
+                ></button>
+              </div>
               <p id="example-done" class="example-done" data-i18n="ex.done" hidden></p>
+              <p id="lesson-summary" class="example-done" hidden></p>
             </div>
+            <label id="lesson-toggle-box" class="lesson-toggle" hidden>
+              <input id="lesson-toggle" type="checkbox" />
+              <span data-i18n="lesson.toggle"></span>
+            </label>
             <button
               id="example-close"
               type="button"

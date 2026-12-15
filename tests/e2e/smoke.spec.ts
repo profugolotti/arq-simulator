@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { EXAMPLES } from '../../src/ui/examples';
 
 const stat = (page: Page, label: string) =>
   page.locator('#stats div', { hasText: label }).locator('dd');
@@ -670,4 +671,99 @@ test('Selective Repeat: con Wr = 1 quattro timeout, portando Wr a N uno solo', a
   await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
   await expect(stat(page, 'Timeout')).toHaveText('1');
   await expect(stat(page, 'Ritrasmessi')).toContainText('1');
+});
+
+test('modalità lezione: TCP 10 si ferma sulle domande, poi il riepilogo; con NewReno la sua', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await page.goto('/#v=16');
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('tcp-newreno');
+  const toggle = page.getByRole('checkbox', { name: 'Con le domande' });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await expect(page).toHaveURL(/dom=1/);
+  // il testo dell'esempio racconterebbe le risposte: aspetta la fine
+  await expect(page.locator('#example-body')).toContainText('Con le domande:');
+  const lesson = page.locator('#lesson');
+  await expect(lesson).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 2');
+  await expect(page.locator('#lesson-q')).toBeFocused();
+  const t = await page.locator('#time').textContent();
+  // senza risposta il tempo resta fermo, anche con Avvia o il passo singolo
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await page.locator('#step').click();
+  await page.waitForTimeout(300);
+  await expect(page.locator('#time')).toHaveText(t!);
+  expect((await new AxeBuilder({ page }).include('#example-note').analyze()).violations).toEqual(
+    [],
+  );
+  // risposta sbagliata: segnata ✗, la giusta ✓, la spiegazione
+  await lesson.getByRole('button', { name: /Ritrasmette subito il 1600/ }).click();
+  await expect(page.locator('#lesson-feedback')).toContainText('Non proprio');
+  await expect(lesson.locator('.is-right')).toContainText('Esce dalla fast recovery');
+  await expect(page.getByRole('button', { name: 'Continua' })).toBeFocused();
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(lesson).toBeHidden();
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 2 di 2', { timeout: 30_000 });
+  await lesson.getByRole('button', { name: /Solo quando scade il timer/ }).click();
+  await expect(page.locator('#lesson-feedback')).toContainText('Giusto.');
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#lesson-summary')).toHaveText('Domande: 1 risposta giusta su 2.');
+  await expect(page.locator('#example-body')).toContainText('Novità: NewReno');
+  // NewReno: la corsa cambia e vale la sua domanda
+  await page.getByLabel('Controllo di congestione', { exact: true }).selectOption('newreno');
+  await expect(page).toHaveURL(/cc=n/);
+  await expect(page.locator('#lesson-summary')).toBeHidden();
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 1', { timeout: 30_000 });
+  await expect(page.locator('#lesson-q')).toContainText('con NewReno');
+  // spento l'interruttore la domanda sparisce e torna il testo completo
+  await toggle.uncheck();
+  await expect(lesson).toBeHidden();
+  await expect(page).not.toHaveURL(/dom=1/);
+  await expect(page.locator('#example-body')).toContainText('Novità: NewReno');
+});
+
+test('modalità lezione: il link con dom=1 apre ogni esempio con le domande e si ferma sulla prima', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  for (const ex of EXAMPLES.filter((e) => e.questions?.length)) {
+    const n = ex.questions!.filter((q) => !q.when).length;
+    await page.goto(`/#${ex.hash}&es=${ex.id}&dom=1&v=16`);
+    await page.reload();
+    await expect(page.getByRole('checkbox', { name: 'Con le domande' }), ex.id).toBeChecked();
+    await expect(page.locator('#example-body'), ex.id).toContainText('Con le domande:');
+    await page.getByRole('button', { name: 'Avvia' }).click();
+    await expect(page.locator('#lesson-number'), ex.id).toHaveText(`Domanda 1 di ${n}`, {
+      timeout: 20_000,
+    });
+  }
+  // TCP 9 con Tahoe: la corsa cambia e vale la sua domanda
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('tcp-tahoe-reno');
+  await page.getByLabel('Controllo di congestione', { exact: true }).selectOption('tahoe');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 1', { timeout: 20_000 });
+  await expect(page.locator('#lesson-q')).toContainText('con Tahoe');
+});
+
+test('modalità lezione: una modifica dal vivo sospende le domande che restano', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const ex = EXAMPLES.find((e) => e.id === 'tcp-fast-retransmit')!;
+  await page.goto(`/#${ex.hash}&es=${ex.id}&dom=1&v=16`);
+  await page.reload();
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 2', { timeout: 20_000 });
+  await page
+    .locator('#lesson')
+    .getByRole('button', { name: /Ritrasmette subito il 200/ })
+    .click();
+  await page.locator('#param-lossAck').fill('0.1');
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#lesson-summary')).toHaveText('Domande: 1 risposta giusta su 1.');
 });

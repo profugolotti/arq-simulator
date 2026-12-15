@@ -16,6 +16,7 @@ import {
   type ScenarioAction,
   type SimConfig,
 } from '../core';
+import { exampleById } from './examples';
 import { paletteIds, type PaletteId } from './palettes';
 import type { Lang } from './i18n';
 
@@ -35,6 +36,8 @@ export interface UiState {
   view: 'windows' | 'diagram' | 'cwnd';
   /** Esempio aperto dal menu Esempi: mostra il suo riquadro "Cosa osservare". */
   example?: string;
+  /** F7: modalità lezione, le domande "cosa succede adesso?" negli esempi che le hanno. */
+  questions?: boolean;
 }
 
 export const defaultUiState: UiState = {
@@ -98,6 +101,8 @@ export function encodeState(s: UiState): string {
   if (s.view === 'diagram') q.set('vista', 'd');
   if (s.view === 'cwnd') q.set('vista', 'c');
   if (s.example) q.set('es', s.example);
+  // F7: solo con un esempio che ha domande (gli altri link restano come prima)
+  if (s.questions && exampleById(s.example)?.questions?.length) q.set('dom', '1');
   return q.toString();
 }
 
@@ -158,5 +163,6 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
     actions: decodeActions(q.get('x')),
     view: q.get('vista') === 'd' ? 'diagram' : q.get('vista') === 'c' ? 'cwnd' : 'windows',
     ...(/^[a-z0-9-]{1,40}$/.test(q.get('es') ?? '') ? { example: q.get('es')! } : {}),
+    ...(q.get('dom') === '1' ? { questions: true } : {}),
   };
 }
