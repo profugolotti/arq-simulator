@@ -232,3 +232,59 @@ export function reanchor(
   if (now < before.txEnd) return anchor;
   return { t0: now, s0: tailDistance(before, anchor, now, markerH) };
 }
+
+/** Colorazione in successione delle caselle riscontrate: un passo e la durata massima (ms). */
+export const SWEEP_STEP = 70;
+export const SWEEP_MAX = 350;
+
+/**
+ * Animazione dell'ACK cumulativo: quando la base del sender avanza, le caselle appena
+ * riscontrate passano a "Riscontrato" una dopo l'altra e solo alla fine il bordo sinistro della
+ * finestra le lascia. Le caselle già "Confermate" (Selective Repeat) cambiano subito, senza
+ * passo. Un nuovo avanzamento durante l'animazione completa all'istante quella in corso.
+ * Il tempo è quello reale (ms), non quello della simulazione: è solo disegno.
+ */
+export class AckSweep {
+  private base: number | undefined;
+  private from = 0;
+  private order: number[] = [];
+  private start = 0;
+  private step = 0;
+
+  /**
+   * Nuova base del sender. `confirmed`: le caselle confermate nel frame precedente;
+   * `instant`: niente animazione (riduci animazioni, salto della vista).
+   */
+  update(base: number, confirmed: ReadonlySet<number>, now: number, instant = false): void {
+    if (this.base === undefined || base < this.base || instant) {
+      this.reset(base);
+      return;
+    }
+    if (base === this.base) return;
+    const order: number[] = [];
+    for (let a = this.base; a < base; a++) if (!confirmed.has(a)) order.push(a);
+    this.from = this.base;
+    this.base = base;
+    this.order = order;
+    this.start = now;
+    this.step = order.length > 0 ? Math.min(SWEEP_STEP, SWEEP_MAX / order.length) : 0;
+  }
+
+  reset(base?: number): void {
+    this.base = base;
+    this.from = base ?? 0;
+    this.order = [];
+  }
+
+  /** La casella è riscontrata ma non ancora colorata. */
+  pending(abs: number, now: number): boolean {
+    const i = this.order.indexOf(abs);
+    return i >= 0 && now < this.start + i * this.step;
+  }
+
+  /** Dove sta il bordo sinistro della finestra del sender. */
+  windowBase(now: number): number {
+    const base = this.base ?? 0;
+    return now < this.start + this.order.length * this.step ? this.from : base;
+  }
+}

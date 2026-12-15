@@ -5,6 +5,7 @@ import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state
 import { ellipsize } from '../../src/ui/diagram';
 import {
   ACK,
+  AckSweep,
   ackPill,
   CHANNEL,
   FRAME_GAP,
@@ -17,6 +18,8 @@ import {
   receiverSlotState,
   senderSlotState,
   SMALL_CHAR_W,
+  SWEEP_MAX,
+  SWEEP_STEP,
   TCP_LABEL_DIGITS,
   TCP_MAX_DISTANCE,
   VACK,
@@ -369,5 +372,62 @@ describe('diagramma: etichette troppo lunghe', () => {
     const cut = ellipsize('ACK 6000 · ACK 6100 · ACK 6200', 100);
     expect(cut.endsWith('…')).toBe(true);
     expect(cut.length).toBeLessThanOrEqual(Math.floor(100 / 6.4));
+  });
+});
+
+describe("colorazione in successione dell'ACK cumulativo", () => {
+  const none = new Set<number>();
+  const pendingAt = (w: AckSweep, t: number, from: number, to: number) => {
+    const out: number[] = [];
+    for (let a = from; a < to; a++) if (w.pending(a, t)) out.push(a);
+    return out;
+  };
+  it("le caselle si colorano una dopo l'altra, poi si muove la finestra", () => {
+    const w = new AckSweep();
+    w.update(2, none, 0); // primo disegno: nessuna animazione
+    expect(w.windowBase(0)).toBe(2);
+    w.update(5, none, 1000);
+    expect(pendingAt(w, 1000, 0, 8)).toEqual([3, 4]);
+    expect(pendingAt(w, 1000 + SWEEP_STEP, 0, 8)).toEqual([4]);
+    expect(pendingAt(w, 1000 + 2 * SWEEP_STEP, 0, 8)).toEqual([]);
+    expect(w.windowBase(1000 + 3 * SWEEP_STEP - 1)).toBe(2);
+    expect(w.windowBase(1000 + 3 * SWEEP_STEP)).toBe(5);
+  });
+  it('molte caselle: il ritmo accelera e non si supera la durata massima', () => {
+    const w = new AckSweep();
+    w.update(0, none, 0);
+    w.update(20, none, 0);
+    expect(w.windowBase(SWEEP_MAX - 1)).toBe(0);
+    expect(w.windowBase(SWEEP_MAX)).toBe(20);
+    expect(pendingAt(w, SWEEP_MAX - 1, 0, 20)).toEqual([]);
+  });
+  it("un nuovo ACK durante l'animazione completa subito quella in corso", () => {
+    const w = new AckSweep();
+    w.update(0, none, 0);
+    w.update(4, none, 0);
+    w.update(6, none, 10);
+    expect(pendingAt(w, 10, 0, 8)).toEqual([5]);
+    expect(w.windowBase(10)).toBe(4);
+  });
+  it('Selective Repeat: le caselle già confermate non hanno passo', () => {
+    const w = new AckSweep();
+    w.update(0, none, 0);
+    w.update(4, new Set([1, 2, 3]), 0);
+    expect(pendingAt(w, 0, 0, 4)).toEqual([]);
+    expect(w.windowBase(SWEEP_STEP - 1)).toBe(0);
+    expect(w.windowBase(SWEEP_STEP)).toBe(4);
+    const v = new AckSweep();
+    v.update(0, none, 0);
+    v.update(3, new Set([0, 1, 2]), 0);
+    expect(v.windowBase(0)).toBe(3);
+  });
+  it('riduci animazioni, base che torna indietro (reset): tutto subito', () => {
+    const w = new AckSweep();
+    w.update(0, none, 0);
+    w.update(5, none, 0, true);
+    expect(w.windowBase(0)).toBe(5);
+    expect(pendingAt(w, 0, 0, 8)).toEqual([]);
+    w.update(2, none, 0);
+    expect(w.windowBase(0)).toBe(2);
   });
 });

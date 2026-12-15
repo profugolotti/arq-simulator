@@ -2,6 +2,7 @@ import type { Flight } from '../channel/channel';
 import type { Snapshot, TimerInfo } from '../core';
 import {
   ACK,
+  AckSweep,
   ackLabel,
   ackLayoutOf,
   type AckStyle,
@@ -144,7 +145,12 @@ export class Stage {
   private viewX = -VIEW_PAD;
   private viewTarget = -VIEW_PAD;
   private slide: { from: number; start: number } | null = null;
-  private winX = { s: 0, r: 0 };
+  private winX = { s: 0, r: 0, e: 0 };
+  /** Colorazione in successione delle caselle riscontrate dall'ACK cumulativo. */
+  private sweep = new AckSweep();
+  private confirmed: ReadonlySet<number> = new Set();
+  /** Primo disegno dopo un reset: la finestra compare già della sua larghezza. */
+  private fresh = true;
   private width = 800;
   private vertical = false;
   reducedMotion = false;
@@ -192,7 +198,10 @@ export class Stage {
     this.viewX = -VIEW_PAD;
     this.viewTarget = -VIEW_PAD;
     this.slide = null;
-    this.winX = { s: 0, r: 0 };
+    this.winX = { s: 0, r: 0, e: 0 };
+    this.sweep.reset();
+    this.fresh = true;
+    this.confirmed = new Set();
     // una nuova simulazione riparte dagli id 0, 1, 2…: i frame disegnati della vecchia non vanno
     // riusati (forma, verso del numero e larghezza dell'ACK cambiano con il protocollo)
     for (const name of ['flight', 'ghost', 'note'] as const) {
@@ -238,14 +247,21 @@ export class Stage {
 
     // finestre
     const k = jump ? 1 : 0.25;
-    this.winX.s = this.ease(this.winX.s, colX(s.base), k);
+    const now = performance.now();
+    this.sweep.update(s.base, this.confirmed, now, jump || this.reducedMotion);
+    this.confirmed = s.acked;
+    // il bordo sinistro aspetta che le caselle riscontrate siano colorate; quello destro no,
+    // così i segmenti inviati subito dopo l'ACK restano dentro la finestra
+    this.winX.s = this.ease(this.winX.s, colX(this.sweep.windowBase(now)), k);
+    this.winX.e = this.ease(this.winX.e, colX(s.base + s.window), this.fresh ? 1 : k);
+    this.fresh = false;
     // TCP: il buffer del receiver parte dal primo segmento non letto dall'applicazione
     this.winX.r = this.ease(this.winX.r, colX(r.read ?? r.base), k);
     const winW = (n: number) => n * G.pitch - (G.pitch - G.slotW) + 8;
     this.setAttrs(this.senderWin, {
       x: this.winX.s - 4,
       y: G.senderY - 8,
-      width: winW(s.window),
+      width: Math.max(0, this.winX.e - this.winX.s - (G.pitch - G.slotW) + 8),
       height: G.slotH + 16,
     });
     this.setAttrs(this.receiverWin, {
@@ -264,7 +280,8 @@ export class Stage {
       const sg = this.slot('sSlot', abs, G.senderY, true);
       const v = input.vertical ? ' vertical' : '';
       const text = input.slotText(abs);
-      sg.setAttribute('class', `slot s-${senderSlotState(abs, s)}${v}`);
+      const state = this.sweep.pending(abs, now) ? 'sent' : senderSlotState(abs, s);
+      sg.setAttribute('class', `slot s-${state}${v}`);
       this.slotLabel(sg, text, input.vertical);
       const rg = this.slot('rSlot', abs, G.receiverY, false);
       rg.setAttribute('class', `slot r-${receiverSlotState(abs, r, input.wrong)}${v}`);

@@ -199,6 +199,15 @@ domanda non cada su un evento e che la risposta giusta accada dopo, prima della 
 `frame-dropped`, `frame-retimed`, `timer-started`, `timer-stopped`, `timeout`, `delivered`,
 `trace` e, con TCP, `flow` (finestra effettiva, cwnd, ssthresh, fase). Tutti finiscono anche in `sim.log`, il registro strutturato esportabile.
 
+## Vista delle finestre: ACK cumulativo
+
+Quando la base del sender avanza, le caselle appena riscontrate passano a "Riscontrato" una dopo
+l'altra (70 ms ciascuna, al più 350 ms in tutto) e solo dopo il bordo sinistro della finestra le
+lascia; il bordo destro segue subito, così i segmenti inviati dopo l'ACK restano dentro la
+finestra. Le caselle già confermate (Selective Repeat) non hanno passo; un nuovo avanzamento
+completa all'istante l'animazione in corso; con "riduci animazioni" tutto cambia subito. È solo
+disegno, a tempo reale (`AckSweep` in `src/ui/geometry.ts`): la simulazione non aspetta.
+
 ## Diagramma spazio-tempo (F3b)
 
 La vista "Diagramma" non legge lo stato dei protocolli: `DiagramModel` (`src/ui/diagram-model.ts`,
