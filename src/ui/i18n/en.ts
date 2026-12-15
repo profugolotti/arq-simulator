@@ -769,7 +769,7 @@ export const en: Messages = {
     'Every segment is read as soon as it arrives: rwnd stays the whole buffer.',
   'params.read.help':
     'rwnd = buffer − unread segments. At rwnd 0 the sender stops and the persist timer starts.',
-  'params.bottleneck': 'Bottleneck buffer',
+  'params.bottleneck': 'Router buffer',
   'params.bottleneck.none': 'unlimited',
   'params.bottleneck.help.none': 'Unlimited queue: the only losses are the random ones.',
   'params.bottleneck.help': 'At most {k} segments in the queue; more buffer means longer RTTs.',

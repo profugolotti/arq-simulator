@@ -56,7 +56,7 @@ npm run build        # sito statico in dist/
     retransmit e gli ACK parziali di NewReno; si esporta in SVG come il diagramma. NewReno
     (RFC 6582) ritrasmette subito il buco rivelato da un ACK parziale e resta in fast recovery:
     con più perdite nella stessa finestra evita i timeout di Reno.
-  - **Buffer del collo di bottiglia**: la coda del sender tiene al più K segmenti in attesa, gli
+  - **Buffer del router** (collo di bottiglia): la coda del sender tiene al più K segmenti in attesa, gli
     altri vengono scartati (contatore "Scartati dal buffer"). È ciò che fa nascere il dente di sega.
   - **Lettura dell'applicazione**: con una lettura lenta il buffer del receiver si riempie (caselle
     "ricevuto, non letto"), rwnd scende fino a zero e il sender si ferma; il persist timer invia

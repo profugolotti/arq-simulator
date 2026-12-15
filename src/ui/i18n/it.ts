@@ -763,7 +763,7 @@ export const it = {
   'params.read.help.now': 'Ogni segmento è letto appena arriva: rwnd resta il buffer intero.',
   'params.read.help':
     'rwnd = buffer − segmenti non letti. A rwnd 0 il sender si ferma e parte il persist timer.',
-  'params.bottleneck': 'Buffer del collo di bottiglia',
+  'params.bottleneck': 'Buffer del router',
   'params.bottleneck.none': 'illimitato',
   'params.bottleneck.help.none': 'Coda illimitata: le perdite sono solo quelle casuali.',
   'params.bottleneck.help': 'Al più {k} segmenti in coda; più buffer vuol dire RTT più lunghi.',
