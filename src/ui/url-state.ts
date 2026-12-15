@@ -86,7 +86,9 @@ export function encodeState(s: UiState): string {
   if ((ch.reorder ?? 0) > 0) q.set('r', String(ch.reorder));
   if ((ch.duplicate ?? 0) > 0) q.set('d', String(ch.duplicate));
   // TCP F5b: solo se diversi da "Nessuno", "subito" e coda illimitata (link di F5a invariati)
-  if (c.congestion === 'tahoe' || c.congestion === 'reno') q.set('cc', c.congestion[0]!);
+  // F7: NewReno è `cc=n`
+  const cc = { tahoe: 't', reno: 'r', newreno: 'n' } as const;
+  if (c.congestion !== undefined && c.congestion !== 'none') q.set('cc', cc[c.congestion]);
   if (c.readRate !== undefined) q.set('rd', String(c.readRate));
   if (ch.bottleneckBuffer !== undefined) q.set('q', String(ch.bottleneckBuffer));
   // SR F6: finestra del receiver, solo se minore di N (link di prima invariati)
@@ -114,7 +116,8 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   const pal = q.get('pal') as PaletteId | null;
   const lang = q.get('lang');
   const cc = q.get('cc');
-  const congestion = cc === 't' ? 'tahoe' : cc === 'r' ? 'reno' : undefined;
+  const congestion =
+    cc === 't' ? 'tahoe' : cc === 'r' ? 'reno' : cc === 'n' ? ('newreno' as const) : undefined;
   const readRate = q.has('rd') ? num('rd', 1, READ_RATE_MIN, READ_RATE_MAX) : undefined;
   const buffer = q.has('q') ? Math.round(num('q', 0, 0, BOTTLENECK_MAX)) : undefined;
   const receiverWindow = q.has('wr') ? Math.round(num('wr', 1, 1, 256)) : undefined;

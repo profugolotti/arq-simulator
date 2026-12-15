@@ -39,6 +39,12 @@ function runs(): SimEvent[][] {
         (s) => s.offer(60),
       ),
     ),
+    // F7: NewReno, due perdite nella stessa finestra (ACK parziale)
+    tcp({ window: 16, congestion: 'newreno' }, (s) => {
+      s.addFault(dropData(7));
+      s.addFault(dropData(9));
+      s.offer(40);
+    }),
     // lettura lenta: aggiornamento perso, sonda rifiutata, sonda accettata
     tcp({ window: 4, readRate: 1 }, (s) => {
       s.addFault({ match: (f) => !!f.frame.windowUpdate, action: 'drop', once: true });
@@ -57,6 +63,7 @@ describe('testi per ogni evento di TCP', () => {
   it('gli scenari toccano i percorsi nuovi di F5b', () => {
     for (const c of [
       'sender|sender.fastRecovery',
+      'sender|sender.partialAck',
       'sender|sender.slowStart',
       'sender|sender.persistProbe',
       'sender|sender.probeAck',

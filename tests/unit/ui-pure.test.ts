@@ -96,6 +96,16 @@ describe('stato nell’URL', () => {
     expect(f5a.config.readRate).toBeUndefined();
     expect(f5a.config.channel.bottleneckBuffer).toBeUndefined();
     expect(encodeState(f5a)).not.toMatch(/(^|&)(cc|rd|q)=/);
+    // F7: NewReno è cc=n, Tahoe e Reno restano t e r
+    for (const [k, cc] of [
+      ['t', 'tahoe'],
+      ['r', 'reno'],
+      ['n', 'newreno'],
+    ] as const) {
+      const c = decodeState(`#p=tcp&cc=${k}`);
+      expect(c.config.congestion).toBe(cc);
+      expect(encodeState(c)).toMatch(new RegExp(`(^|&)cc=${k}(&|$)`));
+    }
     expect(decodeState('#cc=x&rd=999&q=-4').config).toMatchObject({ readRate: 10 });
     expect(decodeState('#q=-4').config.channel.bottleneckBuffer).toBe(0);
     // un link senza i parametri non eredita quelli della base

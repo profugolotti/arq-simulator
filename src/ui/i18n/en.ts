@@ -221,9 +221,10 @@ export const en: Messages = {
   'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte) with window {win} bytes',
   'trace.sender.slowStart': 'loss: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
   'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
-  'trace.sender.fastRecovery':
-    'Reno: ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
+  'trace.sender.fastRecovery': 'ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
   'trace.sender.fastRecoveryEnd': 'new ACK: fast recovery ends, cwnd = ssthresh = {cwnd}',
+  'trace.sender.partialAck':
+    'partial ACK {seq}: segment #{abs} retransmitted at once, cwnd = {cwnd}, still in fast recovery',
   'trace.sender.windowUpdate': 'ACK {seq} updates the window: rwnd = {rwnd} segments',
   'trace.sender.zeroWindow': 'rwnd = 0: the sender stops and starts the persist timer ({rto} ms)',
   'trace.sender.persistProbe': 'persist timer: probe DATA seq {seq} (#{abs})',
@@ -541,6 +542,8 @@ export const en: Messages = {
     'With Tahoe and a bottleneck watch cwnd grow in slow start, then in congestion avoidance.',
   'ph.tcpcc.try3': 'With Reno the same situation lasts two minutes: the sawtooth.',
   'ph.tcpcc.try4': 'Same scheduled loss with Reno and with Tahoe: compare the delivered segments.',
+  'ph.tcpcc.try5':
+    'Two scheduled losses with Reno and with NewReno: compare timeouts and delivered segments.',
   'ex.tcp-ack-cumulativo.title': 'TCP 1 · From Selective Repeat to TCP: the cumulative ACK',
   'ex.tcp-ack-cumulativo.text':
     'New: bytes are counted, not frames; the ACK gives the next byte expected and acknowledges everything before it.\nSeen before: Selective Repeat (receiver with a buffer, window of N segments).\nSegments of 100 bytes: segment 100 carries bytes 100…199 and the reply is ACK 200, “I am waiting for byte 200”. ACK 200 is dropped, but the sender does not suffer: ACK 300, which arrives right after, also acknowledges segment 100. No timeout, no retransmission. Then choose Selective Repeat in the protocol menu: same fault, but each ACK covers a single frame, the timer of frame 1 expires and the frame is sent again. TCP timers and duplicate ACKs come in steps 2–4.',
@@ -563,8 +566,9 @@ export const en: Messages = {
   'params.cc.none': 'None (fixed window)',
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
+  'params.cc.newreno': 'NewReno',
   'params.cc.help':
-    'How TCP adjusts the congestion window cwnd. None: fixed at N. Tahoe: back to 1 on every loss. Reno: halved after 3 duplicate ACKs.\ncwnd starts at 1 (today at 10, RFC 6928).',
+    'None: cwnd fixed at N. Tahoe: back to 1 at each loss. Reno: halved on 3 duplicate ACKs. NewReno: Reno for several losses per window.\ncwnd starts at 1 (today at 10, RFC 6928).',
   'params.read': 'Application reading',
   'params.read.now': 'immediate',
   'params.read.perSec': '{r} segm./s',
@@ -620,6 +624,9 @@ export const en: Messages = {
   'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno and the sawtooth',
   'ex.tcp-dente-di-sega.text':
     'New: fast recovery; after 3 duplicate ACKs cwnd is halved instead of going back to 1.\nNew parameter: Reno in the Congestion control menu; bottleneck of 4 segments.\nSeen before: TCP 7 (slow start, congestion avoidance, Tahoe).\nTwo minutes with Reno. Each time the queue fills up a segment is discarded and 3 duplicate ACKs arrive: Reno sets ssthresh = cwnd/2, retransmits (fast retransmit) and enters fast recovery with cwnd = ssthresh + 3; at the first new ACK cwnd drops to ssthresh, without going back to 1. Then it grows linearly again until the queue is full: this is the sawtooth (additive increase, multiplicative decrease). No timeouts. Try Tahoe in the Congestion control menu and compare average cwnd and Measured utilization.',
+  'ex.tcp-newreno.title': 'TCP 10 · Two losses in the same window: Reno versus NewReno',
+  'ex.tcp-newreno.text':
+    'New: NewReno, the fast recovery that repairs several holes in the same window.\nNew parameter: NewReno in the Congestion control menu.\nSeen before: TCP 8 (Reno), TCP 9 (same parameters, a single loss).\nSegments 1300 and 1600 are lost, deleted on purpose. With Reno: 3 duplicate ACKs, fast retransmit of 1300 and fast recovery. The ACK 1600 answering the retransmission is new, so Reno leaves fast recovery; but 1600 is missing too and fewer than 3 duplicates follow: a timeout is needed, and cwnd goes back to 1. Note Delivered at the pause, then choose NewReno in the Congestion control menu. For NewReno the ACK 1600 is partial, because it does not cover everything that was in flight at the loss: it retransmits 1600 at once and stays in fast recovery (cwnd drops by the amount acknowledged and grows by 1). No timeout, and at the pause many more segments have been delivered.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe versus Reno, same loss',
   'ex.tcp-tahoe-reno.text':
     'New: a direct comparison between restarting from 1 and halving cwnd.\nSeen before: TCP 7 (Tahoe), TCP 8 (Reno).\nNo bottleneck: only segment 1200 is lost, deleted on purpose. The sender notices from the 3 duplicate ACKs, when cwnd has already reached 13. With Reno: ssthresh = 6.5, fast recovery and, at the first new ACK, congestion avoidance from 6.5. Note Delivered at the pause, then choose Tahoe in the Congestion control menu: the simulation restarts with the same loss, but cwnd goes back to 1 and climbs again in slow start. At the pause Tahoe has delivered fewer segments.',

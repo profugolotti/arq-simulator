@@ -63,6 +63,10 @@ const EPS = 1e-9;
  * controllo di congestione Tahoe o Reno secondo la macchina a stati del Kurose (cwnd in segmenti,
  * con frazioni). Si invia finché i segmenti in volo sono meno di min(⌊cwnd⌋, rwnd); senza
  * controllo di congestione la finestra è min(N, rwnd), che con la lettura "subito" vale N (F5a).
+ *
+ * F7: NewReno (RFC 6582) completa la fast recovery di Reno. Un ACK parziale ritrasmette subito il
+ * buco successivo e lascia in fast recovery fino a `recover`: più perdite nella stessa finestra
+ * costano un RTT ciascuna invece di un timeout.
  */
 export class TcpSender implements SenderProtocol {
   /** snd_una e snd_nxt come indici di segmento; i byte sono indice · MSS. */
@@ -84,6 +88,12 @@ export class TcpSender implements SenderProtocol {
    * duplicati vengono dai segmenti già in volo, non da una nuova perdita (la "recover" di NewReno).
    */
   private unaRetransmitted = false;
+  /**
+   * NewReno (RFC 6582): `recover`, come indice esclusivo, vale snd_nxt all'ingresso in fast
+   * recovery. Un ACK nuovo che non arriva fin qui è "parziale" e rivela il buco successivo. Dopo un
+   * timeout `recover` non si aggiorna (l'RFC lo farebbe): vale `unaRetransmitted`, come per Reno.
+   */
+  private recover = 0;
 
   private readonly cc: CongestionControl;
   /** Finestra di congestione e soglia, in segmenti (con frazioni in congestion avoidance). */
@@ -267,7 +277,7 @@ export class TcpSender implements SenderProtocol {
     this.dupAcks++;
     this.ctx.trace('sender.dupAck', { seq, count: this.dupAcks });
     if (this.phase === 'fastRecovery') {
-      // Reno: ogni altro duplicato è un segmento uscito dalla rete, la finestra si gonfia di 1
+      // Reno e NewReno: ogni altro duplicato è un segmento uscito dalla rete, cwnd si gonfia di 1
       this.cwnd += 1;
       return;
     }
@@ -279,7 +289,8 @@ export class TcpSender implements SenderProtocol {
     this.unaRetransmitted = true;
     this.ctx.trace('sender.fastRetransmit', { seq, abs: this.una });
     if (this.cc === 'tahoe') this.toSlowStart();
-    else if (this.cc === 'reno') {
+    else if (this.cc === 'reno' || this.cc === 'newreno') {
+      this.recover = this.nxt;
       this.ssthresh = Math.max(this.cwnd / 2, SSTHRESH_MIN);
       this.cwnd = this.ssthresh + DUP_ACK_THRESHOLD;
       this.phase = 'fastRecovery';
@@ -304,13 +315,30 @@ export class TcpSender implements SenderProtocol {
       this.retransmitted.delete(a);
     }
     this.una = newUna;
-    this.grow();
+    const partial = this.cc === 'newreno' && this.phase === 'fastRecovery' && newUna < this.recover;
+    if (partial) this.deflate(seq, newUna - from);
+    else this.grow();
     this.dupAcks = 0;
     this.unaRetransmitted = false;
     this.backedOff = undefined;
     this.ctx.trace('sender.windowSlide', { from, to: newUna });
+    if (partial) {
+      // il buco successivo si ritrasmette subito, senza aspettare altri 3 duplicati
+      this.unaRetransmitted = true;
+      this.transmit(this.una, true);
+    }
+    // il timer riparte a ogni ACK nuovo, anche parziale (la variante "Slow-but-Steady")
     if (this.una === this.nxt) this.ctx.stopTimer(TIMER);
     else this.ctx.startTimer(TIMER, this.rto(), this.una);
+  }
+
+  /**
+   * NewReno, ACK parziale (RFC 6582): i segmenti riscontrati hanno lasciato la rete, cwnd scende
+   * di altrettanto e sale di 1 per la ritrasmissione; si resta in fast recovery.
+   */
+  private deflate(seq: number, acked: number): void {
+    this.cwnd = Math.max(1, this.cwnd - acked + 1);
+    this.ctx.trace('sender.partialAck', { seq, abs: this.una, cwnd: this.cwnd });
   }
 
   /** ACK nuovo: slow start +1, congestion avoidance +1/cwnd, fine della fast recovery. */

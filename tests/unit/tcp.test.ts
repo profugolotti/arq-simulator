@@ -380,6 +380,75 @@ describe('TCP F5b: controllo di congestione', () => {
   });
 });
 
+// F7: con ssthresh 16 i segmenti 7…14 partono insieme a 6000 (cwnd = 8); se ne perdono 7 e 9
+describe('TCP F7: NewReno', () => {
+  const twoLosses = (congestion: 'reno' | 'newreno', lost = [7, 9]) => {
+    const s = makeSim({ protocol: 'tcp', window: 16, congestion });
+    for (const x of lost) s.addFault(dropData(x));
+    s.offer(40);
+    return s;
+  };
+  const retransmitTimes = (s: ReturnType<typeof makeSim>) =>
+    events(s, 'frame-sent')
+      .filter((e) => e.flight.frame.retransmission)
+      .map((e) => [e.t, e.flight.column]);
+
+  it('Reno: due perdite nella stessa finestra, la seconda costa un timeout', () => {
+    const s = twoLosses('reno');
+    s.runUntilIdle();
+    // l'ACK 900 chiude la fast recovery; i soli 2 duplicati di 900 non bastano
+    expect(traces(s, 'sender.fastRecoveryEnd')).toEqual([{ cwnd: 4, ssthresh: 4 }]);
+    expect(s.snapshot().stats).toMatchObject({ timeouts: 1, fastRetransmits: 1 });
+    expect(delivered(s)).toEqual(range(40));
+  });
+
+  it('NewReno: l’ACK parziale ritrasmette subito il secondo buco, nessun timeout', () => {
+    const s = twoLosses('newreno');
+    s.runUntilIdle();
+    expect(retransmitTimes(s)).toEqual([
+      [8000, 7],
+      [10_000, 9],
+    ]);
+    expect(traces(s, 'sender.partialAck')).toEqual([{ seq: 900, abs: 9, cwnd: 9 }]);
+    // si esce solo con l'ACK che copre tutto ciò che era in volo alla perdita (recover = 15)
+    expect(traces(s, 'sender.fastRecoveryEnd')).toEqual([{ cwnd: 4, ssthresh: 4 }]);
+    expect(events(s, 'trace').find((e) => e.code === 'sender.fastRecoveryEnd')?.t).toBe(12_000);
+    expect(s.snapshot().stats).toMatchObject({ timeouts: 0, fastRetransmits: 1 });
+    expect(delivered(s)).toEqual(range(40));
+  });
+
+  it('NewReno: cwnd scende di quanto riscontrato, sale di 1 e resta in fast recovery', () => {
+    const s = twoLosses('newreno');
+    s.advanceTo(10_000);
+    // a 8000: ssthresh 4, cwnd 4 + 3, poi i duplicati 4…6 la gonfiano a 10
+    expect(cwndAt(s, 9999)).toMatchObject({ cwnd: 10, phase: 'fastRecovery' });
+    // l'ACK 900 riscontra 7 e 8: 10 − 2 + 1 = 9; i due duplicati che seguono la portano a 11
+    expect(cwndAt(s, 10_000)).toMatchObject({ cwnd: 11, ssthresh: 4, phase: 'fastRecovery' });
+  });
+
+  it('NewReno: tre buchi, un ACK parziale per ciascuno dopo il primo', () => {
+    const s = twoLosses('newreno', [7, 9, 11]);
+    s.runUntilIdle();
+    expect(retransmitTimes(s)).toEqual([
+      [8000, 7],
+      [10_000, 9],
+      [12_000, 11],
+    ]);
+    expect(traces(s, 'sender.partialAck').map((p) => p.abs)).toEqual([9, 11]);
+    expect(s.snapshot().stats.timeouts).toBe(0);
+    expect(delivered(s)).toEqual(range(40));
+  });
+
+  it('NewReno con una sola perdita si comporta come Reno', () => {
+    const log = (cc: 'reno' | 'newreno') => {
+      const s = twoLosses(cc, [7]);
+      s.runUntilIdle();
+      return events(s, 'frame-sent').map((e) => [e.t, e.flight.column, e.flight.frame.kind]);
+    };
+    expect(log('newreno')).toEqual(log('reno'));
+  });
+});
+
 describe('TCP F5b: controllo di flusso', () => {
   // buffer di 4 segmenti, l'applicazione legge un segmento al secondo
   const slow = (extra: Partial<SimConfig> = {}) =>

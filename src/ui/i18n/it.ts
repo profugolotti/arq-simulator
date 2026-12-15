@@ -220,9 +220,10 @@ export const it = {
   'trace.receiver.sendAck': 'invia ACK {ack} (prossimo byte atteso) con finestra {win} byte',
   'trace.sender.slowStart': 'perdita: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
   'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
-  'trace.sender.fastRecovery':
-    'Reno: ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
+  'trace.sender.fastRecovery': 'ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
   'trace.sender.fastRecoveryEnd': 'ACK nuovo: fine della fast recovery, cwnd = ssthresh = {cwnd}',
+  'trace.sender.partialAck':
+    'ACK {seq} parziale: ritrasmette subito il segmento #{abs}, cwnd = {cwnd}, resta in fast recovery',
   'trace.sender.windowUpdate': 'ACK {seq} aggiorna la finestra: rwnd = {rwnd} segmenti',
   'trace.sender.zeroWindow': 'rwnd = 0: il sender si ferma e avvia il persist timer ({rto} ms)',
   'trace.sender.persistProbe': 'persist timer: sonda DATA seq {seq} (#{abs})',
@@ -540,6 +541,8 @@ export const it = {
   'ph.tcpcc.try3': 'Con Reno la stessa situazione dura due minuti: il dente di sega.',
   'ph.tcpcc.try4':
     'Stessa perdita programmata con Reno e con Tahoe: confronta i segmenti consegnati.',
+  'ph.tcpcc.try5':
+    'Due perdite programmate con Reno e con NewReno: confronta timeout e segmenti consegnati.',
   'ex.tcp-ack-cumulativo.title': 'TCP 1 · Da Selective Repeat a TCP: l’ACK cumulativo',
   'ex.tcp-ack-cumulativo.text':
     'Novità: si contano i byte, non i frame; l’ACK indica il prossimo byte atteso e riscontra tutto ciò che lo precede.\nGià visto: Selective Repeat (receiver con buffer, finestra di N segmenti).\nSegmenti da 100 byte: il segmento 100 porta i byte 100…199 e la risposta è ACK 200, “aspetto il byte 200”. L’ACK 200 viene eliminato, ma il sender non ne soffre: l’ACK 300, che arriva subito dopo, riscontra anche il segmento 100. Nessun timeout, nessuna ritrasmissione. Poi scegli Selective Repeat nel menu del protocollo: stesso guasto, ma ogni ACK vale per un solo frame, il timer del frame 1 scade e il frame riparte. Timer e ACK duplicati di TCP arrivano nelle tappe 2–4.',
@@ -562,8 +565,9 @@ export const it = {
   'params.cc.none': 'Nessuno (finestra fissa)',
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
+  'params.cc.newreno': 'NewReno',
   'params.cc.help':
-    'Come TCP regola la finestra di congestione cwnd. Nessuno: fissa a N. Tahoe: a ogni perdita torna a 1. Reno: con 3 ACK duplicati si dimezza.\ncwnd parte da 1 (oggi da 10, RFC 6928).',
+    'Nessuno: cwnd fissa a N. Tahoe: a ogni perdita torna a 1. Reno: con 3 ACK duplicati si dimezza. NewReno: Reno con più perdite in una finestra.\ncwnd parte da 1 (oggi da 10, RFC 6928).',
   'params.read': "Lettura dell'applicazione",
   'params.read.now': 'subito',
   'params.read.perSec': '{r} segm./s',
@@ -617,6 +621,9 @@ export const it = {
   'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno e il dente di sega',
   'ex.tcp-dente-di-sega.text':
     'Novità: la fast recovery; dopo 3 ACK duplicati cwnd si dimezza invece di tornare a 1.\nParametro nuovo: Reno nel menu Controllo di congestione; collo di bottiglia di 4 segmenti.\nGià visto: TCP 7 (slow start, congestion avoidance, Tahoe).\nDue minuti con Reno. Ogni volta che la coda si riempie un segmento viene scartato e arrivano 3 ACK duplicati: Reno pone ssthresh = cwnd/2, ritrasmette (fast retransmit) e passa in fast recovery con cwnd = ssthresh + 3; al primo ACK nuovo cwnd scende a ssthresh, senza tornare a 1. Poi cresce di nuovo lineare fino a riempire la coda: è il dente di sega (incremento additivo, decremento moltiplicativo). Nessun timeout. Prova Tahoe nel menu Controllo di congestione e confronta cwnd media e Utilizzo misurato.',
+  'ex.tcp-newreno.title': 'TCP 10 · Due perdite nella stessa finestra: Reno contro NewReno',
+  'ex.tcp-newreno.text':
+    'Novità: NewReno, la fast recovery che ripara più buchi nella stessa finestra.\nParametro nuovo: NewReno nel menu Controllo di congestione.\nGià visto: TCP 8 (Reno), TCP 9 (stessi parametri, una sola perdita).\nSi perdono i segmenti 1300 e 1600, eliminati di proposito. Con Reno: 3 ACK duplicati, fast retransmit di 1300 e fast recovery. L’ACK 1600 che risponde alla ritrasmissione è nuovo, quindi Reno esce dalla fast recovery; ma manca anche 1600 e i duplicati che seguono sono meno di 3: serve un timeout, e cwnd torna a 1. Annota Consegnati alla pausa, poi scegli NewReno nel menu Controllo di congestione. Per NewReno l’ACK 1600 è parziale, perché non copre tutto ciò che era in volo alla perdita: ritrasmette subito 1600 e resta in fast recovery (cwnd scende di quanto riscontrato e sale di 1). Nessun timeout, e alla pausa i segmenti consegnati sono molti di più.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe contro Reno, stessa perdita',
   'ex.tcp-tahoe-reno.text':
     'Novità: il confronto diretto fra ripartire da 1 e dimezzare cwnd.\nGià visto: TCP 7 (Tahoe), TCP 8 (Reno).\nNessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',

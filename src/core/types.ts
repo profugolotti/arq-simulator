@@ -63,6 +63,7 @@ export type TraceCode =
   | 'sender.congestionAvoidance'
   | 'sender.fastRecovery'
   | 'sender.fastRecoveryEnd'
+  | 'sender.partialAck'
   | 'sender.windowUpdate'
   | 'sender.zeroWindow'
   | 'sender.persistProbe'
@@ -101,8 +102,8 @@ export interface TraceParams {
   rwnd?: number;
 }
 
-/** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe o Reno. */
-export type CongestionControl = 'none' | 'tahoe' | 'reno';
+/** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe, Reno o NewReno (F7). */
+export type CongestionControl = 'none' | 'tahoe' | 'reno' | 'newreno';
 
 /** Fase del controllo di congestione. */
 export type CongestionPhase = 'slowStart' | 'congestionAvoidance' | 'fastRecovery';
@@ -150,7 +151,7 @@ export interface FlowView {
   rwnd: number;
   /** Finestra effettiva: min(⌊cwnd⌋, rwnd); senza controllo di congestione vale min(N, rwnd). */
   window: number;
-  /** Solo con Tahoe o Reno. */
+  /** Solo con un controllo di congestione (Tahoe, Reno, NewReno). */
   cwnd?: number;
   ssthresh?: number;
   phase?: CongestionPhase;

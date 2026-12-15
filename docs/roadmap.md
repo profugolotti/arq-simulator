@@ -8,7 +8,7 @@
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in verifica   |
-| **F7** | Opzionali: SACK, fast recovery completo (NewReno), modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                               | da valutare   |
+| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | in corso      |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -462,6 +462,66 @@ pausa per la revisione.
   N + Wr ≤ 2^k nella sezione dei numeri di sequenza, quarto "Prova tu" con Wr = 1 contro N.
 - Diagramma spazio-tempo: i `<title>` nativi diventano il riquadro delle spiegazioni (revisione
   del passo 2); il riquadro resta agganciato anche se il disegno si rifà a ogni fotogramma.
+
+## F7: proposta approvata (15/12/2026)
+
+Problema di partenza (da F5b): Reno se la cava con **una** perdita per finestra; con più perdite
+nella stessa finestra ogni buco dopo il primo costa un timeout (al timeout si ritrasmette solo
+snd_una). Per questo l'esempio del dente di sega usa parametri scelti apposta.
+
+**Deciso (15/12): C, ambito ridotto.** F7 comprende NewReno e la modalità lezione; **SACK resta
+per dopo** (è la parte più costosa, soprattutto nel disegno). Le altre domande sono state poste
+una alla volta e decise lo stesso giorno.
+
+1. **NewReno: fast recovery completa.** In fast recovery un ACK "parziale" (copre solo una parte di
+   ciò che era in volo alla perdita) rivela il buco successivo: si ritrasmette subito e si resta in
+   fast recovery finché non è riscontrato tutto fino a `recover` (RFC 6582). Quarta voce del menu
+   "Controllo di congestione": Nessuno, Tahoe, Reno, NewReno; link `cc=n`. Link ed esempi
+   esistenti invariati. cwnd agli ACK parziali: A) regola completa dell'RFC 6582 (cwnd scende di
+   quanto riscontrato e sale di 1 MSS); B) semplificata (cwnd resta ssthresh + 3 fino all'uscita).
+   **Deciso (15/12): A.** Nota: in `src/core/protocols/tcp.ts` esiste già una regola "recover" che
+   sopprime le ritrasmissioni ripetute; NewReno la estende.
+   _Scelte nell'implementazione (passo 1):_ il timer riparte a ogni ACK parziale (variante
+   "Slow-but-Steady"; l'RFC suggerisce solo al primo, con due perdite non cambia nulla); dopo un
+   timeout `recover` non si aggiorna, perché la regola dell'RFC non è mai scattata in centinaia di
+   simulazioni casuali: i duplicati dopo un timeout restano gestiti come in Reno. Codice di
+   traccia nuovo `sender.partialAck`; il testo di `sender.fastRecovery` perde il prefisso "Reno:".
+   Esempio TCP 10 (`tcp-newreno`): parametri di TCP 9, perdite 1300 e 1600, parte con Reno; alla
+   pausa (34 s) Reno ha 1 timeout e 29 consegnati, NewReno nessun timeout e 42.
+2. **Modalità lezione "cosa succede adesso?".** Domande scritte a mano negli **esempi**, 1–3 per
+   esempio, ciascuna legata a un istante virtuale verificato dai test (come `stopAt`): la
+   simulazione si ferma, nel riquadro "Cosa osservare" compaiono la domanda e 3–4 risposte; dopo la
+   risposta un breve commento (giusto/sbagliato e perché), poi la simulazione riparte e mostra cosa
+   succede davvero. Alternativa scartata per la prima versione: domande automatiche su eventi
+   (testi generici). Scelte:
+   - attivazione: interruttore "Con le domande" nel riquadro dell'esempio, chiave del link nuova
+     `dom=1` (**deciso 15/12**; **non** `lez=1`, che i link vecchi contengono ancora e oggi è
+     ignorata);
+   - nessun punteggio salvato (niente `localStorage`); a fine esempio una riga "2 risposte giuste
+     su 3", azzerata da riavvio o cambio d'esempio (**deciso 15/12**);
+   - esempi iniziali (**deciso 15/12**, 13): `saw-frame-perso`, `gbn-perdita`, `sr-perdita`, le 9
+     tappe TCP e il nuovo TCP 10; 1–3 domande ciascuno (25–35 in tutto, IT/EN). Negli altri
+     esempi l'interruttore non compare e `dom=1` è ignorata; si aggiungeranno dopo la prova in
+     classe.
+3. **Esempio TCP 10 · Due perdite nella stessa finestra: Reno contro NewReno.** Stesso guasto, si
+   cambia il menu e si confrontano timeout e cwnd. Parametri da misurare. Nella guida, scheda "TCP:
+   flusso e congestione", sezione "Più perdite in una finestra" con il suo "Prova tu"; nessuna
+   figura nuova salvo richiesta.
+4. **Verifiche.** Scenari in `tcp.test.ts` per gli ACK parziali e i buchi multipli; proprietà di
+   consegna (completa, ordinata, senza duplicati, senza timer residui) anche con NewReno e canale
+   avanzato; golden e link esistenti identici; mutation check di NewReno; test che ogni domanda
+   cada prima del fenomeno e che la risposta giusta sia ciò che poi succede.
+
+**Piano approvato (15/12, 3 passi; TCP 10 approvato).** 1) NewReno: protocollo, test, menu, link, esempio TCP 10; breve
+resoconto, senza pausa. 2) Modalità lezione: meccanismo, domande IT/EN sugli esempi scelti, test;
+pausa per la revisione. 3) Guida, documentazione, giro completo (4 palette, EN, e2e); pausa per la
+revisione.
+
+**SACK (rinviato).** Casella "SACK" nei parametri TCP indipendente dal controllo di congestione
+(`sack=1`); receiver con fino a 3 blocchi per ACK, il più recente per primo (RFC 2018); sender
+che ritrasmette i buchi non coperti, uno per ACK duplicato entro cwnd (RFC 6675 semplificato, senza
+"pipe"); disegno: caselle riscontrate con segno proprio, blocchi nella pastiglia dell'ACK, per
+intero nel suggerimento del diagramma. Esempio previsto: TCP 11, stesso guasto di TCP 10.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

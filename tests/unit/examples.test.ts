@@ -27,14 +27,14 @@ describe('esempi pronti', () => {
     for (const id of Object.values(TRY_EXAMPLES).flat()) expect(ids).toContain(id);
   });
 
-  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 9', () => {
+  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 10', () => {
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp').map((e) => e.id);
     expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp);
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(13);
+    expect(withFault.length).toBe(14);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -199,6 +199,7 @@ describe('esempi TCP', () => {
       'tcp-slow-start',
       'tcp-dente-di-sega',
       'tcp-tahoe-reno',
+      'tcp-newreno',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
@@ -206,7 +207,7 @@ describe('esempi TCP', () => {
     }
   });
 
-  it('formano un percorso numerato: "TCP 1 · …" … "TCP 9 · …" nell’ordine del menu', () => {
+  it('formano un percorso numerato: "TCP 1 · …" … "TCP 10 · …" nell’ordine del menu', () => {
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp');
     tcp.forEach((e, i) => {
       for (const dict of [itText, en] as Record<string, string>[])
@@ -339,6 +340,32 @@ describe('esempi TCP', () => {
     });
     expect(traces(tahoe, 'sender.slowStart')[0]?.params).toMatchObject({ cwnd: 1, ssthresh: 6.5 });
     expect(stats(reno).delivered).toBeGreaterThan(stats(tahoe).delivered + 5);
+  });
+
+  it('due perdite: Reno va in timeout sulla seconda, NewReno la ripara con l’ACK parziale', () => {
+    const reno = run('tcp-newreno');
+    const ex = exampleById('tcp-newreno')!;
+    const ui = decodeState('#' + ex.hash.replace('cc=r', 'cc=n'));
+    const newReno = new Simulation(structuredClone(ui.config));
+    newReno.setScript(ui.actions);
+    newReno.setAutoEmission(true);
+    newReno.advanceTo(ex.stopAt!);
+    for (const sim of [reno, newReno]) {
+      expect(retransmitted(sim)).toEqual([13, 16]);
+      expect(stats(sim).fastRetransmits).toBe(1);
+    }
+    // Reno: l'ACK 1600 chiude la fast recovery, poi il timeout di 16 (prima della pausa)
+    expect(at(reno, 'sender.fastRecoveryEnd')).toEqual([24_000]);
+    expect(traces(reno, 'sender.timeout').map((e) => e.params.abs)).toEqual([16]);
+    expect(traces(reno, 'sender.partialAck')).toEqual([]);
+    // NewReno: lo stesso ACK è parziale, 16 parte subito; fine della fast recovery prima del
+    // timeout di Reno
+    expect(traces(newReno, 'sender.partialAck').map((e) => [e.t, e.params.abs])).toEqual([
+      [24_000, 16],
+    ]);
+    expect(at(newReno, 'sender.fastRecoveryEnd')[0]).toBeLessThan(at(reno, 'sender.timeout')[0]!);
+    expect(stats(newReno).timeouts).toBe(0);
+    expect(stats(newReno).delivered).toBeGreaterThan(stats(reno).delivered + 10);
   });
 
   it('finestra zero: l’aggiornamento si perde, la sonda del persist timer la riapre', () => {

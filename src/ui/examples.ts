@@ -86,7 +86,7 @@ export const EXAMPLES: Example[] = [
     // finisce prima (8,1 s)
     stopAt: 11_500,
   },
-  // ---- TCP: percorso a tappe (F6), “TCP 1” … “TCP 9” nell'ordine del menu -------
+  // ---- TCP: percorso a tappe (F6, F7), “TCP 1” … “TCP 10” nell'ordine del menu --
   {
     id: 'tcp-ack-cumulativo',
     protocol: 'tcp',
@@ -153,6 +153,15 @@ export const EXAMPLES: Example[] = [
     // fast retransmit a 18 s; alla pausa Reno ha consegnato 42 segmenti, Tahoe 32
     stopAt: 32_000,
   },
+  {
+    id: 'tcp-newreno',
+    protocol: 'tcp',
+    hash: `p=tcp&n=16&a=3&cc=r&${NO_LOSS}&x=xd13.1.300_xd16.1.300&vista=c`,
+    // fast retransmit di 13 (19 s). Reno: fine della fast recovery con l'ACK 1600 (24 s) e
+    // timeout di 16 (30,7 s), alla pausa 29 consegnati. NewReno: ACK parziale e ritrasmissione
+    // di 16 (24 s), fine della fast recovery (27,5 s), nessun timeout, 42 consegnati
+    stopAt: 34_000,
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',
@@ -199,12 +208,18 @@ export type HelpTab = ProtocolId | 'tcpcc';
 
 /**
  * Esempi dei "Prova tu" di ogni scheda, nell'ordine dei testi `ph.<scheda>.try1`, `try2`…
- * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–9.
+ * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–10.
  */
 export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
   gbn: ['gbn-finestra', 'gbn-perdita', 'gbn-finestra-errata'],
   sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata', 'sr-finestra-receiver'],
   tcp: ['tcp-ack-cumulativo', 'tcp-rto', 'tcp-jitter', 'tcp-fast-retransmit', 'tcp-riordino'],
-  tcpcc: ['tcp-finestra-zero', 'tcp-slow-start', 'tcp-dente-di-sega', 'tcp-tahoe-reno'],
+  tcpcc: [
+    'tcp-finestra-zero',
+    'tcp-slow-start',
+    'tcp-dente-di-sega',
+    'tcp-tahoe-reno',
+    'tcp-newreno',
+  ],
 };

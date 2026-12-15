@@ -103,7 +103,7 @@ const oneDecimal = (v: number, lang: Lang) =>
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
 /** SR: finestra del receiver W_r se minore di N, altrimenti undefined (vale N). */
 const receiverWindowOf = (c: SimConfig): number | undefined => normalizeConfig(c).receiverWindow;
-/** TCP con Tahoe o Reno: c'è una cwnd da mostrare. */
+/** TCP con un controllo di congestione (Tahoe, Reno, NewReno): c'è una cwnd da mostrare. */
 const hasCc = (c: SimConfig) => isTcp(c) && (c.congestion ?? 'none') !== 'none';
 
 /** Ritmi di lettura dell'applicazione (segmenti al secondo); undefined = "subito". */
@@ -1468,7 +1468,10 @@ export class App {
     main.append(details);
   }
 
-  /** Menu "Controllo di congestione" (solo TCP): Nessuno, Tahoe, Reno. Cambiarlo fa ripartire. */
+  /**
+   * Menu "Controllo di congestione" (solo TCP): Nessuno, Tahoe, Reno, NewReno. Cambiarlo fa
+   * ripartire.
+   */
   private buildCongestionMenu(): HTMLElement {
     const box = document.createElement('div');
     box.className = 'param param-select';
@@ -1478,7 +1481,7 @@ export class App {
     label.dataset.i18n = 'params.cc';
     const select = document.createElement('select');
     select.id = 'param-cc';
-    for (const v of ['none', 'tahoe', 'reno'] as const) {
+    for (const v of ['none', 'tahoe', 'reno', 'newreno'] as const) {
       const o = document.createElement('option');
       o.value = v;
       o.dataset.i18n = `params.cc.${v}`;
@@ -1491,7 +1494,7 @@ export class App {
     select.setAttribute('aria-describedby', help.id);
     select.addEventListener('change', () => {
       const v = select.value;
-      if (v === 'tahoe' || v === 'reno') this.ui.config.congestion = v;
+      if (v === 'tahoe' || v === 'reno' || v === 'newreno') this.ui.config.congestion = v;
       else delete this.ui.config.congestion;
       this.restart();
     });

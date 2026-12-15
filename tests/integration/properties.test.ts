@@ -306,7 +306,12 @@ describe('proprietà TCP F5b', () => {
       fc.property(
         fc.record({
           seed: fc.integer({ min: 1, max: 1_000_000 }),
-          congestion: fc.constantFrom('none' as const, 'tahoe' as const, 'reno' as const),
+          congestion: fc.constantFrom(
+            'none' as const,
+            'tahoe' as const,
+            'reno' as const,
+            'newreno' as const,
+          ),
           a: fc.double({ min: 1, max: 12, noNaN: true }),
           window: fc.integer({ min: 1, max: 24 }),
           buffer: fc.option(fc.integer({ min: 0, max: 8 }), { nil: undefined }),
