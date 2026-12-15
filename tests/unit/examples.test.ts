@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, Simulation } from '../../src/core';
-import {
-  EXAMPLES,
-  TCP_CC_EXAMPLES,
-  TRY_EXAMPLES,
-  exampleById,
-  exampleTitle,
-} from '../../src/ui/examples';
+import { EXAMPLES, TRY_EXAMPLES, exampleById, exampleTitle } from '../../src/ui/examples';
 import { en } from '../../src/ui/i18n/en';
 import { it as itText } from '../../src/ui/i18n/it';
 import { decodeState } from '../../src/ui/url-state';
@@ -30,8 +24,12 @@ describe('esempi pronti', () => {
   it('ogni "Prova tu" rimanda a un esempio esistente; gli id sono unici', () => {
     const ids = EXAMPLES.map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of [...Object.values(TRY_EXAMPLES).flat(), ...TCP_CC_EXAMPLES])
-      expect(ids).toContain(id);
+    for (const id of Object.values(TRY_EXAMPLES).flat()) expect(ids).toContain(id);
+  });
+
+  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 9', () => {
+    const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp').map((e) => e.id);
+    expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp);
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {

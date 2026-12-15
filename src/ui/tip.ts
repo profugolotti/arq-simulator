@@ -39,6 +39,21 @@ export function tipButton(target: HTMLElement, label: string): HTMLButtonElement
   return btn;
 }
 
+/**
+ * Spiegazione di un elemento SVG ridisegnato a ogni fotogramma: `key` lo identifica fra un disegno
+ * e l'altro, così il riquadro aperto resta agganciato (vedi `reattachTips`).
+ */
+export function setSvgTip(el: SVGElement, key: string, text: string): void {
+  if (!text) return;
+  el.dataset.tip = text;
+  el.dataset.tipKey = key;
+}
+
+/** Dopo un ridisegno di `roots`: il riquadro aperto passa all'elemento con la stessa chiave. */
+export function reattachTips(...roots: Element[]): void {
+  tipBox?.reattach(roots);
+}
+
 let tipBox: TipBox | undefined;
 
 /** Il riquadro unico della pagina: va creato una volta, all'avvio dell'interfaccia. */
@@ -87,6 +102,36 @@ export class TipBox {
     else this.render(el.dataset.tip);
   }
 
+  /** Vedi `reattachTips`: l'elemento mostrato (o in attesa) è stato sostituito da un ridisegno. */
+  reattach(roots: Element[]): void {
+    const find = (el: HTMLElement | null) => {
+      const key = el && !el.isConnected ? el.dataset.tipKey : undefined;
+      if (key === undefined) return el;
+      const sel = `[data-tip-key="${CSS.escape(key)}"]`;
+      for (const r of roots) {
+        const found = r.querySelector<HTMLElement>(sel);
+        if (found) return found;
+      }
+      return null;
+    };
+    // l'attesa continua: alla scadenza si mostra l'elemento ridisegnato (vedi onOver)
+    if (this.pending && !this.pending.isConnected) {
+      this.pending = find(this.pending);
+      if (!this.pending) clearTimeout(this.showTimer);
+    }
+    if (!this.anchor || this.anchor.isConnected || this.pinnedBy) return;
+    const next = find(this.anchor);
+    if (!next?.dataset.tip) {
+      this.hide();
+      return;
+    }
+    this.anchor = next;
+    next.setAttribute('aria-describedby', this.el.id);
+    next.dataset.tipDescribed = '';
+    this.render(next.dataset.tip);
+    this.place();
+  }
+
   /** Pulsante "?": apre la spiegazione e la tiene aperta, o la chiude se era già sua. */
   toggle(target: HTMLElement, btn: HTMLButtonElement): void {
     if (this.pinnedBy === btn) {
@@ -119,7 +164,10 @@ export class TipBox {
     if (!this.el.hidden) this.show(a);
     else {
       this.pending = a;
-      this.showTimer = window.setTimeout(() => this.show(a), SHOW_DELAY);
+      // `pending`, non `a`: nel frattempo un ridisegno può averlo sostituito (reattach)
+      this.showTimer = window.setTimeout(() => {
+        if (this.pending) this.show(this.pending);
+      }, SHOW_DELAY);
     }
   }
 

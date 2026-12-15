@@ -16,5 +16,5 @@
    - aggiungi l'id a `describe.each` in `tests/integration/properties.test.ts`;
    - mutation check: rompi di proposito il protocollo e verifica che qualche test fallisca.
 6. Aggiungi le traduzioni dei nuovi `TraceCode` in `src/ui/i18n/it.ts` ed `en.ts`, e l'id al
-   menu (`index.html`), al link (`url-state.ts`), agli esempi (`TRY_EXAMPLES`) e alla scheda della
-   spiegazione (`protocol-help.ts`).
+   menu (`index.html`), al link (`url-state.ts`), agli esempi (`TRY_EXAMPLES`, un elenco per
+   scheda) e alla scheda della spiegazione (`protocol-help.ts`, `HelpTab`).

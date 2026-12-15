@@ -9,7 +9,7 @@ Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F5b**: motore, interfaccia, diagramma spazio-tempo, metriche, scenari, canale avanzato e TCP con controllo di flusso e di congestione. Prossima fase: opzionali (F6).
+> Stato: **fase F6**: percorso a tappe verso TCP, finestra del receiver per Selective Repeat, spiegazioni in riquadro, guida TCP in due schede. Prossima fase: opzionali (F7).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -60,7 +60,14 @@ npm run build        # sito statico in dist/
     "ricevuto, non letto"), rwnd scende fino a zero e il sender si ferma; il persist timer invia
     una sonda.
   - Le variabili di sender e receiver stanno in un riquadro accanto alle code.
-- Otto esempi nel gruppo TCP, quattro sul controllo di flusso e di congestione.
+- Il gruppo TCP degli Esempi è un **percorso a tappe**, da "TCP 1 · Da Selective Repeat a TCP"
+  a "TCP 9 · Tahoe contro Reno": ogni tappa introduce un meccanismo o un parametro e dice che cosa
+  è già stato visto. La spiegazione delle tecniche ha due schede TCP: "TCP affidabile" (tappe 1–5)
+  e "TCP: flusso e congestione" (tappe 6–9).
+- Con **Selective Repeat** si sceglie anche la finestra del receiver **Wr** (da 1 a N): la regola
+  diventa N + Wr ≤ 2^k; un frame fuori finestra riceve un ACK cumulativo "≤ n".
+- Quasi ogni controllo, etichetta e statistica ha una **spiegazione** in un riquadro, al passaggio
+  del mouse, con il tasto Tab o con il piccolo pulsante "?".
 - Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.
 
 ## Struttura

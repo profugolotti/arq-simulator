@@ -300,7 +300,8 @@ test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page 
     'aria-selected',
     'true',
   );
-  await expect(dialog.locator('svg[role="img"]')).toHaveCount(4);
+  // una figura per scheda, due per TCP
+  await expect(dialog.locator('svg[role="img"]')).toHaveCount(5);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
@@ -341,6 +342,21 @@ test('riquadro delle spiegazioni: mouse, Tab, "?" ed Esc', async ({ page }) => {
   await page.locator('#stats div', { hasText: 'Timeout' }).hover();
   await expect(tip).toContainText('timer è scaduto');
   expect(await page.locator('[title]').count()).toBe(0);
+});
+
+test('nessuna etichetta nativa <title> negli SVG: Finestre, diagramma e grafico cwnd', async ({
+  page,
+}) => {
+  await page.goto('/#p=tcp&cc=r&q=4&v=16');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#time')).not.toHaveText(/t = 0,00/);
+  for (const view of ['windows', 'diagram', 'cwnd']) {
+    await page.locator(`#view-tab-${view}`).click();
+    // qualche fotogramma, così ogni vista ha disegnato frame, ACK e (cwnd) le fasi
+    await page.waitForTimeout(1_500);
+    expect(await page.locator('svg title').count(), view).toBe(0);
+    expect(await page.locator('[title]').count(), view).toBe(0);
+  }
 });
 
 test('tornando a Finestre dopo il diagramma la vista è subito sulla finestra', async ({ page }) => {
@@ -393,7 +409,11 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   // finestra del sender scritta in numeri di sequenza
   await expect(svg).toContainText('[0 1 2 3]');
   // spiegazioni al passaggio del mouse, anche nell'intestazione
-  await expect(svg.locator('title', { hasText: 'Finestra del sender' }).first()).toBeAttached();
+  // (riquadro delle spiegazioni, non più <title> nativi)
+  await expect(svg.locator('title')).toHaveCount(0);
+  await expect(
+    page.locator('#diagram-head [data-tip*="Finestra del sender"]').first(),
+  ).toBeAttached();
   await expect(page.locator('#diagram-head')).toContainText('Finestra');
   // il timer di un frame non scaduto compare solo passando sulla sua etichetta
   await expect(svg.locator('.dg-hover')).toHaveCount(0);
@@ -408,7 +428,12 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   await page.mouse.move(box.x, box.y);
   await expect(svg.locator('.dg-hover')).toHaveCount(1);
   // il suggerimento del frame riporta anche l'esito al receiver
-  await expect(svg.locator('title', { hasText: /Frame dati #0, seq 0 .*0 ✓/ })).toHaveCount(1);
+  await expect(page.locator('#tip')).toBeVisible();
+  await expect(page.locator('#tip')).toContainText('Frame dati #0');
+  const tips = await svg.evaluate((el) =>
+    [...el.querySelectorAll<SVGElement>('[data-tip]')].map((x) => x.dataset.tip ?? ''),
+  );
+  expect(tips.some((x) => /Frame dati #0, seq 0 .*0 ✓/.test(x))).toBe(true);
   expect((await new AxeBuilder({ page }).include('#view-diagram').analyze()).violations).toEqual(
     [],
   );
@@ -565,7 +590,13 @@ test('TCP: la spiegazione si apre sulla scheda TCP e "Prova tu" apre la fast ret
 }) => {
   await page.goto('/#p=tcp');
   await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
-  await expect(page.getByRole('tab', { name: 'TCP' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'TCP affidabile' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  // "Prova tu" nell'ordine del percorso: tappe 1–5 in questa scheda
+  await expect(page.locator('#ph-panel-tcp .try-open')).toHaveCount(5);
+  await expect(page.locator('#ph-panel-tcp .try-open').first()).toHaveAccessibleName(/TCP 1 · /);
   await page
     .getByRole('button', { name: /Guarda l’esempio: TCP 4 · Tre ACK duplicati: fast retransmit/ })
     .click();
@@ -582,11 +613,15 @@ test('TCP F5b: "Prova tu" apre Tahoe contro Reno nella vista cwnd, cambiare il m
 }) => {
   test.setTimeout(90_000);
   // 32 s simulati: alla velocità massima bastano un paio di secondi
-  await page.goto('/#p=tcp&v=16');
+  // con il controllo di congestione attivo la spiegazione si apre sulla seconda scheda TCP
+  await page.goto('/#p=tcp&cc=r&v=16');
   await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Controllo di flusso e di congestione' }),
-  ).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'TCP: flusso e congestione' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'Controllo di congestione' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /slow start/ })).toBeVisible();
   await page.getByRole('button', { name: /Guarda l’esempio: TCP 9 · Tahoe contro Reno/ }).click();
   await expect(page.locator('#example-note')).toContainText('Tahoe contro Reno');
   await expect(page.locator('#view-tab-cwnd')).toHaveAttribute('aria-selected', 'true');

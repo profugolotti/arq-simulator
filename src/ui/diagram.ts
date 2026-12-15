@@ -6,6 +6,7 @@
 import type { Time } from '../core';
 import { formatSeconds } from './format';
 import { NS, type Tr } from './help-dom';
+import { reattachTips, setSvgTip } from './tip';
 import type { Lang, MessageKey } from './i18n';
 import type { Palette } from './palettes';
 import {
@@ -337,9 +338,11 @@ function drawRange(
       'font-weight': 700,
     });
     if (live)
-      d.el('title', gt, {}).textContent = t(persist ? 'dg.tip.persist' : 'dg.tip.timer', {
-        abs: tm.column,
-      });
+      setSvgTip(
+        gt,
+        `t${tm.column}-${tm.start}`,
+        t(persist ? 'dg.tip.persist' : 'dg.tip.timer', { abs: tm.column }),
+      );
   }
 
   // frame: parallelogrammi (dati) e linee (ACK di lunghezza zero)
@@ -421,7 +424,7 @@ function drawRange(
         f.kind === 'data' && f.end?.reason === 'arrived' && f.end.t <= now
           ? outcomes.get(f.end.t)
           : undefined;
-      d.el('title', gf, {}).textContent = [tooltip(f, now, ctx), ...(outcome ?? [])].join(' · ');
+      setSvgTip(gf, `f${f.id}`, [tooltip(f, now, ctx), ...(outcome ?? [])].join(' · '));
     }
     // a metà della trasmissione, ma mai oltre l'istante corrente
     const mid = y(Math.min(now, f.txStart + (f.txEnd - f.txStart) / 2)) + 4;
@@ -465,7 +468,7 @@ function drawRange(
       tip += '\n' + t(key, { start: s(tm.start), stop: s(stop) });
     }
     d.text(gl, col.seqX, l.at, l.text, 'start', { 'font-weight': 600 });
-    if (live) d.el('title', gl, {}).textContent = tip;
+    if (live) setSvgTip(gl, `l${l.frame.id}`, tip);
   }
 
   // a destra, una riga per arrivo: simbolo dell'esito sull'asse e ACK che ne parte
@@ -519,7 +522,7 @@ function drawRange(
         ...(r.explain ? [t(r.explain)] : []),
         ...(r.text.length ? [t(r.dup ? 'dg.explain.ackDup' : 'dg.explain.ack')] : []),
       ].filter(Boolean);
-      d.el('title', gr, {}).textContent = lines.join('\n');
+      setSvgTip(gr, `r${Math.round(r.at)}`, lines.join('\n'));
     }
   }
   // consegna errata: in evidenza, sotto la riga del suo istante
@@ -530,7 +533,7 @@ function drawRange(
       fill: d.c('lost'),
       'font-weight': 700,
     });
-    if (live) d.el('title', gw, {}).textContent = noteText(n, t) ?? '';
+    if (live) setSvgTip(gw, `w${n.t}`, noteText(n, t) ?? '');
   }
 
   // finestre, scritte in numeri di sequenza; di più spostamenti ravvicinati resta l'ultimo
@@ -560,12 +563,12 @@ function drawRange(
   for (const m of layoutLabels(marks('sender'), LINE, LINE * 2)) {
     const gm = d.el('g', g, {});
     d.text(gm, col.sWin, m.at, m.text, 'start', { fill: d.c('muted') });
-    if (live) d.el('title', gm, {}).textContent = sTip;
+    if (live) setSvgTip(gm, `sw${Math.round(m.at)}`, sTip);
   }
   for (const m of layoutLabels(marks('receiver'), LINE, LINE * 2)) {
     const gm = d.el('g', g, {});
     d.text(gm, col.rWin, m.at, m.text, 'end', { fill: d.c('muted') });
-    if (live) d.el('title', gm, {}).textContent = rTip;
+    if (live) setSvgTip(gm, `rw${Math.round(m.at)}`, rTip);
   }
 
   // linea "adesso"
@@ -602,7 +605,7 @@ function drawHead(d: Draw, g: Element, width: number, ctx: DiagramContext, live:
   const titled = (x: number, text: string, anchor: string, paint: Props, tip?: string) => {
     const gh = d.el('g', g, {});
     d.text(gh, x, 18, text, anchor, paint);
-    if (live && tip) d.el('title', gh, {}).textContent = tip;
+    if (live && tip) setSvgTip(gh, `h${x}`, tip);
   };
   titled(col.sWin, ctx.t('dg.head.sWin'), 'start', win, sTip);
   titled(col.xs, ctx.t('stage.sender'), 'middle', head);
@@ -754,6 +757,7 @@ export class DiagramView {
     this.headSvg.setAttribute('height', '26');
     this.headSvg.replaceChildren();
     drawHead(this.draw, this.headSvg, width, ctx, true);
+    reattachTips(this.g, this.headSvg);
     this.lastKey = key;
     this.updateNav();
   }

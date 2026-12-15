@@ -194,18 +194,17 @@ export const exampleById = (id: string | undefined): Example | undefined =>
 export const exampleTitle = (id: string) => `ex.${id}.title` as MessageKey;
 export const exampleText = (id: string) => `ex.${id}.text` as MessageKey;
 
-/** Esempio di ciascun "Prova tu" (try1, try2, try3) della spiegazione delle tecniche. */
-export const TRY_EXAMPLES: Record<ProtocolId, [string, string, string]> = {
+/** Schede della spiegazione delle tecniche: una per protocollo, due per TCP. */
+export type HelpTab = ProtocolId | 'tcpcc';
+
+/**
+ * Esempi dei "Prova tu" di ogni scheda, nell'ordine dei testi `ph.<scheda>.try1`, `try2`…
+ * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–9.
+ */
+export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
   gbn: ['gbn-finestra', 'gbn-perdita', 'gbn-finestra-errata'],
-  sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata'],
-  tcp: ['tcp-fast-retransmit', 'tcp-rto', 'tcp-jitter'],
+  sr: ['sr-perdita', 'sr-confronto', 'sr-finestra-errata', 'sr-finestra-receiver'],
+  tcp: ['tcp-ack-cumulativo', 'tcp-rto', 'tcp-jitter', 'tcp-fast-retransmit', 'tcp-riordino'],
+  tcpcc: ['tcp-finestra-zero', 'tcp-slow-start', 'tcp-dente-di-sega', 'tcp-tahoe-reno'],
 };
-
-/** "Prova tu" della sezione sul controllo di flusso e di congestione (scheda TCP). */
-export const TCP_CC_EXAMPLES = [
-  'tcp-slow-start',
-  'tcp-dente-di-sega',
-  'tcp-tahoe-reno',
-  'tcp-finestra-zero',
-] as const;

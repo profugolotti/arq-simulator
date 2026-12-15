@@ -1,7 +1,7 @@
 import type { ProtocolId } from '../core';
 import { html, list, NS, section, setupTabs, svgEl, svgText, type Tr } from './help-dom';
 import type { MessageKey } from './i18n';
-import { exampleTitle, TCP_CC_EXAMPLES, TRY_EXAMPLES } from './examples';
+import { exampleTitle, TRY_EXAMPLES, type HelpTab } from './examples';
 
 /**
  * Diagrammi spazio-tempo dei protocolli con una perdita. Stesse convenzioni del simulatore:
@@ -25,6 +25,7 @@ interface AckSpec {
   /** Partenza dal receiver (= arrivo dell'ultimo bit del frame). */
   t: number;
   dup?: boolean;
+  lost?: boolean;
 }
 interface NoteSpec {
   t: number;
@@ -35,51 +36,123 @@ interface TimerSpec {
   t: number;
   label: string;
 }
+/** Gruppo di segmenti inviati nello stesso RTT (slow start). */
+interface RoundSpec {
+  from: number;
+  to: number;
+  label: string;
+}
 interface DiagramSpec {
   frames: FrameSpec[];
   acks: AckSpec[];
   notes: NoteSpec[];
   /** Timer che scade (assente se la perdita si risolve prima, come con la fast retransmit). */
   timer?: TimerSpec;
-  /** Evento del sender scritto a sinistra (TCP: la fast retransmit). */
-  mark?: NoteSpec;
+  /** Eventi del sender scritti a sinistra (TCP: ACK cumulativo, fast retransmit). */
+  marks?: NoteSpec[];
+  /** Valori di cwnd accanto al sender, nell'istante in cui cambiano. */
+  cwnd?: NoteSpec[];
+  rounds?: RoundSpec[];
 }
 
 /** Arrivo dell'ultimo bit del frame inviato a t. */
 const arrival = (t: number) => t + TX + TP;
 
-/** TCP, segmenti da 100 byte: il 100 si perde, tre ACK 100 duplicati, fast retransmit. */
+/**
+ * TCP affidabile, N = 4, segmenti da 100 byte. L'ACK 100 si perde: lo copre l'ACK 200. Il
+ * segmento 200 si perde: 300, 400 e 500 danno tre ACK 200 duplicati e la fast retransmit.
+ */
 function tcpSpec(t: Tr): DiagramSpec {
   const mss = 100;
-  const sent: FrameSpec[] = [0, 1, 2, 3].map((i) => ({ seq: i * mss, t: i * TX, lost: i === 1 }));
-  const ack0 = arrival(0);
-  // l'ACK 100 fa avanzare la finestra: parte il segmento 400
-  const s4 = ack0 + TP;
-  const dups = [arrival(2 * TX), arrival(3 * TX), arrival(s4)];
-  // il terzo duplicato arriva al sender: ritrasmissione immediata del 100
+  const sent: FrameSpec[] = [0, 1, 2, 3].map((i) => ({ seq: i * mss, t: i * TX, lost: i === 2 }));
+  // l'ACK 200 riscontra 0 e 100: la finestra avanza di due, partono 400 e 500
+  const ack200 = arrival(TX);
+  const slide = ack200 + TP;
+  const s4 = slide;
+  const s5 = slide + TX;
+  const dups = [arrival(3 * TX), arrival(s4), arrival(s5)];
+  // il terzo duplicato arriva al sender: ritrasmissione immediata del 200
   const retxAt = dups[2]! + TP;
-  const buffered = (i: number) => t('ph.n.tcp.buffer', { seq: (i + 2) * mss, ack: mss, n: i + 1 });
+  const buffered = (seq: number, i: number) =>
+    t('ph.n.tcp.buffer', { seq, ack: 2 * mss, n: i + 1 });
   return {
-    frames: [...sent, { seq: 4 * mss, t: s4 }, { seq: mss, t: retxAt, retx: true }],
+    frames: [
+      ...sent,
+      { seq: 4 * mss, t: s4 },
+      { seq: 5 * mss, t: s5 },
+      { seq: 2 * mss, t: retxAt, retx: true },
+    ],
     acks: [
-      { seq: mss, t: ack0 },
-      ...dups.map((d) => ({ seq: mss, t: d, dup: true })),
-      { seq: 5 * mss, t: arrival(retxAt) },
+      { seq: mss, t: arrival(0), lost: true },
+      { seq: 2 * mss, t: ack200 },
+      ...dups.map((d) => ({ seq: 2 * mss, t: d, dup: true })),
+      { seq: 6 * mss, t: arrival(retxAt) },
     ],
     notes: [
-      { t: ack0, text: t('ph.n.tcp.ok', { seq: 0, ack: mss }) },
-      ...dups.map((d, i) => ({ t: d, text: buffered(i) })),
+      { t: arrival(0), text: t('ph.n.tcp.ok', { seq: 0, ack: mss }) },
+      { t: ack200, text: t('ph.n.tcp.ok', { seq: mss, ack: 2 * mss }) },
+      ...dups.map((d, i) => ({ t: d, text: buffered((i + 3) * mss, i) })),
       {
         t: arrival(retxAt),
-        text: t('ph.n.tcp.deliver', { seq: mss, ack: 5 * mss, from: mss, to: 4 * mss }),
+        text: t('ph.n.tcp.deliver', { seq: 2 * mss, ack: 6 * mss, from: 2 * mss, to: 5 * mss }),
       },
     ],
-    mark: { t: retxAt, text: t('ph.fastRetx') },
+    marks: [
+      { t: slide, text: t('ph.tcp.ackCovers', { ack: 2 * mss }) },
+      { t: retxAt, text: t('ph.fastRetx') },
+    ],
   };
 }
 
-function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
+/**
+ * Slow start: cwnd parte da 1 e cresce di 1 a ogni ACK nuovo, quindi in tre RTT partono 1, 2 e
+ * 4 segmenti. Il receiver ha posto (rwnd grande), nessuna perdita.
+ */
+function slowStartSpec(t: Tr): DiagramSpec {
+  const mss = 100;
+  const frames: FrameSpec[] = [];
+  const acks: AckSpec[] = [];
+  const notes: NoteSpec[] = [];
+  const cwnd: NoteSpec[] = [{ t: 0, text: t('ph.cwnd', { n: 1 }) }];
+  const rounds: RoundSpec[] = [];
+  let next = 0;
+  let w = 1;
+  // il canale del sender è libero da `free`; ogni ACK nuovo fa partire due segmenti
+  let free = 0;
+  const send = (at: number) => {
+    const start = Math.max(at, free);
+    frames.push({ seq: next * mss, t: start });
+    free = start + TX;
+    next++;
+    return start;
+  };
+  let round = [send(0)];
+  for (let r = 0; r < 3; r++) {
+    rounds.push({
+      from: round[0]!,
+      to: round[round.length - 1]! + TX,
+      label: t('ph.cc.round', { n: round.length }),
+    });
+    const nextRound: number[] = [];
+    for (const start of round) {
+      const seq = frames.find((f) => f.t === start)!.seq;
+      const back = arrival(start);
+      acks.push({ seq: seq + mss, t: back });
+      notes.push({ t: back, text: t('ph.n.tcp.ok', { seq, ack: seq + mss }) });
+      const at = back + TP;
+      w++;
+      cwnd.push({ t: at, text: t('ph.cwnd', { n: w }) });
+      // nell'ultimo RTT disegnato si mostrano solo gli ACK, non i segmenti che farebbero partire
+      if (r < 2) nextRound.push(send(at), send(at));
+    }
+    round = nextRound;
+  }
+  return { frames, acks, notes, cwnd, rounds };
+}
+
+function specFor(protocol: HelpTab, t: Tr): DiagramSpec {
   if (protocol === 'tcp') return tcpSpec(t);
+  if (protocol === 'tcpcc') return slowStartSpec(t);
   const ok = (seq: number) => t('ph.n.ok', { seq });
   if (protocol === 'saw') {
     // 0 arriva; 1 si perde, il timer (avviato a fine trasmissione) scade e 1 riparte
@@ -148,7 +221,7 @@ function specFor(protocol: ProtocolId, t: Tr): DiagramSpec {
   };
 }
 
-function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
+function diagram(protocol: HelpTab, t: Tr): SVGSVGElement {
   const spec = specFor(protocol, t);
   const xs = 210;
   const xr = 400;
@@ -159,7 +232,7 @@ function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
 
   const svg = document.createElementNS(NS, 'svg');
   // TCP: le note a destra sono più lunghe (numeri in byte)
-  const width = protocol === 'tcp' ? 660 : 600;
+  const width = protocol === 'tcp' || protocol === 'tcpcc' ? 660 : 600;
   svg.setAttribute('viewBox', `0 0 ${width} ${bottom + 12}`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', t(`ph.${protocol}.figLabel`));
@@ -188,8 +261,15 @@ function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
     svgText(timer, tx - 8, (t0 + t1) / 2 + 4, spec.timer.label, '', 'end');
     svgText(timer, tx - 8, t1 + 4, t('ph.timeout'), 'dh-strong', 'end');
   }
-  // evento del sender: sopra l'etichetta del frame che parte in quell'istante
-  if (spec.mark) svgText(svg, xs - 8, y(spec.mark.t) - 10, spec.mark.text, 'dh-strong', 'end');
+  // eventi del sender: sopra l'etichetta del frame che parte in quell'istante
+  for (const m of spec.marks ?? []) svgText(svg, xs - 8, y(m.t) - 10, m.text, 'dh-strong', 'end');
+  // slow start: cwnd accanto al sender e, più a sinistra, i segmenti inviati in ogni RTT
+  for (const c of spec.cwnd ?? []) svgText(svg, xs - 78, y(c.t) + 4, c.text, 'dh-strong', 'end');
+  for (const r of spec.rounds ?? []) {
+    const g = svgEl('g', { class: 'dh-timer' }, svg);
+    svgEl('path', { d: `M78 ${y(r.from)} H72 V${y(r.to)} H78` }, g);
+    svgText(g, 64, (y(r.from) + y(r.to)) / 2 + 4, r.label, '', 'end');
+  }
 
   for (const f of spec.frames) {
     const y0 = y(f.t);
@@ -218,8 +298,16 @@ function diagram(protocol: ProtocolId, t: Tr): SVGSVGElement {
 
   for (const a of spec.acks) {
     const y0 = y(a.t);
-    const y1 = y0 + TP;
     const cls = a.dup ? 'dh-ack dh-dup' : 'dh-ack';
+    if (a.lost) {
+      // un ACK perso sparisce poco oltre metà strada, come i frame
+      const x1 = xr - (xr - xs) * 0.55;
+      const y1 = y0 + TP * 0.55;
+      svgEl('path', { d: `M${xr} ${y0} L${x1} ${y1}`, class: cls }, svg);
+      svgText(svg, x1 - 10, y1 + 5, '✕', 'dh-lost', 'middle');
+      continue;
+    }
+    const y1 = y0 + TP;
     svgEl('path', { d: `M${xr} ${y0} L${xs} ${y1}`, class: cls }, svg);
     // punta della freccia lungo la direzione della linea
     const len = Math.hypot(xr - xs, TP);
@@ -240,13 +328,24 @@ export interface ProtocolHelpInput {
   a: string;
   n: number;
   u: string;
-  /** TCP con Tahoe, Reno o lettura lenta: la finestra cambia e U = N / (1 + 2a) non si mostra. */
+  /**
+   * TCP con Tahoe, Reno o lettura lenta: la finestra cambia, U = N / (1 + 2a) non si mostra e la
+   * guida si apre sulla scheda "TCP: flusso e congestione".
+   */
   variableWindow?: boolean;
   /** Apre l'esempio di un "Prova tu". */
   onExample: (id: string) => void;
 }
 
-const ORDER: ProtocolId[] = ['saw', 'gbn', 'sr', 'tcp'];
+const ORDER: HelpTab[] = ['saw', 'gbn', 'sr', 'tcp', 'tcpcc'];
+
+/** Scheda aperta all'inizio: quella del protocollo in uso. */
+export function initialTab(input: Pick<ProtocolHelpInput, 'current' | 'variableWindow'>): HelpTab {
+  return input.current === 'tcp' && input.variableWindow ? 'tcpcc' : input.current;
+}
+
+const tabLabel = (p: HelpTab): MessageKey =>
+  p === 'tcp' || p === 'tcpcc' ? `ph.tab.${p}` : `protocol.${p}`;
 
 /** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
 function tryList(
@@ -271,51 +370,45 @@ function tryList(
   return ul;
 }
 
-function panel(p: ProtocolId, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
-  const k = (s: string) => `ph.${p}.${s}` as MessageKey;
+function figureOf(p: HelpTab, t: Tr): HTMLElement {
   const figure = document.createElement('figure');
   figure.className = 'dh-figure';
-  figure.append(diagram(p, t), html('figcaption', t(k('fig'))));
+  figure.append(diagram(p, t), html('figcaption', t(`ph.${p}.fig`)));
+  return figure;
+}
+
+function panel(p: HelpTab, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
+  const k = (s: string) => `ph.${p}.${s}` as MessageKey;
+  const tryIt = section(
+    t,
+    'ph.try.title',
+    tryList(TRY_EXAMPLES[p], (i) => k(`try${i + 1}`), t, input.onExample),
+  );
+  // TCP, seconda scheda: controllo di flusso e di congestione, senza le sezioni dei protocolli
+  if (p === 'tcpcc')
+    return [
+      section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
+      section(t, 'ph.flow.title', html('p', t(k('flow')))),
+      section(t, 'ph.cwnd.title', html('p', t(k('cwnd'))), html('p', t(k('tahoeReno')))),
+      section(t, 'ph.eff.title', html('p', t(k('eff')))),
+      tryIt,
+    ];
   const eff = [html('p', t(k('eff'))), html('p', t(k('loss')))];
   if (p === input.current && !input.variableWindow)
     eff.push(html('p', t('ph.now', { a: input.a, n: input.n, u: input.u })));
-  // TCP (F5b): controllo di flusso e di congestione, con i suoi "Prova tu"
-  const cc =
-    p === 'tcp'
-      ? [
-          section(
-            t,
-            'ph.cc.title',
-            html('p', t('ph.tcp.flow')),
-            html('p', t('ph.tcp.cwnd')),
-            html('p', t('ph.tcp.tahoeReno')),
-            tryList(
-              TCP_CC_EXAMPLES,
-              (i) => `ph.tcp.cc.try${i + 1}` as MessageKey,
-              t,
-              input.onExample,
-            ),
-          ),
-        ]
-      : [];
   return [
-    section(t, null, html('p', t(k('idea'))), figure),
+    section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
     section(t, 'ph.how.title', list(t, [k('s'), k('r'), k('ack')])),
     section(t, 'ph.seq.title', html('p', t(k('seq')))),
     section(t, 'ph.eff.title', ...eff),
-    ...cc,
     section(t, 'ph.pro.title', list(t, [k('pro'), k('con')])),
-    section(
-      t,
-      'ph.try.title',
-      tryList(TRY_EXAMPLES[p], (i) => k(`try${i + 1}`), t, input.onExample),
-    ),
+    tryIt,
   ];
 }
 
 /**
- * Contenuto della finestra "?" accanto al protocollo: una scheda per tecnica (schema ARIA
- * "tabs": frecce, Home e Fine spostano la scheda attiva).
+ * Contenuto della finestra "?" accanto al protocollo: una scheda per tecnica, due per TCP
+ * (schema ARIA "tabs": frecce, Home e Fine spostano la scheda attiva).
  */
 export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   const tablist = document.createElement('div');
@@ -332,7 +425,7 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
     tab.className = 'tab';
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', `ph-panel-${p}`);
-    tab.textContent = t(`protocol.${p}`);
+    tab.textContent = t(tabLabel(p));
     tabs.push(tab);
 
     const pane = document.createElement('div');
@@ -346,6 +439,6 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
   }
 
   tablist.append(...tabs);
-  setupTabs(tabs, panels, ORDER.indexOf(input.current));
+  setupTabs(tabs, panels, ORDER.indexOf(initialTab(input)));
   return [tablist, ...panels];
 }

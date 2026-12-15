@@ -7,7 +7,7 @@
 | **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
-| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in corso      |
+| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in verifica   |
 | **F7** | Opzionali: SACK, fast recovery completo (NewReno), modalità lezione con domande "cosa succede adesso?"                                                                                                                                                                               | da valutare   |
 
 ## Decisioni di F2 (13/12/2026)
@@ -445,6 +445,23 @@ pausa per la revisione.
   ultimo del gruppo SR): k = 3, N = 4, Wr = 1, frame 2 eliminato. I frame 3…5 fuori finestra
   ricevono ACK ≤1, ignorati; quattro timeout e ritrasmissione di 2…5. Portando Wr a 4 lo stesso
   guasto costa un solo timeout. Pausa a 11,5 s, che copre entrambi i casi.
+
+**Passo 4 (15/12/2026): guida.**
+
+- La spiegazione delle tecniche ha cinque schede: Stop-and-Wait, Go-Back-N, Selective Repeat,
+  "TCP affidabile" e "TCP: flusso e congestione". Con TCP si apre la seconda se sono attivi il
+  controllo di congestione o la lettura lenta, altrimenti la prima. I "Prova tu" delle due schede
+  TCP sono le tappe 1–5 e 6–9, nell'ordine del percorso.
+- Figura di "TCP affidabile": N = 4, l'ACK 100 si perde ed è coperto dall'ACK 200 cumulativo; poi
+  si perde il segmento 200 e tre ACK 200 duplicati fanno scattare la fast retransmit (ACK 600).
+  Figura della seconda scheda: slow start con 1, 2 e 4 segmenti per RTT, cwnd accanto al sender.
+- La seconda scheda parte dal problema (receiver lento, rete lenta) e non ha le sezioni dei
+  protocolli (sender e receiver, numeri di sequenza, pro e contro): controllo di flusso, controllo
+  di congestione, efficienza (cwnd media, utilizzo misurato).
+- Selective Repeat: receiver con finestra Wr, ACK cumulativo "≤ n" fuori finestra, regola
+  N + Wr ≤ 2^k nella sezione dei numeri di sequenza, quarto "Prova tu" con Wr = 1 contro N.
+- Diagramma spazio-tempo: i `<title>` nativi diventano il riquadro delle spiegazioni (revisione
+  del passo 2); il riquadro resta agganciato anche se il disegno si rifà a ogni fotogramma.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

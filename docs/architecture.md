@@ -161,6 +161,12 @@ del canale avanzato (gruppo a parte nel menu) usano invece un seme scelto perch�
 compaia presto; i test controllano che avvenga.
 `tests/unit/examples.test.ts` verifica che ogni esempio mostri ciò che promette.
 
+Il gruppo TCP è un percorso a tappe (F6): titoli "TCP 1 · …" … "TCP 9 · …" nell'ordine del menu,
+testi che si aprono con "Novità", "Parametro nuovo" e "Già visto" (solo tappe precedenti; un test
+lo controlla). `TRY_EXAMPLES` dà i "Prova tu" di ogni scheda della spiegazione (`HelpTab`): TCP
+ha due schede, `tcp` con le tappe 1–5 e `tcpcc` con le 6–9; la guida si apre sulla seconda se
+sono attivi il controllo di congestione o la lettura lenta (`initialTab`).
+
 ## Eventi
 
 `SimEvent` (vedi `src/core/simulation.ts`): `frame-sent`, `frame-arrived`, `frame-lost`,
@@ -191,6 +197,9 @@ ricava frame, timer, note del receiver e posizioni delle finestre.
   TCP in byte (finestra del sender [primo…ultimo segmento], receiver "atteso rcv_nxt").
 
 Le etichette a destra del receiver si troncano con "…" prima della colonna delle finestre
-(`ellipsize`); il testo intero sta nel suggerimento. `DiagramView` (`src/ui/diagram.ts`) disegna
+(`ellipsize`); il testo intero sta nel suggerimento. I suggerimenti usano il riquadro delle
+spiegazioni (`src/ui/tip.ts`), non `<title>`: ogni gruppo ha `data-tip` e una chiave stabile
+`data-tip-key` (`setSvgTip`), e dopo ogni ridisegno `reattachTips` sposta il riquadro aperto
+sull'elemento nuovo con la stessa chiave. L'SVG esportato non ha suggerimenti. `DiagramView` (`src/ui/diagram.ts`) disegna
 solo l'intervallo visibile; `exportDiagram` usa le
 stesse funzioni su tutto l'intervallo 0…now, con i colori della palette scritti nel file.
