@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, Simulation } from '../../src/core';
-import { EXAMPLES, TCP_CC_EXAMPLES, TRY_EXAMPLES, exampleById } from '../../src/ui/examples';
+import {
+  EXAMPLES,
+  TCP_CC_EXAMPLES,
+  TRY_EXAMPLES,
+  exampleById,
+  exampleTitle,
+} from '../../src/ui/examples';
+import { en } from '../../src/ui/i18n/en';
+import { it as itText } from '../../src/ui/i18n/it';
 import { decodeState } from '../../src/ui/url-state';
 import { delivered, events, retransmitted } from '../helpers';
 
@@ -28,7 +36,7 @@ describe('esempi pronti', () => {
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(11);
+    expect(withFault.length).toBe(13);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -58,6 +66,32 @@ describe('esempi pronti', () => {
     expect(retransmitted(sim)).toEqual([2]);
     expect(traces(sim, 'receiver.buffer').length).toBeGreaterThanOrEqual(3);
     expect(delivered(sim)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('Selective Repeat, finestra del receiver 1: fuori finestra ACK ≤1, quattro timeout', () => {
+    const sim = run('sr-finestra-receiver');
+    expect(sim.config.receiverWindow).toBe(1);
+    expect(traces(sim, 'receiver.cumulativeAck').map((e) => e.params.ack)).toEqual([1, 1, 1]);
+    expect(traces(sim, 'sender.ackIgnored')).toHaveLength(3);
+    expect(sim.snapshot().stats.timeouts).toBe(4);
+    expect(retransmitted(sim)).toEqual([2, 3, 4, 5]);
+    // alla pausa è arrivato anche l'ACK del 5 ritrasmesso
+    expect(sim.snapshot().sender.base).toBeGreaterThanOrEqual(6);
+    expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+  });
+
+  it('Selective Repeat, stesso esempio con Wr = N: si ritrasmette solo il 2', () => {
+    const ex = exampleById('sr-finestra-receiver')!;
+    const ui = decodeState('#' + ex.hash.replace('&wr=1', ''));
+    expect(ui.config.receiverWindow ?? ui.config.window).toBe(ui.config.window);
+    const sim = new Simulation(structuredClone(ui.config));
+    sim.setScript(ui.actions);
+    sim.setAutoEmission(true);
+    sim.advanceTo(ex.stopAt!);
+    expect(sim.snapshot().stats.timeouts).toBe(1);
+    expect(retransmitted(sim)).toEqual([2]);
+    expect(traces(sim, 'receiver.cumulativeAck')).toHaveLength(0);
+    expect(delivered(sim).slice(0, 6)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it.each(['gbn-finestra-errata', 'sr-finestra-errata'])(
@@ -158,19 +192,63 @@ describe('esempi TCP', () => {
   it('stanno nel gruppo TCP, con una pausa automatica', () => {
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp');
     expect(tcp.map((e) => e.id)).toEqual([
-      'tcp-fast-retransmit',
+      'tcp-ack-cumulativo',
       'tcp-rto',
       'tcp-jitter',
+      'tcp-fast-retransmit',
       'tcp-riordino',
+      'tcp-finestra-zero',
       'tcp-slow-start',
       'tcp-dente-di-sega',
       'tcp-tahoe-reno',
-      'tcp-finestra-zero',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
       expect(e.stopAt).toBeGreaterThan(0);
     }
+  });
+
+  it('formano un percorso numerato: "TCP 1 · …" … "TCP 9 · …" nell’ordine del menu', () => {
+    const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp');
+    tcp.forEach((e, i) => {
+      for (const dict of [itText, en] as Record<string, string>[])
+        expect(dict[exampleTitle(e.id)]).toMatch(new RegExp(`^TCP ${i + 1} · `));
+    });
+  });
+
+  it('i riquadri si aprono con "Novità" e citano solo tappe precedenti', () => {
+    const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp');
+    tcp.forEach((e, i) => {
+      const text = (itText as Record<string, string>)[`ex.${e.id}.text`]!;
+      expect(text.startsWith('Novità: ')).toBe(true);
+      const seen = /Già visto: ([^\n]*)/.exec(text)?.[1] ?? '';
+      for (const m of seen.matchAll(/TCP (\d)/g)) expect(Number(m[1])).toBeLessThan(i + 1);
+      const en_ = (en as Record<string, string>)[`ex.${e.id}.text`]!;
+      expect(en_.startsWith('New: ')).toBe(true);
+    });
+  });
+
+  it('da Selective Repeat a TCP: l’ACK 300 copre l’ACK 200 perso, niente timeout', () => {
+    const sim = run('tcp-ack-cumulativo');
+    expect(events(sim, 'frame-dropped').map((e) => e.flight.frame.kind)).toEqual(['ack']);
+    expect(traces(sim, 'sender.ackCumulative')[0]?.params).toMatchObject({ seq: 300, from: 1 });
+    expect(stats(sim).timeouts).toBe(0);
+    expect(stats(sim).retransmissions).toBe(0);
+    expect(traces(sim, 'sender.dupAck')).toHaveLength(0);
+  });
+
+  it('stesso guasto con Selective Repeat: timeout e ritrasmissione del frame 1', () => {
+    const ex = exampleById('tcp-ack-cumulativo')!;
+    const ui = decodeState('#' + ex.hash.replace('p=tcp', 'p=sr'));
+    const sim = new Simulation(structuredClone(ui.config));
+    sim.setScript(ui.actions);
+    sim.setAutoEmission(true);
+    sim.advanceTo(ex.stopAt!);
+    expect(stats(sim).timeouts).toBe(1);
+    expect(retransmitted(sim)).toEqual([1]);
+    expect(traces(sim, 'receiver.duplicate')).toHaveLength(1);
+    // alla pausa è arrivato l'ACK della ritrasmissione: la finestra è avanzata
+    expect(sim.snapshot().sender.base).toBeGreaterThan(1);
   });
 
   it('fast retransmit: tre duplicati, una ritrasmissione, nessun timeout, ACK 800', () => {

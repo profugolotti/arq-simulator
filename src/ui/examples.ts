@@ -78,13 +78,22 @@ export const EXAMPLES: Example[] = [
     // subito dopo la consegna errata (12,75 s)
     stopAt: 13_000,
   },
-  // ---- TCP (F5a) ----------------------------------------------------------------------
   {
-    id: 'tcp-fast-retransmit',
+    id: 'sr-finestra-receiver',
+    protocol: 'sr',
+    hash: `p=sr&k=3&n=4&wr=1&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
+    // Wr = 1: quattro timeout, arrivato l'ACK del 5 ritrasmesso (11,1 s); con Wr = 4 tutto
+    // finisce prima (8,1 s)
+    stopAt: 11_500,
+  },
+  // ---- TCP: percorso a tappe (F6), “TCP 1” … “TCP 9” nell'ordine del menu -------
+  {
+    id: 'tcp-ack-cumulativo',
     protocol: 'tcp',
-    hash: `p=tcp&n=6&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
-    // fast retransmit al terzo duplicato (4,6 s), arrivato l'ACK cumulativo 800 (7,9 s)
-    stopAt: 8_500,
+    hash: `p=tcp&n=4&a=5.5&${NO_LOSS}&x=xa1.1.500&vista=d`,
+    // l'ACK 300 copre l'ACK 200 perso (3,8 s); con Selective Repeat, stesso guasto: timeout del
+    // frame 1 (4,6 s) e arrivato l'ACK della ritrasmissione (7,8 s)
+    stopAt: 8_000,
   },
   {
     id: 'tcp-rto',
@@ -101,13 +110,27 @@ export const EXAMPLES: Example[] = [
     stopAt: 60_000,
   },
   {
+    id: 'tcp-fast-retransmit',
+    protocol: 'tcp',
+    hash: `p=tcp&n=6&a=5.5&${NO_LOSS}&x=xd2.1.500&vista=d`,
+    // fast retransmit al terzo duplicato (4,6 s), arrivato l'ACK cumulativo 800 (7,9 s)
+    stopAt: 8_500,
+  },
+  {
     id: 'tcp-riordino',
     protocol: 'tcp',
     hash: `p=tcp&n=8&a=5.5&ld=0&la=0&r=0.3&s=19&vista=d`,
     // il segmento 300 ritardato: 3 duplicati e fast retransmit (4,9 s), copia scartata (6,7 s)
     stopAt: 7_000,
   },
-  // ---- F5b: controllo di congestione e di flusso (parametri misurati, vedi roadmap) -----
+  {
+    id: 'tcp-finestra-zero',
+    protocol: 'tcp',
+    // l'ACK che riapre la finestra (seconda volta della colonna 3) viene eliminato
+    hash: `p=tcp&n=4&a=3&rd=0.5&${NO_LOSS}&x=xa3.2.500`,
+    // finestra zero (5 s), sonda del persist timer (14,1 s), finestra riaperta (17,6 s)
+    stopAt: 18_500,
+  },
   {
     id: 'tcp-slow-start',
     protocol: 'tcp',
@@ -129,14 +152,6 @@ export const EXAMPLES: Example[] = [
     hash: `p=tcp&n=16&a=3&cc=r&${NO_LOSS}&x=xd12.1.300&vista=c`,
     // fast retransmit a 18 s; alla pausa Reno ha consegnato 42 segmenti, Tahoe 32
     stopAt: 32_000,
-  },
-  {
-    id: 'tcp-finestra-zero',
-    protocol: 'tcp',
-    // l'ACK che riapre la finestra (seconda volta della colonna 3) viene eliminato
-    hash: `p=tcp&n=4&a=3&rd=0.5&${NO_LOSS}&x=xa3.2.500`,
-    // finestra zero (5 s), sonda del persist timer (14,1 s), finestra riaperta (17,6 s)
-    stopAt: 18_500,
   },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {

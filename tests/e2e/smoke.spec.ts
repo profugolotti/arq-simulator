@@ -566,8 +566,12 @@ test('TCP: la spiegazione si apre sulla scheda TCP e "Prova tu" apre la fast ret
   await page.goto('/#p=tcp');
   await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
   await expect(page.getByRole('tab', { name: 'TCP' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: /Guarda l’esempio: TCP: fast retransmit/ }).click();
-  await expect(page.locator('#example-note')).toContainText('TCP: fast retransmit');
+  await page
+    .getByRole('button', { name: /Guarda l’esempio: TCP 4 · Tre ACK duplicati: fast retransmit/ })
+    .click();
+  await expect(page.locator('#example-note')).toContainText(
+    'TCP 4 · Tre ACK duplicati: fast retransmit',
+  );
   await expect(page.locator('#example-done')).toBeVisible({ timeout: 30_000 });
   await expect(stat(page, 'Timeout')).toHaveText('0');
   await expect(stat(page, 'Ritrasmessi')).toContainText('1');
@@ -583,7 +587,7 @@ test('TCP F5b: "Prova tu" apre Tahoe contro Reno nella vista cwnd, cambiare il m
   await expect(
     page.getByRole('heading', { name: 'Controllo di flusso e di congestione' }),
   ).toBeVisible();
-  await page.getByRole('button', { name: /Guarda l’esempio: TCP: Tahoe contro Reno/ }).click();
+  await page.getByRole('button', { name: /Guarda l’esempio: TCP 9 · Tahoe contro Reno/ }).click();
   await expect(page.locator('#example-note')).toContainText('Tahoe contro Reno');
   await expect(page.locator('#view-tab-cwnd')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#cwnd-host svg')).toBeVisible();
@@ -597,4 +601,38 @@ test('TCP F5b: "Prova tu" apre Tahoe contro Reno nella vista cwnd, cambiare il m
   await page.getByRole('button', { name: 'Avvia' }).click();
   await expect(page.locator('#example-done')).toBeVisible({ timeout: 40_000 });
   expect(Number(await stat(page, 'Consegnati').innerText())).toBeLessThan(reno);
+});
+
+test('TCP 1: l’ACK cumulativo copre l’ACK perso; con Selective Repeat lo stesso guasto dà un timeout', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/#v=16');
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('tcp-ack-cumulativo');
+  await expect(page.locator('#example-note')).toContainText('TCP 1 · ');
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(stat(page, 'Timeout')).toHaveText('0');
+  await page.locator('#protocol').selectOption('sr');
+  await expect(page).toHaveURL(/p=sr/);
+  await expect(page).toHaveURL(/x=xa1/);
+  await expect(page.locator('#param-window')).toHaveValue('4');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(stat(page, 'Timeout')).toHaveText('1');
+  await expect(stat(page, 'Ritrasmessi')).toContainText('1');
+});
+
+test('Selective Repeat: con Wr = 1 quattro timeout, portando Wr a N uno solo', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/#v=16');
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('sr-finestra-receiver');
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(stat(page, 'Timeout')).toHaveText('4');
+  await page.locator('#param-receiverWindow').fill('4');
+  await expect(page).not.toHaveURL(/wr=/);
+  await expect(page).toHaveURL(/x=xd2/);
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#example-done')).toBeVisible({ timeout: 20_000 });
+  await expect(stat(page, 'Timeout')).toHaveText('1');
+  await expect(stat(page, 'Ritrasmessi')).toContainText('1');
 });

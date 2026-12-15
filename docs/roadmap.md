@@ -430,6 +430,22 @@ riscritti e numerati, esempio SR con la finestra del receiver, test degli scenar
 schede TCP con le figure, integrazione di SR, documentazione, giro completo (4 palette, EN, e2e);
 pausa per la revisione.
 
+**Passo 3 (15/12/2026): percorso TCP ed esempio della finestra del receiver.**
+
+- Gruppo TCP del menu Esempi nell'ordine delle tappe, titoli "TCP 1 · …" … "TCP 9 · …" (IT ed EN);
+  identificativi invariati. Il riquadro "Cosa osservare" va a capo dopo "Novità", "Parametro
+  nuovo" e "Già visto" (`white-space: pre-line`); un test controlla che "Già visto" citi solo
+  tappe precedenti.
+- **TCP 1** (`tcp-ack-cumulativo`, nuovo): N = 4, nessuna perdita casuale, eliminato l'ACK 200;
+  l'ACK 300 lo copre (3,8 s), nessun timeout. Il testo invita a scegliere Selective Repeat: stesso
+  guasto, timeout del frame 1 e ritrasmissione; la pausa (8 s) copre anche quel caso.
+- Testi riscritti perché ogni tappa usi solo ciò che è già stato spiegato: TCP 2 (RTO) introduce
+  gli ACK duplicati senza fast retransmit e rimanda a TCP 3 e 4; l'algoritmo di Karn passa a TCP 3.
+- **Selective Repeat: finestra del receiver Wr = 1 contro Wr = N** (`sr-finestra-receiver`,
+  ultimo del gruppo SR): k = 3, N = 4, Wr = 1, frame 2 eliminato. I frame 3…5 fuori finestra
+  ricevono ACK ≤1, ignorati; quattro timeout e ritrasmissione di 2…5. Portando Wr a 4 lo stesso
+  guasto costa un solo timeout. Pausa a 11,5 s, che copre entrambi i casi.
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

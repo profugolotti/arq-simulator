@@ -169,7 +169,7 @@ export const it = {
   'params.lossData': 'Perdita frame dati',
   'params.lossAck': 'Perdita ACK',
   'params.fixed': 'Fissato dal protocollo',
-  'params.resetNote': 'Protocollo, k, N e distanza fanno ripartire la simulazione.',
+  'params.resetNote': 'Protocollo, k, N, Wr e distanza fanno ripartire la simulazione.',
   'params.copyLink': 'Copia link scenario',
   'params.linkCopied': 'Link copiato',
   'warn.safe': 'Finestra sicura: con k = {k} il limite è N = {safe}.',
@@ -460,6 +460,9 @@ export const it = {
   'ex.sr-finestra-errata.title': 'Selective Repeat: finestra troppo grande',
   'ex.sr-finestra-errata.text':
     'k = 3 (seq 0…7) e N = 5, oltre il massimo sicuro 4. Il receiver accetta i frame 0…4 e sposta la finestra su 5 6 7 0 1, ma gli ACK vengono eliminati. Il sender ritrasmette il vecchio frame 0: per il receiver il seq 0 è dentro la finestra e lo tiene come se fosse il nuovo frame 8. Consegna errata.',
+  'ex.sr-finestra-receiver.title': 'Selective Repeat: finestra del receiver Wr = 1 contro Wr = N',
+  'ex.sr-finestra-receiver.text':
+    'Lo stesso guasto di “Selective Repeat: un frame perso”, ma con la finestra del receiver Wr = 1: il receiver accetta solo il frame che aspetta. Il frame 2 viene eliminato; 3, 4 e 5 arrivano fuori finestra: il receiver li scarta e risponde ACK ≤1 (cumulativo), che il sender ignora perché ha già l’ACK 1. Scadono i timer di 2, 3, 4 e 5, uno dopo l’altro, e i quattro frame ripartono: annota Timeout e Ritrasmessi. Poi porta Wr a 4 (= N) nel pannello Parametri: stesso guasto, 3, 4 e 5 vanno nel buffer e riparte solo il 2. In cambio, con Wr = 1 la regola N + Wr ≤ 2^k permette N fino a 7.',
   'ex.saw-jitter.title': 'Stop-and-Wait: ritardo variabile (jitter)',
   'ex.saw-jitter.text':
     'Nessun frame va perso, ma ogni viaggio dura un po’ di più o di meno (jitter ± 50 %). Il timeout (3,5 s) è poco più del tempo medio di andata e ritorno (3 s): l’ACK del frame 0 arriva tardi, il timer scade e il sender ritrasmette un frame già arrivato. Il receiver scarta il duplicato e ripete l’ACK, che il sender ignora. Guarda “Ritrasmessi già arrivati” e “Arrivati più volte”. TCP evita questo spreco adattando il timeout ai tempi misurati (RTO).',
@@ -504,18 +507,21 @@ export const it = {
     'Con una finestra di 3 segmenti elimina un segmento: i duplicati sono solo 2 e si aspetta l’RTO.',
   'ph.tcp.try3':
     'Attiva il jitter nel Canale avanzato e guarda SRTT, RTTVAR e RTO cambiare accanto al sender.',
-  'ex.tcp-fast-retransmit.title': 'TCP: fast retransmit',
+  'ex.tcp-ack-cumulativo.title': 'TCP 1 · Da Selective Repeat a TCP: l’ACK cumulativo',
+  'ex.tcp-ack-cumulativo.text':
+    'Novità: si contano i byte, non i frame; l’ACK indica il prossimo byte atteso e riscontra tutto ciò che lo precede.\nGià visto: Selective Repeat (receiver con buffer, finestra di N segmenti).\nSegmenti da 100 byte: il segmento 100 porta i byte 100…199 e la risposta è ACK 200, “aspetto il byte 200”. L’ACK 200 viene eliminato, ma il sender non ne soffre: l’ACK 300, che arriva subito dopo, riscontra anche il segmento 100. Nessun timeout, nessuna ritrasmissione. Poi scegli Selective Repeat nel menu del protocollo: stesso guasto, ma ogni ACK vale per un solo frame, il timer del frame 1 scade e il frame riparte. Timer e ACK duplicati di TCP arrivano nelle tappe 2–4.',
+  'ex.tcp-fast-retransmit.title': 'TCP 4 · Tre ACK duplicati: fast retransmit',
   'ex.tcp-fast-retransmit.text':
-    'Il segmento 200 viene eliminato. I segmenti 300, 400 e 500 arrivano e vanno nel buffer: a ognuno il receiver risponde ACK 200, il prossimo byte che aspetta (ACK duplicati: dup 1, 2, 3). Al terzo duplicato il sender ritrasmette il 200 subito, senza aspettare il timeout. Quando arriva, il buco è colmato e un solo ACK 800 riscontra tutto. Confronta con l’esempio Go-Back-N con lo stesso guasto.',
-  'ex.tcp-rto.title': 'TCP: pochi ACK duplicati, si aspetta l’RTO',
+    'Novità: al terzo ACK duplicato il sender ritrasmette subito, senza aspettare l’RTO.\nGià visto: TCP 2 (ACK duplicati e attesa dell’RTO).\nFinestra di 6 segmenti: il 200 viene eliminato. I segmenti 300, 400 e 500 arrivano e vanno nel buffer: a ognuno il receiver risponde ACK 200 (dup 1, 2, 3). Al terzo duplicato il sender ritrasmette il 200 senza aspettare il timeout. Quando arriva, il buco è colmato e un solo ACK 800 riscontra tutto. In TCP 2, con una finestra di 3 segmenti, i duplicati erano solo 2 e si doveva aspettare l’RTO; succede lo stesso quando si perde l’ultimo segmento di un trasferimento.',
+  'ex.tcp-rto.title': 'TCP 2 · Un segmento perso: si aspetta l’RTO',
   'ex.tcp-rto.text':
-    'Finestra di 3 segmenti: il 200 viene eliminato e dopo di lui partono solo il 300 e il 400. Arrivano quindi solo 2 ACK duplicati, uno meno della soglia: niente fast retransmit, il sender deve aspettare che scada il timer (RTO). Succede lo stesso quando si perde l’ultimo segmento di un trasferimento, che non ha nessun segmento dopo di sé. Al timeout l’RTO raddoppia (backoff) e l’ACK del segmento ritrasmesso non dà misure dell’RTT (algoritmo di Karn).',
-  'ex.tcp-jitter.title': 'TCP: l’RTO si adatta al ritardo variabile',
+    'Novità: un solo timer, sul segmento più vecchio non riscontrato; al timeout si ritrasmette solo quello e l’RTO raddoppia (backoff).\nGià visto: TCP 1 (ACK cumulativo).\nFinestra di 3 segmenti: il 200 viene eliminato, il 300 e il 400 arrivano e vanno nel buffer. A ognuno il receiver risponde ACK 200, il byte che ancora aspetta: un ACK uguale al precedente si dice duplicato (dup 1, 2). Il sender aspetta che il timer scada e ritrasmette solo il 200; quando arriva, un solo ACK 500 riscontra tutto. Con 3 duplicati il sender non aspetterebbe il timeout (TCP 4); come si calcola l’RTO lo mostra TCP 3.',
+  'ex.tcp-jitter.title': 'TCP 3 · L’RTO si adatta al ritardo variabile',
   'ex.tcp-jitter.text':
-    'Nessuna perdita, ma ogni viaggio dura un po’ di più o di meno (jitter ± 50 %). All’inizio vale l’RTO iniziale di 4 s, troppo breve: il timer scade e il sender ritrasmette un segmento già arrivato. Poi ogni ACK porta una misura dell’RTT: guarda accanto al sender SRTT (la media), RTTVAR (quanto varia) e RTO = SRTT + 4·RTTVAR, che resta sopra i tempi misurati. Per il resto del minuto non scade più nessun timer: confronta con l’esempio Stop-and-Wait con jitter, che ha un timeout fisso.',
-  'ex.tcp-riordino.title': 'TCP: riordino e fast retransmit inutile',
+    'Novità: l’RTO si calcola dalle misure dell’RTT.\nParametro nuovo: Jitter (Canale avanzato), qui ± 50 %.\nGià visto: TCP 2 (timer e backoff).\nNessuna perdita, ma ogni viaggio dura un po’ di più o di meno. All’inizio vale l’RTO iniziale di 4 s, troppo breve: il timer scade e il sender ritrasmette un segmento già arrivato. Poi ogni ACK porta una misura dell’RTT: accanto al sender SRTT (la media), RTTVAR (quanto varia) e RTO = SRTT + 4·RTTVAR, che resta sopra i tempi misurati. L’ACK di un segmento ritrasmesso non dà misure, perché non si sa a quale invio risponda (algoritmo di Karn). Per il resto del minuto non scade più nessun timer: confronta con l’esempio Stop-and-Wait con jitter, che ha un timeout fisso.',
+  'ex.tcp-riordino.title': 'TCP 5 · Il riordino inganna il fast retransmit',
   'ex.tcp-riordino.text':
-    'Nessuna perdita, ma il canale ritarda a caso il 30 % dei segmenti e degli ACK. Il segmento 300 è in ritardo: arrivano prima 400, 500 e 600, e i loro 3 ACK 300 duplicati fanno scattare la fast retransmit. Il 300 originale arriva comunque, quindi la ritrasmissione è inutile: il receiver la scarta. Per questo TCP aspetta 3 duplicati e non 1: un piccolo riordino non deve bastare.',
+    'Novità: un ACK duplicato non vuol dire per forza che un segmento è perso.\nParametro nuovo: Riordino (Canale avanzato), qui il 30 % dei segmenti e degli ACK.\nGià visto: TCP 4 (fast retransmit).\nNessuna perdita, ma il segmento 300 è in ritardo: arrivano prima 400, 500 e 600, e i loro 3 ACK 300 duplicati fanno scattare la fast retransmit. Il 300 originale arriva comunque, quindi la ritrasmissione è inutile: il receiver la scarta. Per questo TCP aspetta 3 duplicati e non 1: un piccolo riordino non deve bastare.',
   'dg.header.tcp':
     '{protocol} · MSS = {mss} byte · N = {n} · a = {a} · RTO iniziale {to} s · perdita dati {ld} · perdita ACK {la}',
   'view.cwnd': 'cwnd',
@@ -572,18 +578,18 @@ export const it = {
   'stats.windowAvg': 'Finestra media',
   'stats.windowAvg.tip':
     'Media nel tempo della finestra del sender, min(N, rwnd): con l’applicazione lenta N / (1 + 2a) non vale più.',
-  'ex.tcp-slow-start.title': 'TCP Tahoe: slow start e congestion avoidance',
+  'ex.tcp-slow-start.title': 'TCP 7 · Congestione: slow start e congestion avoidance',
   'ex.tcp-slow-start.text':
-    'Guarda la vista cwnd. All’inizio cwnd = 1 e cresce di 1 a ogni ACK nuovo, quindi raddoppia a ogni RTT: è lo slow start. La prima volta si ferma al buffer del receiver (10 segmenti, il valore iniziale di ssthresh). Il collo di bottiglia tiene in coda al più 3 segmenti: quando ne arrivano troppi, uno viene scartato (Scartati dal buffer) e tornano 3 ACK duplicati. Tahoe pone ssthresh = cwnd/2 e riparte da cwnd = 1: slow start fino a ssthresh, poi la crescita diventa lineare, circa 1 segmento per RTT (congestion avoidance), fino alla perdita successiva.',
-  'ex.tcp-dente-di-sega.title': 'TCP Reno: il dente di sega',
+    'Novità: la finestra di congestione cwnd e la soglia ssthresh; la variante Tahoe.\nParametri nuovi: Controllo di congestione (qui Tahoe) e Buffer del collo di bottiglia (qui 3 segmenti).\nGià visto: TCP 4 (3 ACK duplicati), TCP 6 (finestra del receiver).\nGuarda la vista cwnd. All’inizio cwnd = 1 e cresce di 1 a ogni ACK nuovo, quindi raddoppia a ogni RTT: è lo slow start. La prima volta si ferma al buffer del receiver (10 segmenti, il valore iniziale di ssthresh). Quando nella coda del collo di bottiglia arrivano troppi segmenti, uno viene scartato (Scartati dal buffer) e tornano 3 ACK duplicati. Tahoe pone ssthresh = cwnd/2 e riparte da cwnd = 1: slow start fino a ssthresh, poi la crescita diventa lineare, circa 1 segmento per RTT (congestion avoidance), fino alla perdita successiva.',
+  'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno e il dente di sega',
   'ex.tcp-dente-di-sega.text':
-    'Due minuti con Reno e un collo di bottiglia che tiene in coda 4 segmenti. Ogni volta che la coda si riempie un segmento viene scartato e arrivano 3 ACK duplicati: Reno pone ssthresh = cwnd/2, ritrasmette (fast retransmit) e passa in fast recovery con cwnd = ssthresh + 3; al primo ACK nuovo cwnd scende a ssthresh, senza tornare a 1. Poi cresce di nuovo lineare fino a riempire la coda: è il dente di sega (incremento additivo, decremento moltiplicativo). Nessun timeout. Prova Tahoe nel menu Controllo di congestione e confronta cwnd media e Utilizzo misurato.',
-  'ex.tcp-tahoe-reno.title': 'TCP: Tahoe contro Reno, stessa perdita',
+    'Novità: la fast recovery; dopo 3 ACK duplicati cwnd si dimezza invece di tornare a 1.\nParametro nuovo: Reno nel menu Controllo di congestione; collo di bottiglia di 4 segmenti.\nGià visto: TCP 7 (slow start, congestion avoidance, Tahoe).\nDue minuti con Reno. Ogni volta che la coda si riempie un segmento viene scartato e arrivano 3 ACK duplicati: Reno pone ssthresh = cwnd/2, ritrasmette (fast retransmit) e passa in fast recovery con cwnd = ssthresh + 3; al primo ACK nuovo cwnd scende a ssthresh, senza tornare a 1. Poi cresce di nuovo lineare fino a riempire la coda: è il dente di sega (incremento additivo, decremento moltiplicativo). Nessun timeout. Prova Tahoe nel menu Controllo di congestione e confronta cwnd media e Utilizzo misurato.',
+  'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe contro Reno, stessa perdita',
   'ex.tcp-tahoe-reno.text':
-    'Nessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',
-  'ex.tcp-finestra-zero.title': 'TCP: applicazione lenta e finestra zero',
+    'Novità: il confronto diretto fra ripartire da 1 e dimezzare cwnd.\nGià visto: TCP 7 (Tahoe), TCP 8 (Reno).\nNessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',
+  'ex.tcp-finestra-zero.title': 'TCP 6 · Controllo di flusso: la finestra zero',
   'ex.tcp-finestra-zero.text':
-    'Buffer del receiver di 4 segmenti; l’applicazione legge un segmento ogni 2 s. I segmenti ricevuti e non ancora letti riempiono il buffer: rwnd scende fino a 0 e l’ACK 400 w0 ferma il sender. Quando l’applicazione legge, il receiver annuncia che la finestra si è riaperta (ACK 400 w100), ma questo ACK viene eliminato: il sender aspetta, e il receiver anche. Il persist timer del sender scade e manda una sonda, il segmento 400: il receiver ora ha posto, lo accetta e l’ACK riapre la finestra. Senza persist timer i due aspetterebbero per sempre.',
+    'Novità: in ogni ACK il receiver annuncia il posto libero nel buffer (rwnd); con rwnd = 0 il sender si ferma e parte il persist timer.\nParametro nuovo: Lettura dell’applicazione, qui un segmento ogni 2 s.\nGià visto: TCP 1 (ACK cumulativo), TCP 2 (timer).\nBuffer del receiver di 4 segmenti. I segmenti ricevuti e non ancora letti lo riempiono: rwnd scende fino a 0 e l’ACK 400 w0 ferma il sender. Quando l’applicazione legge, il receiver annuncia che la finestra si è riaperta (ACK 400 w100), ma questo ACK viene eliminato: il sender aspetta, e il receiver anche. Il persist timer del sender scade e manda una sonda, il segmento 400: il receiver ora ha posto, lo accetta e l’ACK riapre la finestra. Senza persist timer i due aspetterebbero per sempre.',
   'ph.cc.title': 'Controllo di flusso e di congestione',
   'ph.tcp.flow':
     'Controllo di flusso: in ogni ACK il receiver annuncia quanto posto libero ha nel buffer (rwnd, la finestra di ricezione), così il sender non lo riempie più in fretta di quanto l’applicazione legga. Con rwnd = 0 il sender si ferma; il persist timer manda ogni tanto una sonda, perché l’ACK che riapre la finestra potrebbe perdersi.',

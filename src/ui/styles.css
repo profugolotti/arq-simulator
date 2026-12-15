@@ -1532,6 +1532,8 @@ input[type='checkbox'] {
 .example-note p:not(.example-kicker) {
   margin: 0;
   max-width: 75ch;
+  /* gli esempi TCP aprono con le righe "Novità", "Parametro nuovo", "Già visto" */
+  white-space: pre-line;
   font-size: 0.875rem;
   line-height: 1.5;
 }
