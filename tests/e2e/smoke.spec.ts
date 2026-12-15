@@ -39,8 +39,8 @@ test('si carica e la simulazione avanza con Avvia / Pausa', async ({ page }) => 
 
 test("metriche: U teorico dalla formula, utilizzo misurato dopo l'avvio", async ({ page }) => {
   await page.goto('/#p=gbn&k=3&n=7&v=4');
-  // a ≈ 5,6: U = 7 / (1 + 2a) ≈ 58 %
-  await expect(stat(page, 'U teorico')).toHaveText('58 %N / (1 + 2a)');
+  // a ≈ 5,6: U = Ws / (1 + 2a) = 7 / (1 + 2a) ≈ 58 %
+  await expect(stat(page, 'U teorico')).toHaveText('58 %Ws / (1 + 2a)');
   await expect(stat(page, 'Utilizzo misurato')).toHaveText('—');
   await page.getByRole('button', { name: 'Avvia' }).click();
   await expect(stat(page, 'Utilizzo misurato')).toHaveText(/^\d+(,\d)? %$/);
@@ -284,7 +284,7 @@ test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page 
   const gbn = dialog.getByRole('tab', { name: 'Go-Back-N' });
   await expect(gbn).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByRole('tabpanel')).toContainText('torna indietro di N');
-  await expect(dialog.getByRole('tabpanel')).toContainText('N = 4, quindi U');
+  await expect(dialog.getByRole('tabpanel')).toContainText('Ws = 4, quindi U');
   expect((await new AxeBuilder({ page }).include('#protocol-help').analyze()).violations).toEqual(
     [],
   );
@@ -472,7 +472,7 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   expect(text).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
   expect(text).not.toContain('var(--');
   expect(text).toContain('#F4F1EA');
-  expect(text).toContain('Go-Back-N · k = 3 · N = 4');
+  expect(text).toContain('Go-Back-N · k = 3 · Ws = 4 · Wr = 1');
 
   await page.getByRole('tab', { name: 'Finestre' }).click();
   await expect(page.locator('#stage-host svg')).toBeVisible();
@@ -554,6 +554,12 @@ test('TCP: 32 bit fissi, RTO iniziale, variabili in byte e niente avviso sulla f
   page,
 }) => {
   await page.goto('/#p=gbn&k=3&n=4&v=0.5');
+  // Go-Back-N: Wr fisso a 1, con la spiegazione
+  await expect(page.locator('#param-receiverWindow')).toBeDisabled();
+  await expect(page.locator('output[for=param-receiverWindow]')).toHaveText('1');
+  await expect(page.locator('label[for=param-receiverWindow]')).toContainText(
+    'Finestra del receiver Wr',
+  );
   // con dei frame Go-Back-N in volo: quelli TCP non devono riusarne il disegno
   await page.getByRole('button', { name: 'Avvia' }).click();
   await expect(page.locator('.flight.f-data').first()).toBeAttached();
@@ -564,9 +570,9 @@ test('TCP: 32 bit fissi, RTO iniziale, variabili in byte e niente avviso sulla f
   await expect(page.locator('#param-seqBits')).toBeDisabled();
   await expect(page.locator('output[for=param-seqBits]')).toHaveText('32');
   await expect(page.locator('label[for=param-timeout]')).toContainText('RTO iniziale');
-  await expect(page.locator('label[for=param-window]')).toContainText(
-    'Buffer del receiver (segmenti)',
-  );
+  await expect(page.locator('label[for=param-window]')).toContainText('Finestra del receiver Wr');
+  // in TCP Wr è il parametro della finestra: il cursore a parte sparisce
+  await expect(page.locator('#param-receiverWindow')).toBeHidden();
   await expect(page.locator('#warning')).toBeHidden();
   await expect(page.locator('#sender-info')).toContainText('snd_una 0');
   await expect(page.locator('#receiver-info')).toContainText('rcv_nxt 0');
@@ -658,7 +664,9 @@ test('TCP 1: l’ACK cumulativo copre l’ACK perso; con Selective Repeat lo ste
   await expect(stat(page, 'Ritrasmessi')).toContainText('1');
 });
 
-test('Selective Repeat: con Wr = 1 quattro timeout, portando Wr a N uno solo', async ({ page }) => {
+test('Selective Repeat: con Wr = 1 quattro timeout, portando Wr a Ws uno solo', async ({
+  page,
+}) => {
   test.setTimeout(60_000);
   await page.goto('/#v=16');
   await page.getByRole('combobox', { name: 'Esempi' }).selectOption('sr-finestra-receiver');

@@ -1,5 +1,6 @@
 /**
- * Vista "cwnd": cwnd e ssthresh nel tempo, rwnd tratteggiata, timeout e fast retransmit segnati,
+ * Vista "cwnd": cwnd e ssthresh nel tempo, rwnd tratteggiata, timeout, fast retransmit e ACK
+ * parziali di NewReno segnati,
  * fasi del controllo di congestione come fasce colorate. Il modello raccoglie gli eventi 'flow'
  * della simulazione; il disegno usa gli stessi strumenti del diagramma (colori della palette come
  * variabili CSS nella pagina, valori espliciti nel file esportato).
@@ -21,7 +22,8 @@ export interface CwndPoint {
 
 export interface CwndMark {
   t: Time;
-  kind: 'timeout' | 'fastRetransmit';
+  /** partialAck: NewReno, ACK parziale in fast recovery, il buco successivo riparte subito. */
+  kind: 'timeout' | 'fastRetransmit' | 'partialAck';
   /** cwnd prima della reazione alla perdita: il segno sta sulla curva. */
   cwnd: number;
 }
@@ -31,6 +33,12 @@ export interface PhaseBand {
   to: Time;
   phase: CongestionPhase;
 }
+
+const MARK_OF: Partial<Record<string, CwndMark['kind']>> = {
+  'sender.timeout': 'timeout',
+  'sender.fastRetransmit': 'fastRetransmit',
+  'sender.partialAck': 'partialAck',
+};
 
 /** Storia di cwnd, ssthresh e rwnd: solo dati, nessun accesso al DOM. */
 export class CwndModel {
@@ -55,12 +63,7 @@ export class CwndModel {
         phase: f.phase,
       });
     } else if (e.type === 'trace') {
-      const kind =
-        e.code === 'sender.timeout'
-          ? 'timeout'
-          : e.code === 'sender.fastRetransmit'
-            ? 'fastRetransmit'
-            : undefined;
+      const kind = MARK_OF[e.code];
       const last = this.points.at(-1);
       if (kind && last) this.marks.push({ t: e.t, kind, cwnd: last.cwnd });
     }
@@ -113,6 +116,8 @@ function timeAverage<T extends { t: Time }>(
 export interface CwndContext {
   t: Tr;
   lang: Lang;
+  /** NewReno: la legenda spiega anche il segno dell'ACK parziale. */
+  partialAck?: boolean;
 }
 
 /** Passo "rotondo" perché fra 0 e `span` ci siano al più `max` tacche. */
@@ -156,6 +161,7 @@ function drawChart(
   width: number,
   height: number,
   ctx: CwndContext,
+  family: string,
 ): void {
   const { t } = ctx;
   const w = width - PAD.left - PAD.right;
@@ -235,7 +241,7 @@ function drawChart(
   line((p) => p.ssthresh, { stroke: d.c('ack'), 'stroke-width': 2 });
   line((p) => p.cwnd, { stroke: d.c('data'), 'stroke-width': 2.5 });
 
-  // perdite: ✕ per il timeout, ▲ per la fast retransmit
+  // perdite: ✕ per il timeout, ▲ per la fast retransmit, △ per l'ACK parziale di NewReno
   for (const m of model.marks) {
     if (m.t > now) continue;
     const cx = x(m.t);
@@ -255,16 +261,41 @@ function drawChart(
         'path',
         g,
         { d: `M${cx} ${cy - 8} L${cx + 7} ${cy + 5} L${cx - 7} ${cy + 5} Z` },
-        { fill: d.c('ack'), stroke: d.c('ackBorder'), 'stroke-width': 1.5 },
+        triangle(d, m.kind),
       );
     }
   }
 
-  drawLegend(d, g, PAD.left, ctx);
+  drawLegend(d, g, PAD.left, ctx, family);
+}
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+
+/** Larghezza di un'etichetta nel carattere dato; stima per eccesso dove il canvas non c'è. */
+function labelWidth(label: string, size: number, family: string): number {
+  if (measurer === undefined) {
+    try {
+      measurer = document.createElement('canvas').getContext('2d');
+    } catch {
+      measurer = null;
+    }
+  }
+  if (!measurer) return label.length * size * 0.65;
+  measurer.font = `${size}px ${family}`;
+  return measurer.measureText(label).width;
+}
+
+/** Triangolo pieno (fast retransmit) o vuoto (ACK parziale): stesso bordo, stessa forma. */
+function triangle(d: Draw, kind: 'fastRetransmit' | 'partialAck'): Record<string, string | number> {
+  return {
+    fill: d.c(kind === 'fastRetransmit' ? 'ack' : 'surface'),
+    stroke: d.c('ackBorder'),
+    'stroke-width': kind === 'fastRetransmit' ? 1.5 : 2,
+  };
 }
 
 /** Legenda in alto: curve e segni sulla prima riga, fasi sulla seconda. */
-function drawLegend(d: Draw, g: Element, x0: number, ctx: CwndContext): void {
+function drawLegend(d: Draw, g: Element, x0: number, ctx: CwndContext, family: string): void {
   const { t } = ctx;
   const row1 = 18;
   const row2 = 42;
@@ -272,7 +303,8 @@ function drawLegend(d: Draw, g: Element, x0: number, ctx: CwndContext): void {
   const item = (draw: (cx: number, cy: number) => void, label: string, y: number) => {
     draw(x, y - 4);
     d.text(g, x + 26, y, label, 'start', { 'font-size': 12 });
-    x += 48 + label.length * 7;
+    // simbolo (20) + spazio (6) + testo misurato + 22 di distacco dalla voce successiva
+    x += 26 + Math.ceil(labelWidth(label, 12, family)) + 22;
   };
   const seg = (paint: Record<string, string | number>) => (cx: number, cy: number) =>
     d.el('path', g, { d: `M${cx} ${cy} H${cx + 20}` }, { fill: 'none', ...paint });
@@ -292,17 +324,15 @@ function drawLegend(d: Draw, g: Element, x0: number, ctx: CwndContext): void {
     t('cw.timeout'),
     row1,
   );
-  item(
-    (cx, cy) =>
-      d.el(
-        'path',
-        g,
-        { d: `M${cx + 10} ${cy - 7} L${cx + 17} ${cy + 6} L${cx + 3} ${cy + 6} Z` },
-        { fill: d.c('ack'), stroke: d.c('ackBorder'), 'stroke-width': 1.5 },
-      ),
-    t('cw.fastRetransmit'),
-    row1,
-  );
+  const tri = (kind: 'fastRetransmit' | 'partialAck') => (cx: number, cy: number) =>
+    d.el(
+      'path',
+      g,
+      { d: `M${cx + 10} ${cy - 7} L${cx + 17} ${cy + 6} L${cx + 3} ${cy + 6} Z` },
+      triangle(d, kind),
+    );
+  item(tri('fastRetransmit'), t('cw.fastRetransmit'), row1);
+  if (ctx.partialAck) item(tri('partialAck'), t('cw.partialAck'), row1);
   x = x0;
   for (const ph of PHASES) {
     item(
@@ -330,6 +360,8 @@ export class CwndView {
     this.svg.classList.add('cwnd-svg');
     this.svg.setAttribute('role', 'img');
     host.append(this.svg);
+    // la legenda misura le etichette: quando arriva il carattere della pagina va rifatta
+    void document.fonts?.ready.then(() => this.reset());
   }
 
   reset(): void {
@@ -339,7 +371,7 @@ export class CwndView {
   render(model: CwndModel, now: Time, ctx: CwndContext, height: number): void {
     const width = Math.max(320, this.host.clientWidth);
     // il disegno cambia con i punti, con il tempo (a passi di 1/10 di secondo) e con la lingua
-    const key = `${width}|${model.points.length}|${model.marks.length}|${Math.round(now / 100)}|${ctx.lang}`;
+    const key = `${width}|${model.points.length}|${model.marks.length}|${Math.round(now / 100)}|${ctx.lang}|${ctx.partialAck ?? false}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
     this.svg.setAttribute('width', String(width));
@@ -347,7 +379,16 @@ export class CwndView {
     this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     this.svg.setAttribute('aria-label', ctx.t('cw.label'));
     this.svg.replaceChildren();
-    drawChart(this.draw, this.svg, model, now, width, height, ctx);
+    drawChart(
+      this.draw,
+      this.svg,
+      model,
+      now,
+      width,
+      height,
+      ctx,
+      getComputedStyle(this.svg).fontFamily,
+    );
   }
 }
 
@@ -382,6 +423,6 @@ export function exportCwnd(
     ),
   );
   const body = d.el('g', svg, { transform: `translate(0 ${top})` });
-  drawChart(d, body, model, now, width, chart, ctx);
+  drawChart(d, body, model, now, width, chart, ctx, 'sans-serif');
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(svg);
 }

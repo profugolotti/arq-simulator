@@ -27,9 +27,18 @@ passo-passo e test deterministici vengono di conseguenza.
 
 Il sender numera i messaggi con un indice assoluto (0, 1, 2, …) ma trasmette `seq = abs mod 2^k`.
 Il receiver interpreta `seq` rispetto alla propria finestra (`findAbs`). Con finestre oltre il
-limite (GBN: N ≤ 2^k − 1, SR: N ≤ 2^(k−1)) il receiver può confondere un frame vecchio con uno
+limite (GBN: Ws ≤ 2^k − 1, SR: Ws + Wr ≤ 2^k) il receiver può confondere un frame vecchio con uno
 nuovo. Il livello applicativo se ne accorge confrontando il payload con quello atteso e genera
 un evento `delivered` con `correct: false`.
+
+**Nomi delle finestre (F7).** Nei testi per l'utente e nella documentazione la finestra del
+sender è **Ws** e quella del receiver **Wr**, in tutti i protocolli; cwnd e rwnd restano i nomi
+di TCP. Nel codice i nomi non cambiano: `config.window` è Ws per Stop-and-Wait (fisso a 1),
+Go-Back-N e Selective Repeat, ed è Wr per TCP (il buffer del receiver; il sender usa
+Ws = rwnd, o min(cwnd, rwnd) con il controllo di congestione); `config.receiverWindow` è Wr di SR
+(assente = uguale a Ws). `fixedReceiverWindow` nel descrittore (1 per Stop-and-Wait e Go-Back-N)
+serve solo al pannello dei parametri, che mostra Wr fisso. Le chiavi dei link restano `n=` e
+`wr=`.
 
 ## TCP (F5a)
 
@@ -40,9 +49,9 @@ un evento `delivered` con `correct: false`.
   interpreta i numeri con la distanza con segno modulo 2^32 (come i confronti di TCP), non con
   `findAbs`; la `column` resta l'indice del segmento, solo per il disegno. 2^32 non è multiplo di
   100: per questo la distanza va presa con segno prima di dividere per la MSS.
-- **Finestra**: N segmenti fissi, al più 64 (`maxWindow` del descrittore). `isWrapRisk` è sempre
+- **Finestra**: `config.window` = Wr segmenti fissi (il buffer del receiver), al più 64 (`maxWindow` del descrittore). `isWrapRisk` è sempre
   falso per TCP: con 32 bit i numeri fanno il giro solo dopo 4 GB.
-- **Receiver**: buffer dei segmenti fuori ordine entro N; a ogni segmento risponde subito con
+- **Receiver**: buffer dei segmenti fuori ordine entro Wr; a ogni segmento risponde subito con
   l'ACK di rcv_nxt. Se è uguale al precedente l'ACK è duplicato e porta `dupCount` (1, 2, 3…),
   le ripetizioni consecutive contate dal receiver: è il "dup n" disegnato sulla pastiglia. La
   colonna dell'ACK è quella del segmento che l'ha provocato.
@@ -56,9 +65,10 @@ un evento `delivered` con `correct: false`.
 - **Backoff**: a ogni timeout l'RTO raddoppia fino a `RTO_MAX` = 60 s; torna quello calcolato
   quando un ACK fa avanzare snd_una.
 - **Fast retransmit** al terzo ACK duplicato (`DUP_ACK_THRESHOLD`); la fast recovery c'è solo
-  con Reno (F5b).
+  con Reno e NewReno (F5b, F7).
   Dopo una ritrasmissione di snd_una (fast retransmit o timeout) i duplicati non ritrasmettono più
-  finché un ACK nuovo non fa avanzare snd_una (la "recover" di NewReno). Il conteggio dei duplicati
+  finché un ACK nuovo non fa avanzare snd_una (una forma ridotta della "recover" di NewReno, vedi
+  sotto). Il conteggio dei duplicati
   non si azzera al timeout, così coincide con il "dup n" del receiver.
 - **Interfaccia**: `formatEvent` e `DiagramContext` ricevono la MSS e scrivono finestre e
   snd_una in byte; i numeri nelle caselle e nei frame dati sono verticali; con TCP la distanza
@@ -70,20 +80,26 @@ un evento `delivered` con `correct: false`.
 Senza i parametri nuovi (`congestion`, `readRate`, `bottleneckBuffer`) TCP si comporta come in
 F5a: i link e i file di riferimento di `replay.test.ts` si ripetono identici.
 
-- **cwnd** (`congestion`: `'tahoe' | 'reno'`), in segmenti con frazioni, come nel Kurose:
+- **cwnd** (`congestion`: `'tahoe' | 'reno' | 'newreno'`), in segmenti con frazioni, come nel Kurose:
   parte da 1, ssthresh iniziale = buffer del receiver. Slow start +1 per ACK nuovo, congestion
   avoidance +1/cwnd. A ogni perdita ssthresh = max(cwnd/2, `SSTHRESH_MIN` = 2). Tahoe: cwnd = 1 e
   slow start. Reno: al terzo duplicato cwnd = ssthresh + 3 e fast recovery (+1 per duplicato, a
   ssthresh al primo ACK nuovo); al timeout come Tahoe. Al timeout si ritrasmette solo snd_una:
   con il collo di bottiglia lo slow start può perdere più segmenti di fila, e ogni buco dopo il
-  primo costa un timeout (NewReno e SACK in F6).
-- **rwnd**: il receiver conserva anche i segmenti in ordine non ancora letti; rwnd = readPtr + N −
+  primo costa un timeout con Reno (SACK rinviato).
+- **NewReno** (F7, RFC 6582): alla fast retransmit `recover` = snd_nxt (indice esclusivo). In
+  fast recovery un ACK nuovo che non arriva a `recover` è parziale (`sender.partialAck`): cwnd scende di quanto
+  riscontrato e sale di 1, il nuovo snd_una si ritrasmette subito, il timer riparte
+  ("Slow-but-Steady") e si resta in fast recovery; l'ACK che copre `recover` la chiude come in
+  Reno. Dopo un timeout `recover` non si aggiorna. Con una sola perdita NewReno e Reno inviano gli
+  stessi segmenti negli stessi istanti (un test lo controlla).
+- **rwnd**: il receiver conserva anche i segmenti in ordine non ancora letti; rwnd = readPtr + Wr −
   rcv_nxt (il bordo destro non arretra mai) e viaggia in `Frame.window`, in byte. Un ACK con lo
   stesso numero ma un'altra finestra non è un duplicato. La lettura dell'applicazione è un orologio
   della `Simulation` (`readRate`, segmenti al secondo; `setReadRate`), che chiama
   `ReceiverProtocol.read()`: con la finestra passata da 0 a più di 0 il receiver invia un ACK di
   aggiornamento (`windowUpdate`).
-- **Finestra effettiva** = min(⌊cwnd⌋, rwnd), oppure min(N, rwnd) senza controllo di congestione.
+- **Finestra effettiva** = min(⌊cwnd⌋, rwnd), oppure rwnd (al più Wr) senza controllo di congestione.
   `SenderView.flow` (`FlowView`) la espone con cwnd, ssthresh, fase e persist; la `Simulation`
   emette un evento `flow` quando cambia.
 - **Persist timer** (`TimerKind` `'persist'`): con rwnd = 0 e nulla in volo parte con l'RTO e
@@ -95,9 +111,10 @@ F5a: i link e i file di riferimento di `replay.test.ts` si ripetono identici.
   coda è scartato subito (`Flight.overflow`): non occupa la linea, non usa il generatore casuale né
   le regole di guasto, e nelle statistiche conta in `overflow`, non in `lost`.
 - **Interfaccia**: `CwndModel` (`src/ui/cwnd-chart.ts`, senza DOM) ricava dagli eventi `flow` e
-  `trace` la storia di cwnd, ssthresh e rwnd, le fasi e i segni di timeout e fast retransmit;
+  `trace` la storia di cwnd, ssthresh e rwnd, le fasi e i segni di timeout, fast retransmit e ACK
+  parziale (quest'ultimo in legenda solo con NewReno, `CwndContext.partialAck`);
   `CwndView` la disegna nella vista "cwnd" e `exportCwnd` la scrive in SVG. Le statistiche
-  sostituiscono "U teorico" con la media nel tempo di cwnd (Tahoe, Reno) o di min(N, rwnd)
+  sostituiscono "U teorico" con la media nel tempo di cwnd (Tahoe, Reno, NewReno) o di rwnd
   (lettura lenta). Nella vista Finestre gli ACK di TCP sono pastiglie verticali (`ackLayoutOf`,
   `markerHeight`) e le variabili delle stazioni stanno in un riquadro (`TCP_GUTTER`).
 
@@ -161,11 +178,20 @@ del canale avanzato (gruppo a parte nel menu) usano invece un seme scelto perch�
 compaia presto; i test controllano che avvenga.
 `tests/unit/examples.test.ts` verifica che ogni esempio mostri ciò che promette.
 
-Il gruppo TCP è un percorso a tappe (F6): titoli "TCP 1 · …" … "TCP 9 · …" nell'ordine del menu,
+Il gruppo TCP è un percorso a tappe (F6): titoli "TCP 1 · …" … "TCP 10 · …" nell'ordine del menu,
 testi che si aprono con "Novità", "Parametro nuovo" e "Già visto" (solo tappe precedenti; un test
 lo controlla). `TRY_EXAMPLES` dà i "Prova tu" di ogni scheda della spiegazione (`HelpTab`): TCP
-ha due schede, `tcp` con le tappe 1–5 e `tcpcc` con le 6–9; la guida si apre sulla seconda se
+ha due schede, `tcp` con le tappe 1–5 e `tcpcc` con le 6–10; la guida si apre sulla seconda se
 sono attivi il controllo di congestione o la lettura lenta (`initialTab`).
+
+**Modalità lezione (F7).** Un esempio può avere `questions`: per ciascuna l'istante virtuale, il
+numero di risposte, quella giusta e l'eventuale variante `when` (chiavi del link sostituite, per
+esempio `cc=n` in TCP 10). Testi in `q.<esempio>.<n>`, `.a1`…, `.why`. `src/ui/lesson.ts`, senza
+DOM, sceglie le domande che valgono per la corsa confrontando la firma di parametri e azioni
+(`signature`): ogni cambiamento le sospende. `app.ts` ferma il tempo all'istante della domanda e
+non lo fa avanzare (Avvia, spazio, passo) finché non si risponde. Il link porta `dom=1`; gli
+esempi senza domande la ignorano. `tests/unit/lesson.test.ts` esegue ogni corsa e controlla che la
+domanda non cada su un evento e che la risposta giusta accada dopo, prima della domanda successiva.
 
 ## Eventi
 

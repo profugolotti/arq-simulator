@@ -89,8 +89,8 @@ interface ParamDef {
   info?: { label: MessageKey; tip: MessageKey; open: (app: App) => void };
   /** Controlli della sezione richiudibile "Canale avanzato". */
   advanced?: boolean;
-  /** Visibile solo con questo protocollo (TCP: flusso e congestione, F5b; SR: finestra del receiver). */
-  only?: ProtocolId;
+  /** Visibile solo con questi protocolli (TCP: flusso e congestione, F5b; Wr: tutti tranne TCP). */
+  only?: readonly ProtocolId[];
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
@@ -104,6 +104,9 @@ const oneDecimal = (v: number, lang: Lang) =>
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
 /** SR: finestra del receiver W_r se minore di N, altrimenti undefined (vale N). */
 const receiverWindowOf = (c: SimConfig): number | undefined => normalizeConfig(c).receiverWindow;
+/** Finestra del receiver Wr per SAW, GBN e SR: fissa a 1, scelta (SR) oppure uguale a Ws. */
+const wrOf = (c: SimConfig): number =>
+  protocols[c.protocol].fixedReceiverWindow ?? receiverWindowOf(c) ?? c.window;
 /** TCP con un controllo di congestione (Tahoe, Reno, NewReno): c'è una cwnd da mostrare. */
 const hasCc = (c: SimConfig) => isTcp(c) && (c.congestion ?? 'none') !== 'none';
 
@@ -209,19 +212,24 @@ const PARAMS: ParamDef[] = [
   {
     id: 'receiverWindow',
     label: 'params.receiverWindow',
-    tip: 'params.receiverWindow.tip',
+    // Stop-and-Wait e Go-Back-N: Wr = 1 fisso, con la sua spiegazione
+    tip: (c) =>
+      protocols[c.protocol].fixedReceiverWindow !== undefined
+        ? `params.receiverWindow.tip.${c.protocol === 'saw' ? 'saw' : 'gbn'}`
+        : 'params.receiverWindow.tip',
     help: 'params.receiverWindow.help',
     min: 1,
-    max: (c) => c.window,
+    max: (c) => protocols[c.protocol].fixedReceiverWindow ?? c.window,
     step: 1,
-    get: (c) => receiverWindowOf(c) ?? c.window,
+    get: wrOf,
     set: (c, v) => {
       if (v >= c.window) delete c.receiverWindow;
       else c.receiverWindow = v;
     },
     show: (v) => String(v),
     restart: true,
-    only: 'sr',
+    only: ['saw', 'gbn', 'sr'],
+    fixed: (c) => protocols[c.protocol].fixedReceiverWindow !== undefined,
     helpParams: (c) => ({ m: 2 ** c.seqBits, safe: Math.max(0, 2 ** c.seqBits - c.window) }),
   },
   {
@@ -280,7 +288,7 @@ const PARAMS: ParamDef[] = [
     },
     show: (v, lang) => readRateText(READ_RATES[v], lang),
     restart: false,
-    only: 'tcp',
+    only: ['tcp'],
   },
   {
     id: 'bottleneck',
@@ -301,7 +309,7 @@ const PARAMS: ParamDef[] = [
     },
     show: (v, lang) => bottleneckText(BOTTLENECK[v], lang),
     restart: false,
-    only: 'tcp',
+    only: ['tcp'],
     helpParams: (c) => ({ k: c.channel.bottleneckBuffer ?? '∞' }),
   },
   {
@@ -885,7 +893,7 @@ export class App {
       this.cwndView.render(
         this.cwnd,
         now,
-        { t: (k, p) => this.t(k, p), lang: this.ui.lang },
+        { t: (k, p) => this.t(k, p), lang: this.ui.lang, partialAck: this.isNewReno() },
         G.height,
       );
     } else {
@@ -1011,7 +1019,12 @@ export class App {
     const c = this.sim.config;
     const mss = this.mss();
     if (mss === undefined)
-      return this.t('stage.window', { n: c.window, k: c.seqBits, max: 2 ** c.seqBits - 1 });
+      return this.t('stage.window', {
+        n: c.window,
+        wr: wrOf(c),
+        k: c.seqBits,
+        max: 2 ** c.seqBits - 1,
+      });
     const flow = snap.sender.flow;
     if (flow?.cwnd !== undefined)
       return this.t('stage.window.cc', {
@@ -1059,6 +1072,11 @@ export class App {
       vertical: this.mss() !== undefined,
       window: this.sim.config.readRate !== undefined,
     });
+  }
+
+  /** NewReno in uso: il grafico di cwnd spiega in legenda il segno dell'ACK parziale. */
+  private isNewReno(): boolean {
+    return this.sim.config.congestion === 'newreno';
   }
 
   private diagramContext(): DiagramContext {
@@ -1145,6 +1163,7 @@ export class App {
         k: c.seqBits,
         mss: this.mss(),
         n: c.window,
+        wr: wrOf(c),
         a: oneDecimal(distanceOf(c.channel), lang),
         to: formatSeconds(c.timeout, lang, 1),
         ld: formatPercent(c.channel.lossData, lang),
@@ -1201,7 +1220,7 @@ export class App {
     const text = exportCwnd(
       this.cwnd,
       now,
-      { t: (k, p) => this.t(k, p), lang },
+      { t: (k, p) => this.t(k, p), lang, partialAck: this.isNewReno() },
       palettes[this.ui.palette],
       header,
     );
@@ -1232,7 +1251,7 @@ export class App {
       {
         key: 'stats.theory',
         value: formatPercent(theoreticalUtilization(c.window, a), lang),
-        sub: 'N / (1 + 2a)',
+        sub: 'Ws / (1 + 2a)',
         tip: this.t('stats.theory.tip', {
           a: a.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),
           n: c.window,
@@ -1270,7 +1289,7 @@ export class App {
         tip: this.t('stats.errors.tip'),
       },
     ];
-    // TCP F5b: con una finestra che cambia N / (1 + 2a) non vale; al suo posto la media nel tempo
+    // TCP F5b: con una finestra che cambia Ws / (1 + 2a) non vale; al suo posto la media nel tempo
     // di cwnd (Tahoe, Reno) o della finestra min(N, rwnd) (lettura lenta senza controllo)
     const avg = (v: number) => (Number.isFinite(v) ? this.segments(v) : '—');
     if (hasCc(c)) {
@@ -1685,7 +1704,7 @@ export class App {
       ref.input.value = String(value);
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
-      ref.box.hidden = p.only !== undefined && p.only !== c.protocol;
+      ref.box.hidden = p.only !== undefined && !p.only.includes(c.protocol);
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
       // il nome può dipendere dal protocollo (TCP: "RTO iniziale", "Finestra N (segmenti)")
       const name = this.t(labelOf(p, c));
@@ -1869,7 +1888,7 @@ export class App {
         a: oneDecimal(a, lang),
         n: c.window,
         u: formatPercent(theoreticalUtilization(c.window, a), lang),
-        // con cwnd o con la lettura lenta la finestra cambia: N / (1 + 2a) non vale
+        // con cwnd o con la lettura lenta la finestra cambia: Ws / (1 + 2a) non vale
         variableWindow: hasCc(c) || (isTcp(c) && c.readRate !== undefined),
         onExample: (id) => {
           $<HTMLDialogElement>('protocol-help').close();

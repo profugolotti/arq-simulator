@@ -8,7 +8,7 @@
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in verifica   |
-| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | in corso      |
+| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | in verifica   |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -517,8 +517,34 @@ resoconto, senza pausa. 2) Modalità lezione: meccanismo, domande IT/EN sugli es
 pausa per la revisione. 3) Guida, documentazione, giro completo (4 palette, EN, e2e); pausa per la
 revisione.
 
-**Passo 1 fatto** (commit 69341cc). **Passo 2 fatto, in revisione (15/12).** Scelte
-nell'implementazione:
+**Passo 1 fatto** (commit 69341cc). **Passo 2 approvato** (commit 941dc2e). **Passo 3, aggiunta
+decisa il 15/12:** nel grafico di cwnd un segno per l'ACK parziale di NewReno, con la sua voce in
+legenda. **Passo 3 approvato (15/12).** Scelte nell'implementazione:
+
+- Grafico di cwnd: l'ACK parziale è un triangolo **vuoto** (stessa forma e bordo della fast
+  retransmit, riempito col colore di fondo), sulla curva prima che cwnd scenda; nessun colore
+  nuovo. La voce "ACK parziale" compare in legenda, prima riga, solo con NewReno (anche nel file
+  SVG esportato).
+- Guida, scheda "TCP: flusso e congestione": sezione "Più perdite in una finestra" fra
+  "Controllo di congestione" ed "Efficienza"; il suo "Prova tu" è la voce già aggiunta al passo 1
+  (TCP 10). Nessuna figura nuova.
+- Documentazione: README (NewReno, TCP 10, modalità lezione, stato), architecture.md (NewReno nella
+  sezione F5b, modalità lezione fra gli esempi).
+- Giro completo: `npm run check` (426 test), e2e (35), vista cwnd di TCP 10 con NewReno nelle 4
+  palette e in inglese, sezione della guida in italiano e inglese.
+- Legenda del grafico di cwnd: le etichette si misurano (canvas, carattere della pagina; nel file
+  esportato sans-serif) invece di stimarle dal numero di lettere, che faceva sovrapporre
+  "congestion avoidance" e "fast recovery"; si ridisegna quando il carattere è caricato.
+- **Nomi delle finestre (deciso 15/12).** Un solo nome con pedice: **Ws** la finestra del sender,
+  **Wr** quella del receiver, in tutti i testi IT/EN (parametri, avvisi, guida, figure, esempi,
+  domande, intestazioni dei file esportati) e nella documentazione; cwnd e rwnd restano. Stop-and-Wait
+  e Go-Back-N mostrano nei parametri "Finestra del receiver Wr" fissa a 1, disattivata, con la sua
+  spiegazione al passaggio del mouse (`fixedReceiverWindow` nel descrittore). In TCP il parametro
+  si chiama "Finestra del receiver Wr" (era "Buffer del receiver (segmenti)") e accanto al sender
+  si legge Ws = Wr, Ws = rwnd o Ws = min(cwnd, rwnd). U teorico = Ws / (1 + 2a). Chiavi dei link
+  (`n=`, `wr=`) e nomi nel codice invariati.
+
+**Passo 2: scelte nell'implementazione:**
 
 - 25 domande sui 13 esempi, 3 risposte ciascuna; la giusta in posizione variabile (1, 2 o 3).
   Dati in `examples.ts` (`questions`: istante, numero di risposte, giusta, variante `when`),

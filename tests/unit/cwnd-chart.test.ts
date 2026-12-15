@@ -3,10 +3,10 @@ import { CwndModel, niceStep } from '../../src/ui/cwnd-chart';
 import { dropData, makeSim } from '../helpers';
 
 /** Simulazione TCP con Tahoe o Reno e il modello del grafico alimentato dai suoi eventi. */
-function run(congestion: 'tahoe' | 'reno', until: number, lost?: number) {
+function run(congestion: 'tahoe' | 'reno' | 'newreno', until: number, lost?: number | number[]) {
   const sim = makeSim({ protocol: 'tcp', window: 16, congestion });
   const model = new CwndModel();
-  if (lost !== undefined) sim.addFault(dropData(lost));
+  for (const x of [lost ?? []].flat()) sim.addFault(dropData(x));
   sim.offer(40);
   sim.advanceTo(until);
   for (const e of sim.log) model.push(e);
@@ -36,6 +36,15 @@ describe('grafico di cwnd: modello', () => {
       'slowStart',
       'fastRecovery',
       'congestionAvoidance',
+    ]);
+  });
+
+  it('NewReno: l’ACK parziale ha il suo segno, sulla curva prima che cwnd scenda', () => {
+    // perdite 7 e 9 (vedi tcp.test): fast retransmit a 8000, ACK parziale 900 a 10 000 con cwnd 10
+    const { model } = run('newreno', 12_000, [7, 9]);
+    expect(model.marks).toEqual([
+      { t: 8000, kind: 'fastRetransmit', cwnd: 8 },
+      { t: 10_000, kind: 'partialAck', cwnd: 10 },
     ]);
   });
 

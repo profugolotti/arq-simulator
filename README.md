@@ -3,13 +3,13 @@
 Simulatore didattico interattivo dei protocolli di ritrasmissione automatica (ARQ):
 **Stop-and-Wait, Go-Back-N, Selective Repeat** e **TCP** (numeri in byte, ACK cumulativi, fast
 retransmit, RTO adattivo, controllo di flusso con rwnd e persist timer, controllo di congestione
-Tahoe e Reno).
+Tahoe, Reno e NewReno), con una modalità lezione a domande "cosa succede adesso?".
 
 Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e i timer.
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F6**: percorso a tappe verso TCP, finestra del receiver per Selective Repeat, spiegazioni in riquadro, guida TCP in due schede. Prossima fase: opzionali (F7).
+> Stato: **fase F7**: NewReno (fast recovery completa) e modalità lezione con domande. SACK è rinviato.
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -51,9 +51,11 @@ npm run build        # sito statico in dist/
   al receiver rcv_nxt. Gli ACK duplicati sono numerati (dup 1, 2, 3): al terzo parte la fast
   retransmit. Il cursore del timeout diventa "RTO iniziale" e la distanza arriva al massimo a 6.
 - Solo con TCP ci sono anche:
-  - **Controllo di congestione** (Nessuno, Tahoe, Reno): con Tahoe o Reno compare la vista
-    **cwnd**, il grafico di cwnd, ssthresh e rwnd nel tempo, con le fasi, i timeout e le fast
-    retransmit; si esporta in SVG come il diagramma.
+  - **Controllo di congestione** (Nessuno, Tahoe, Reno, NewReno): con uno dei tre compare la
+    vista **cwnd**, il grafico di cwnd, ssthresh e rwnd nel tempo, con le fasi, i timeout, le fast
+    retransmit e gli ACK parziali di NewReno; si esporta in SVG come il diagramma. NewReno
+    (RFC 6582) ritrasmette subito il buco rivelato da un ACK parziale e resta in fast recovery:
+    con più perdite nella stessa finestra evita i timeout di Reno.
   - **Buffer del collo di bottiglia**: la coda del sender tiene al più K segmenti in attesa, gli
     altri vengono scartati (contatore "Scartati dal buffer"). È ciò che fa nascere il dente di sega.
   - **Lettura dell'applicazione**: con una lettura lenta il buffer del receiver si riempie (caselle
@@ -61,11 +63,19 @@ npm run build        # sito statico in dist/
     una sonda.
   - Le variabili di sender e receiver stanno in un riquadro accanto alle code.
 - Il gruppo TCP degli Esempi è un **percorso a tappe**, da "TCP 1 · Da Selective Repeat a TCP"
-  a "TCP 9 · Tahoe contro Reno": ogni tappa introduce un meccanismo o un parametro e dice che cosa
-  è già stato visto. La spiegazione delle tecniche ha due schede TCP: "TCP affidabile" (tappe 1–5)
-  e "TCP: flusso e congestione" (tappe 6–9).
-- Con **Selective Repeat** si sceglie anche la finestra del receiver **Wr** (da 1 a N): la regola
-  diventa N + Wr ≤ 2^k; un frame fuori finestra riceve un ACK cumulativo "≤ n".
+  a "TCP 10 · Due perdite nella stessa finestra: Reno contro NewReno": ogni tappa introduce un
+  meccanismo o un parametro e dice che cosa è già stato visto. La spiegazione delle tecniche ha due
+  schede TCP: "TCP affidabile" (tappe 1–5) e "TCP: flusso e congestione" (tappe 6–10).
+- **Modalità lezione**: in 13 esempi (frame perso in Stop-and-Wait, perdita in Go-Back-N e in
+  Selective Repeat, le 10 tappe TCP) l'interruttore **Con le domande** del riquadro "Cosa
+  osservare" ferma la simulazione nei momenti chiave e chiede che cosa succederà, con tre risposte
+  e una spiegazione; poi la simulazione mostra che cosa succede davvero. A fine esempio compare il
+  numero di risposte giuste (non salvato). Il link dello scenario lo ricorda (`dom=1`).
+- Le finestre hanno lo stesso nome in tutti i protocolli: **Ws** quella del sender, **Wr** quella
+  del receiver. In Stop-and-Wait e Go-Back-N Wr = 1 è fisso; con **Selective Repeat** si sceglie
+  (da 1 a Ws) e la regola diventa Ws + Wr ≤ 2^k, mentre un frame fuori finestra riceve un ACK
+  cumulativo "≤ n". In TCP il parametro è Wr (i posti nel buffer del receiver) e il sender usa
+  Ws = rwnd, oppure min(cwnd, rwnd) con il controllo di congestione.
 - Quasi ogni controllo, etichetta e statistica ha una **spiegazione** in un riquadro, al passaggio
   del mouse, con il tasto Tab o con il piccolo pulsante "?".
 - Statistiche e **registro eventi** stanno nello stesso riquadro, a schede.

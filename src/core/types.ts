@@ -213,9 +213,11 @@ export type ProtocolId = 'saw' | 'gbn' | 'sr' | 'tcp';
 
 export interface ProtocolDescriptor {
   id: ProtocolId;
-  /** Se definiti, il protocollo impone questi valori (Stop-and-Wait: k=1, N=1). */
+  /** Se definiti, il protocollo impone questi valori (Stop-and-Wait: k = 1, Ws = 1). */
   fixedSeqBits?: number;
   fixedWindow?: number;
+  /** Finestra del receiver Wr imposta dal protocollo (Stop-and-Wait, Go-Back-N: 1); solo per la UI. */
+  fixedReceiverWindow?: number;
   /** Finestra massima ammessa (TCP: con 32 bit il limite 2^k non serve). */
   maxWindow?: number;
   /**

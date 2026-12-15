@@ -329,7 +329,7 @@ export interface ProtocolHelpInput {
   n: number;
   u: string;
   /**
-   * TCP con Tahoe, Reno o lettura lenta: la finestra cambia, U = N / (1 + 2a) non si mostra e la
+   * TCP con Tahoe, Reno o lettura lenta: la finestra cambia, U = Ws / (1 + 2a) non si mostra e la
    * guida si apre sulla scheda "TCP: flusso e congestione".
    */
   variableWindow?: boolean;
@@ -390,6 +390,7 @@ function panel(p: HelpTab, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
       section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
       section(t, 'ph.flow.title', html('p', t(k('flow')))),
       section(t, 'ph.cwnd.title', html('p', t(k('cwnd'))), html('p', t(k('tahoeReno')))),
+      section(t, 'ph.multi.title', html('p', t(k('multi')))),
       section(t, 'ph.eff.title', html('p', t(k('eff')))),
       tryIt,
     ];

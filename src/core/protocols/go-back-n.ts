@@ -110,6 +110,7 @@ export class GoBackNReceiver implements ReceiverProtocol {
 export const goBackN: ProtocolDescriptor = {
   id: 'gbn',
   safeWindow: (bits) => modulus(bits) - 1,
+  fixedReceiverWindow: 1,
   createSender: (ctx, cfg) => new GoBackNSender(ctx, cfg),
   createReceiver: (ctx, cfg) => new GoBackNReceiver(ctx, cfg),
 };

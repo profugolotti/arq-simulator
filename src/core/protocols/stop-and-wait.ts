@@ -101,6 +101,7 @@ export const stopAndWait: ProtocolDescriptor = {
   id: 'saw',
   fixedSeqBits: BITS,
   fixedWindow: 1,
+  fixedReceiverWindow: 1,
   safeWindow: () => 1,
   createSender: (ctx, cfg) => new StopAndWaitSender(ctx, cfg),
   createReceiver: (ctx) => new StopAndWaitReceiver(ctx),
