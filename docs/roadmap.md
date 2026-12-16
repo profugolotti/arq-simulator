@@ -649,6 +649,34 @@ Due domande (19,3 s: che cosa fa il quarto duplicato con i blocchi; 23,8 s: l'AC
 1600 già ripartito). "Prova tu" 6 della scheda TCP: flusso e congestione già aggiunto (serve al test
 del percorso); il paragrafo della guida resta per il passo 3.
 
+**Revisione del passo 2 (16/12).** Confermate le scelte del passo 1 (recupero SACK con ogni
+controllo di congestione, nessuna seconda ritrasmissione con l'ACK parziale, `sack=1` nel link
+anche con altri protocolli); etichetta del diagramma senza SACK e ordine "numero, dup, SACK"
+accettati così. Correzioni: la legenda del grafico misura il testo SVG disegnato (il canvas poteva
+misurare con un altro carattere e "congestion avoidance" si sovrapponeva alla voce successiva) e si
+ridisegna quando si apre la scheda; la scheda "cwnd" si chiama "Finestra di congestione"
+("Congestion window") e al passaggio del mouse spiega cwnd.
+
+**Passo 3: da fare.**
+
+1. Guida, scheda "TCP: flusso e congestione", sezione "Più perdite in una finestra": paragrafo su
+   SACK (blocchi dell'RFC 2018 nell'ACK, il più recente per primo, al più 3; un buco ritrasmesso
+   per ACK duplicato, RFC 6675 semplificato senza pipe; segmenti riscontrati con SACK come i frame
+   confermati di Selective Repeat; al timeout la tabella si azzera). Il "Prova tu" n. 6 (TCP 11)
+   c'è già: verificare che compaia.
+2. Documentazione: `docs/architecture.md` (opzione `sack`, `Frame.sack`, `TraceParams.sack`,
+   tracce `sender.sackRetransmit` e `sender.partialAckResent`), README se elenca le funzioni,
+   tabella delle fasi con F8 "in verifica". La modifica locale di `docs/architecture.md` è solo nei
+   fine riga: ripristinarla o includerla con le modifiche vere.
+3. Un e2e per SACK: il link con `sack=1` spunta la casella, la pastiglia mostra "S…", togliere la
+   spunta toglie la chiave dal link.
+4. Giro completo: `npm run check`, e2e, TCP 11 nelle 4 palette (pastiglie, caselle verdi, legenda)
+   e in inglese (testi, legenda, suggerimento della scheda Finestra di congestione), legenda del
+   grafico senza sovrapposizioni in italiano e in inglese.
+5. Problema già presente, non di F8: la proprietà "jitter senza perdite" di Go-Back-N fallisce
+   circa una volta su 3000 corse (seme 950258135, controesempio seed 33877, a ≈ 10,39, k = 2,
+   jitter ≈ 0,42). Da proporre a parte.
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

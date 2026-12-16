@@ -1130,6 +1130,8 @@ export class App {
       $('view-tools').hidden = i === 0;
       // lo zoom vale per il diagramma; il grafico di cwnd si adatta da sé
       $('dg-zoom').hidden = i !== 1;
+      // la legenda del grafico misura il testo disegnato: da nascosto non si può, si rifà
+      if (this.view === 'cwnd') this.cwndView.reset();
     };
     const select = setupTabs(
       tabs,

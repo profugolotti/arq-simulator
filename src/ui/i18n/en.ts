@@ -781,7 +781,9 @@ export const en: Messages = {
     'New: a duplicate ACK does not necessarily mean that a segment is lost.\nNew parameter: Reordering (Advanced channel), here 30 % of segments and ACKs.\nSeen before: TCP 4 (fast retransmit).\nNo losses, but segment 300 is late: 400, 500 and 600 arrive first, and their 3 duplicate ACK 300s trigger a fast retransmit. The original 300 still arrives, so the retransmission is useless: the receiver discards it. This is why TCP waits for 3 duplicates and not 1: a little reordering must not be enough.',
   'dg.header.tcp':
     '{protocol} · MSS = {mss} bytes · Wr = {n} · a = {a} · initial RTO {to} s · data loss {ld} · ACK loss {la}',
-  'view.cwnd': 'cwnd',
+  'view.cwnd': 'Congestion window',
+  'view.cwnd.tip':
+    'Chart of cwnd, the congestion window: how many segments the sender allows itself in flight, according to its estimate of the network. It grows while all goes well and drops at every loss; Ws = min(cwnd, rwnd).',
   'params.cc': 'Congestion control',
   'params.cc.none': 'None (fixed window)',
   'params.cc.tahoe': 'Tahoe',
@@ -846,7 +848,7 @@ export const en: Messages = {
     'Time average of the sender window Ws = rwnd: with a slow application Ws / (1 + 2a) no longer applies.',
   'ex.tcp-slow-start.title': 'TCP 7 · Congestion: slow start and congestion avoidance',
   'ex.tcp-slow-start.text':
-    'New: the congestion window cwnd and the threshold ssthresh; the Tahoe variant.\nNew parameters: Congestion control (here Tahoe) and Bottleneck buffer (here 3 segments).\nSeen before: TCP 4 (3 duplicate ACKs), TCP 6 (receiver window).\nWatch the cwnd view. At first cwnd = 1 and grows by 1 for every new ACK, so it doubles every RTT: this is slow start. The first time it stops at Wr (10 segments, the initial ssthresh). When too many segments reach the bottleneck queue, one is discarded (Discarded by buffer) and 3 duplicate ACKs come back. Tahoe sets ssthresh = cwnd/2 and restarts from cwnd = 1: slow start up to ssthresh, then growth becomes linear, about 1 segment per RTT (congestion avoidance), until the next loss.',
+    'New: the congestion window cwnd and the threshold ssthresh; the Tahoe variant.\nNew parameters: Congestion control (here Tahoe) and Bottleneck buffer (here 3 segments).\nSeen before: TCP 4 (3 duplicate ACKs), TCP 6 (receiver window).\nWatch the Congestion window view. At first cwnd = 1 and grows by 1 for every new ACK, so it doubles every RTT: this is slow start. The first time it stops at Wr (10 segments, the initial ssthresh). When too many segments reach the bottleneck queue, one is discarded (Discarded by buffer) and 3 duplicate ACKs come back. Tahoe sets ssthresh = cwnd/2 and restarts from cwnd = 1: slow start up to ssthresh, then growth becomes linear, about 1 segment per RTT (congestion avoidance), until the next loss.',
   'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno and the sawtooth',
   'ex.tcp-dente-di-sega.text':
     'New: fast recovery; after 3 duplicate ACKs cwnd is halved instead of going back to 1.\nNew parameter: Reno in the Congestion control menu; bottleneck of 4 segments.\nSeen before: TCP 7 (slow start, congestion avoidance, Tahoe).\nTwo minutes with Reno. Each time the queue fills up a segment is discarded and 3 duplicate ACKs arrive: Reno sets ssthresh = cwnd/2, retransmits (fast retransmit) and enters fast recovery with cwnd = ssthresh + 3; at the first new ACK cwnd drops to ssthresh, without going back to 1. Then it grows linearly again until the queue is full: this is the sawtooth (additive increase, multiplicative decrease). No timeouts. Try Tahoe in the Congestion control menu and compare average cwnd and Measured utilization.',

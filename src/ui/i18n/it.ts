@@ -776,7 +776,9 @@ export const it = {
     'Novità: un ACK duplicato non vuol dire per forza che un segmento è perso.\nParametro nuovo: Riordino (Canale avanzato), qui il 30 % dei segmenti e degli ACK.\nGià visto: TCP 4 (fast retransmit).\nNessuna perdita, ma il segmento 300 è in ritardo: arrivano prima 400, 500 e 600, e i loro 3 ACK 300 duplicati fanno scattare la fast retransmit. Il 300 originale arriva comunque, quindi la ritrasmissione è inutile: il receiver la scarta. Per questo TCP aspetta 3 duplicati e non 1: un piccolo riordino non deve bastare.',
   'dg.header.tcp':
     '{protocol} · MSS = {mss} byte · Wr = {n} · a = {a} · RTO iniziale {to} s · perdita dati {ld} · perdita ACK {la}',
-  'view.cwnd': 'cwnd',
+  'view.cwnd': 'Finestra di congestione',
+  'view.cwnd.tip':
+    'Grafico di cwnd, la finestra di congestione: quanti segmenti il sender si concede in volo secondo la sua stima della rete. Cresce finché va tutto bene, cala a ogni perdita; Ws = min(cwnd, rwnd).',
   'params.cc': 'Controllo di congestione',
   'params.cc.none': 'Nessuno (finestra fissa)',
   'params.cc.tahoe': 'Tahoe',
@@ -839,7 +841,7 @@ export const it = {
     'Media nel tempo della finestra del sender Ws = rwnd: con l’applicazione lenta Ws / (1 + 2a) non vale più.',
   'ex.tcp-slow-start.title': 'TCP 7 · Congestione: slow start e congestion avoidance',
   'ex.tcp-slow-start.text':
-    'Novità: la finestra di congestione cwnd e la soglia ssthresh; la variante Tahoe.\nParametri nuovi: Controllo di congestione (qui Tahoe) e Buffer del collo di bottiglia (qui 3 segmenti).\nGià visto: TCP 4 (3 ACK duplicati), TCP 6 (finestra del receiver).\nGuarda la vista cwnd. All’inizio cwnd = 1 e cresce di 1 a ogni ACK nuovo, quindi raddoppia a ogni RTT: è lo slow start. La prima volta si ferma a Wr (10 segmenti, il valore iniziale di ssthresh). Quando nella coda del collo di bottiglia arrivano troppi segmenti, uno viene scartato (Scartati dal buffer) e tornano 3 ACK duplicati. Tahoe pone ssthresh = cwnd/2 e riparte da cwnd = 1: slow start fino a ssthresh, poi la crescita diventa lineare, circa 1 segmento per RTT (congestion avoidance), fino alla perdita successiva.',
+    'Novità: la finestra di congestione cwnd e la soglia ssthresh; la variante Tahoe.\nParametri nuovi: Controllo di congestione (qui Tahoe) e Buffer del collo di bottiglia (qui 3 segmenti).\nGià visto: TCP 4 (3 ACK duplicati), TCP 6 (finestra del receiver).\nGuarda la vista Finestra di congestione. All’inizio cwnd = 1 e cresce di 1 a ogni ACK nuovo, quindi raddoppia a ogni RTT: è lo slow start. La prima volta si ferma a Wr (10 segmenti, il valore iniziale di ssthresh). Quando nella coda del collo di bottiglia arrivano troppi segmenti, uno viene scartato (Scartati dal buffer) e tornano 3 ACK duplicati. Tahoe pone ssthresh = cwnd/2 e riparte da cwnd = 1: slow start fino a ssthresh, poi la crescita diventa lineare, circa 1 segmento per RTT (congestion avoidance), fino alla perdita successiva.',
   'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno e il dente di sega',
   'ex.tcp-dente-di-sega.text':
     'Novità: la fast recovery; dopo 3 ACK duplicati cwnd si dimezza invece di tornare a 1.\nParametro nuovo: Reno nel menu Controllo di congestione; collo di bottiglia di 4 segmenti.\nGià visto: TCP 7 (slow start, congestion avoidance, Tahoe).\nDue minuti con Reno. Ogni volta che la coda si riempie un segmento viene scartato e arrivano 3 ACK duplicati: Reno pone ssthresh = cwnd/2, ritrasmette (fast retransmit) e passa in fast recovery con cwnd = ssthresh + 3; al primo ACK nuovo cwnd scende a ssthresh, senza tornare a 1. Poi cresce di nuovo lineare fino a riempire la coda: è il dente di sega (incremento additivo, decremento moltiplicativo). Nessun timeout. Prova Tahoe nel menu Controllo di congestione e confronta cwnd media e Utilizzo misurato.',

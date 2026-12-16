@@ -302,9 +302,16 @@ function drawLegend(d: Draw, g: Element, x0: number, ctx: CwndContext, family: s
   let x = x0;
   const item = (draw: (cx: number, cy: number) => void, label: string, y: number) => {
     draw(x, y - 4);
-    d.text(g, x + 26, y, label, 'start', { 'font-size': 12 });
+    const text = d.text(g, x + 26, y, label, 'start', { 'font-size': 12 });
+    // nella pagina si misura il testo così come è disegnato (il canvas può ignorare l'elenco
+    // dei caratteri e misurare con un altro); nel file esportato, o a vista nascosta, la stima
+    const drawn =
+      text.isConnected && typeof text.getComputedTextLength === 'function'
+        ? text.getComputedTextLength()
+        : 0;
+    const width = drawn > 0 ? drawn : labelWidth(label, 12, family);
     // simbolo (20) + spazio (6) + testo misurato + 22 di distacco dalla voce successiva
-    x += 26 + Math.ceil(labelWidth(label, 12, family)) + 22;
+    x += 26 + Math.ceil(width) + 22;
   };
   const seg = (paint: Record<string, string | number>) => (cx: number, cy: number) =>
     d.el('path', g, { d: `M${cx} ${cy} H${cx + 20}` }, { fill: 'none', ...paint });
