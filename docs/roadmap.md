@@ -8,7 +8,8 @@
 | **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in verifica   |
-| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | in verifica   |
+| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
+| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | proposta      |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -567,11 +568,50 @@ legenda. **Passo 3 approvato (15/12).** Scelte nell'implementazione:
   arrivati 2 ACK duplicati") sono controllate anch'esse. E2e: giro completo su TCP 10 (con axe
   sul riquadro), link con `dom=1` per ognuno dei 13 esempi, TCP 9 con Tahoe, sospensione.
 
-**SACK (rinviato).** Casella "SACK" nei parametri TCP indipendente dal controllo di congestione
+**Dopo il passo 3 (16/12).** Parametro TCP "Buffer del collo di bottiglia" rinominato "Buffer del
+router" (la spiegazione al passaggio del mouse parla ancora del collo di bottiglia). Vista delle
+finestre, per tutti i protocolli: le caselle riscontrate dall'ACK cumulativo si colorano una dopo
+l'altra (70 ms ciascuna, al più 350 ms) prima che il bordo sinistro della finestra scorra; il bordo
+destro segue subito. **F7 completata il 16/12/2026.**
+
+**SACK (rinviato, poi ripreso in F8).** Casella "SACK" nei parametri TCP indipendente dal controllo di congestione
 (`sack=1`); receiver con fino a 3 blocchi per ACK, il più recente per primo (RFC 2018); sender
 che ritrasmette i buchi non coperti, uno per ACK duplicato entro cwnd (RFC 6675 semplificato, senza
 "pipe"); disegno: caselle riscontrate con segno proprio, blocchi nella pastiglia dell'ACK, per
 intero nel suggerimento del diagramma. Esempio previsto: TCP 11, stesso guasto di TCP 10.
+
+## F8: proposta (da discutere, 16/12/2026)
+
+Problema di partenza: anche con NewReno il sender scopre **un buco per RTT** (ogni ACK parziale ne
+rivela uno solo) e non sa quali segmenti dopo il buco sono già arrivati; nella vista delle finestre
+restano tutti gialli. Con SACK il receiver elenca nell'ACK i blocchi già ricevuti oltre il buco.
+
+1. **Attivazione.** Casella "SACK" nei parametri TCP, indipendente dal controllo di congestione
+   (anche con "Nessuno": la fast retransmit c'è sempre), chiave del link `sack=1`; link ed esempi
+   esistenti invariati.
+2. **Receiver (RFC 2018).** Ogni ACK porta fino a 3 blocchi [inizio, fine) dei dati fuori ordine,
+   il più recente per primo; nessun blocco se non ci sono buchi.
+3. **Sender (RFC 6675 semplificato).** Tabella dei segmenti riscontrati con SACK. Alla terza dupACK
+   ritrasmette il primo buco, come oggi; a ogni dupACK successiva ritrasmette il buco seguente non
+   ancora ritrasmesso. Da decidere: A) "pipe" dell'RFC 6675 (segmenti fra snd_una e snd_nxt non
+   riscontrati con SACK, meno i buchi considerati persi, più quelli già ritrasmessi; si
+   ritrasmette solo se pipe < cwnd); B) più semplice, come annotato in F7: un buco per dupACK,
+   senza pipe. Fast recovery e cwnd come NewReno; al timeout la tabella SACK si azzera (RFC 2018:
+   i blocchi non sono una garanzia, il receiver può scartarli).
+4. **Disegno.** Le caselle del sender riscontrate con SACK usano lo stato **"Confermato"** già
+   esistente (verde, come in Selective Repeat): nessun colore nuovo, e si vede il legame fra i due
+   protocolli. Pastiglia dell'ACK: il numero e, se ci sono blocchi, "S1500–1800" del primo blocco
+   più "+1"/"+2" per gli altri; tutti i blocchi nel registro e nel suggerimento del diagramma.
+5. **Esempio TCP 11 · Due perdite con SACK.** Stesso guasto di TCP 10 con NewReno e SACK: entrambi
+   i buchi ritrasmessi nello stesso RTT; 1–2 domande della modalità lezione. Nella guida, scheda
+   "TCP: flusso e congestione", un paragrafo in "Più perdite in una finestra" e il suo "Prova tu".
+6. **Verifiche.** Scenari in `tcp.test.ts` (blocchi del receiver, ordine e limite a 3; ritrasmissione
+   di più buchi; blocchi persi con l'ACK; timeout con SACK); proprietà di consegna con SACK e canale
+   avanzato; golden e link esistenti identici; mutation check; test delle domande di TCP 11.
+
+**Piano proposto (3 passi).** 1) Protocollo e test, casella e link; breve resoconto. 2) Disegno,
+registro, diagramma, TCP 11 con domande; pausa per la revisione. 3) Guida, documentazione, giro
+completo (4 palette, EN, e2e); pausa per la revisione.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
