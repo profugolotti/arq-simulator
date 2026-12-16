@@ -319,6 +319,9 @@ describe('modalità lezione: quali domande per quale corsa', () => {
   it('TCP 10: Reno ha le domande 1 e 2, NewReno la 3, Tahoe nessuna', () => {
     expect(questionsFor(ex, variantState(ex))).toEqual([1, 2]);
     expect(questionsFor(ex, variantState(ex, { cc: 'n' }))).toEqual([3]);
+    // F8: con SACK la corsa è un'altra, nessuna domanda di TCP 10 vale
+    expect(questionsFor(ex, variantState(ex, { sack: '1' }))).toEqual([]);
+    expect(questionsFor(ex, variantState(ex, { cc: 'n', sack: '1' }))).toEqual([]);
     expect(questionsFor(ex, variantState(ex, { cc: 't' }))).toEqual([]);
   });
 

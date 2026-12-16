@@ -609,6 +609,22 @@ describe('TCP F8: SACK', () => {
     expect([...sender.view().acked]).toEqual([3]);
   });
 
+  it('sender: un buco fra i segmenti nuovi inviati durante il recupero non si ritrasmette', () => {
+    const { sent, sender } = direct();
+    for (let i = 0; i < 6; i++) sender.accept(i);
+    const ack = (sack?: [number, number][]) =>
+      sender.onFrame({ kind: 'ack', seq: 100, window: 800, ...(sack ? { sack } : {}) });
+    ack();
+    for (const end of [300, 400, 500]) ack([[200, end]]);
+    // fast retransmit dell'1, recover = 6; poi segmenti nuovi 6, 7, 8 e il 6 non arriva
+    for (let i = 6; i < 9; i++) sender.accept(i);
+    ack([
+      [800, 900],
+      [200, 600],
+    ]);
+    expect(sent.filter((f) => f.retransmission).map((f) => f.seq)).toEqual([100]);
+  });
+
   it('receiver: anche un duplicato fuori ordine rende recente il suo blocco', () => {
     const { sent, receiver } = direct();
     const data = (abs: number) => receiver.onFrame({ kind: 'data', seq: abs * 100, payload: abs });

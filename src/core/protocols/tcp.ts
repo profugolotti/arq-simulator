@@ -400,12 +400,13 @@ export class TcpSender implements SenderProtocol {
 
   /**
    * F8: durante il recupero ritrasmette il primo buco non ancora ritrasmesso, se c'è: un segmento
-   * non riscontrato sotto il più alto riscontrato con SACK. Il timer non riparte.
+   * non riscontrato sotto il più alto riscontrato con SACK e prima di `recover` (una perdita fra i
+   * segmenti nuovi inviati durante il recupero è un episodio nuovo). Il timer non riparte.
    */
   private retransmitHole(): void {
     if (!this.recovering) return;
-    const highest = Math.max(-1, ...this.sacked);
-    for (let a = this.una; a < highest; a++) {
+    const end = Math.min(this.recover, Math.max(-1, ...this.sacked));
+    for (let a = this.una; a < end; a++) {
       if (this.sacked.has(a) || this.holesSent.has(a)) continue;
       this.holesSent.add(a);
       this.ctx.trace('sender.sackRetransmit', { seq: byteSeq(a), abs: a });
