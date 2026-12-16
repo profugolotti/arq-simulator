@@ -4,12 +4,12 @@
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
 | **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
 | **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | in verifica   |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | in verifica   |
-| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | in verifica   |
-| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | in verifica   |
+| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | ✅ completata |
+| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | ✅ completata |
+| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata |
+| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
 | **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
-| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | proposta      |
+| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | approvata     |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -580,7 +580,7 @@ che ritrasmette i buchi non coperti, uno per ACK duplicato entro cwnd (RFC 6675 
 "pipe"); disegno: caselle riscontrate con segno proprio, blocchi nella pastiglia dell'ACK, per
 intero nel suggerimento del diagramma. Esempio previsto: TCP 11, stesso guasto di TCP 10.
 
-## F8: proposta (da discutere, 16/12/2026)
+## F8: proposta approvata (16/12/2026)
 
 Problema di partenza: anche con NewReno il sender scopre **un buco per RTT** (ogni ACK parziale ne
 rivela uno solo) e non sa quali segmenti dopo il buco sono già arrivati; nella vista delle finestre
@@ -609,7 +609,10 @@ restano tutti gialli. Con SACK il receiver elenca nell'ACK i blocchi già ricevu
    di più buchi; blocchi persi con l'ACK; timeout con SACK); proprietà di consegna con SACK e canale
    avanzato; golden e link esistenti identici; mutation check; test delle domande di TCP 11.
 
-**Piano proposto (3 passi).** 1) Protocollo e test, casella e link; breve resoconto. 2) Disegno,
+**Deciso (16/12):** sender **B** (un buco per dupACK, senza pipe); pastiglia dell'ACK
+"S1500–1800 +1" da provare a vista; piano in 3 passi approvato. F3–F6 segnate completate.
+
+**Piano approvato (3 passi).** 1) Protocollo e test, casella e link; breve resoconto. 2) Disegno,
 registro, diagramma, TCP 11 con domande; pausa per la revisione. 3) Guida, documentazione, giro
 completo (4 palette, EN, e2e); pausa per la revisione.
 
