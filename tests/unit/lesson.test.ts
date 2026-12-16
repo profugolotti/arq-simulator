@@ -257,6 +257,27 @@ const PHENOMENA: Record<string, Check[]> = {
       return p.t;
     },
   ],
+  'tcp-sack': [
+    // premessa: il 1300 appena ritrasmesso. Il duplicato successivo fa ripartire il 1600, solo lui
+    (log, at) => {
+      const fr = trace(log, 'sender.fastRetransmit').filter((e) => e.t < at);
+      if (fr.length !== 1 || fr[0]!.params.abs !== 13) return undefined;
+      const r = first(retx(log), at);
+      const h = first(trace(log, 'sender.sackRetransmit'), at);
+      if (!r || !h || r.t !== h.t || r.flight.column !== 16 || h.params.abs !== 16)
+        return undefined;
+      return burst(log, at).length === 1 ? h.t : undefined;
+    },
+    // l'ACK 1600 parziale: nessuna ritrasmissione, si resta in fast recovery
+    (log, at) => {
+      const p = first(trace(log, 'sender.partialAckResent'), at);
+      if (!p || p.params.abs !== 16) return undefined;
+      const r = first(retx(log), at);
+      const end = first(trace(log, 'sender.fastRecoveryEnd'), at);
+      if ((r && r.t <= p.t) || !end || end.t <= p.t) return undefined;
+      return p.t;
+    },
+  ],
 };
 
 const withQuestions = EXAMPLES.filter((e) => e.questions?.length);

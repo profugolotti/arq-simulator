@@ -27,14 +27,14 @@ describe('esempi pronti', () => {
     for (const id of Object.values(TRY_EXAMPLES).flat()) expect(ids).toContain(id);
   });
 
-  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 10', () => {
+  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 11', () => {
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp').map((e) => e.id);
     expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp);
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(14);
+    expect(withFault.length).toBe(15);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -200,6 +200,7 @@ describe('esempi TCP', () => {
       'tcp-dente-di-sega',
       'tcp-tahoe-reno',
       'tcp-newreno',
+      'tcp-sack',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
@@ -366,6 +367,37 @@ describe('esempi TCP', () => {
     expect(at(newReno, 'sender.fastRecoveryEnd')[0]).toBeLessThan(at(reno, 'sender.timeout')[0]!);
     expect(stats(newReno).timeouts).toBe(0);
     expect(stats(newReno).delivered).toBeGreaterThan(stats(reno).delivered + 10);
+  });
+
+  it('TCP 11: con SACK il 1600 riparte al quarto duplicato, la fast recovery finisce un RTT prima', () => {
+    const sack = run('tcp-sack');
+    const ex = exampleById('tcp-sack')!;
+    const ui = decodeState('#' + ex.hash.replace('&sack=1', ''));
+    expect(ui.config.sack).toBeUndefined();
+    const plain = new Simulation(structuredClone(ui.config));
+    plain.setScript(ui.actions);
+    plain.setAutoEmission(true);
+    plain.advanceTo(ex.stopAt!);
+    const rtx = (sim: Simulation) =>
+      events(sim, 'frame-sent')
+        .filter((e) => e.flight.frame.retransmission)
+        .map((e) => [e.t, e.flight.column]);
+    expect(rtx(sack)).toEqual([
+      [19_000, 13],
+      [19_500, 16],
+    ]);
+    expect(rtx(plain)).toEqual([
+      [19_000, 13],
+      [24_000, 16],
+    ]);
+    expect(at(sack, 'sender.fastRecoveryEnd')).toEqual([24_500]);
+    expect(at(plain, 'sender.fastRecoveryEnd')).toEqual([27_500]);
+    expect(stats(sack)).toMatchObject({ timeouts: 0, delivered: 46 });
+    expect(stats(plain)).toMatchObject({ timeouts: 0, delivered: 42 });
+    // senza SACK è proprio la corsa di TCP 10 con NewReno
+    const tcp10 = decodeState('#' + exampleById('tcp-newreno')!.hash.replace('cc=r', 'cc=n'));
+    expect({ ...tcp10.config, seed: 0 }).toEqual({ ...ui.config, seed: 0 });
+    expect(tcp10.actions).toEqual(ui.actions);
   });
 
   it('finestra zero: l’aggiornamento si perde, la sonda del persist timer la riapre', () => {

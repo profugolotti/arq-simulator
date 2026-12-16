@@ -21,7 +21,7 @@ import {
 } from '../core';
 import { MSS } from '../core/protocols/tcp';
 import type { Flight } from '../channel/channel';
-import { formatEvent, formatPercent, formatSeconds, type LogEntry } from './format';
+import { formatEvent, formatPercent, formatSeconds, textParams, type LogEntry } from './format';
 import {
   G,
   flightBox,
@@ -29,6 +29,7 @@ import {
   markerHeight,
   OVERFLOW_BOX,
   reanchor,
+  sackBlocks,
   TCP_GUTTER,
   TCP_MAX_DISTANCE,
   type Anchor,
@@ -810,7 +811,7 @@ export class App {
    * ordine al receiver, ACK ignorato al sender. Una sola per lato, così non si sovrappongono.
    */
   private noteFor(e: Extract<SimEvent, { type: 'trace' }>): void {
-    const p = { ...e.params };
+    const p = textParams(e.params);
     let note: Note | undefined;
     if (e.code === 'receiver.duplicate' && p.abs !== undefined) {
       note = {
@@ -1063,6 +1064,9 @@ export class App {
           : this.t(f.frame.cumulative ? 'frame.ackCum' : 'frame.ack', { seq: f.frame.seq }) +
             (f.frame.duplicate ? this.t('frame.dup') : '') +
             (f.frame.window !== undefined ? this.t('frame.rwnd', { w: f.frame.window }) : '') +
+            (f.frame.sack?.length
+              ? this.t('frame.sack', { blocks: sackBlocks(f.frame.sack) })
+              : '') +
             (f.copy ? this.t('frame.copy') : ''),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
     });
@@ -1074,6 +1078,12 @@ export class App {
       vertical: this.mss() !== undefined,
       window: this.sim.config.readRate !== undefined,
     });
+  }
+
+  /** Controllo di congestione per le intestazioni degli SVG, con "+ SACK" se attivo (F8). */
+  private ccText(c: SimConfig): string {
+    const cc = this.t(`params.cc.${c.congestion ?? 'none'}`);
+    return c.sack ? this.t('params.cc.withSack', { cc }) : cc;
   }
 
   /** NewReno in uso: il grafico di cwnd spiega in legenda il segno dell'ACK parziale. */
@@ -1176,12 +1186,13 @@ export class App {
     if (
       isTcp(c) &&
       (c.congestion !== undefined ||
+        c.sack === true ||
         c.channel.bottleneckBuffer !== undefined ||
         c.readRate !== undefined)
     ) {
       header.push(
         this.t('dg.header.flow', {
-          cc: this.t(`params.cc.${c.congestion ?? 'none'}`),
+          cc: this.ccText(c),
           q: bottleneckText(c.channel.bottleneckBuffer, lang),
           read: readRateText(c.readRate, lang),
         }),
@@ -1211,7 +1222,7 @@ export class App {
     const header = [
       this.t('dg.headerTime', { t: formatSeconds(now, lang) }),
       this.t('cw.header', {
-        cc: this.t(`params.cc.${c.congestion ?? 'none'}`),
+        cc: this.ccText(c),
         n: c.window,
         a: oneDecimal(distanceOf(c.channel), lang),
         q: bottleneckText(c.channel.bottleneckBuffer, lang),
@@ -1229,7 +1240,7 @@ export class App {
     const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `arq-tcp-${c.congestion ?? 'none'}-cwnd.svg`;
+    a.download = `arq-tcp-${c.congestion ?? 'none'}${c.sack ? '-sack' : ''}-cwnd.svg`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1888,6 +1899,7 @@ export class App {
           bottleneck:
             isTcp(this.ui.config) && this.ui.config.channel.bottleneckBuffer !== undefined,
           cumulative: receiverWindowOf(this.ui.config) !== undefined,
+          sack: isTcp(this.ui.config) && this.ui.config.sack === true,
         },
       ),
     );

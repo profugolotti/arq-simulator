@@ -107,6 +107,8 @@ export interface TraceParams {
   cwnd?: number;
   ssthresh?: number;
   rwnd?: number;
+  /** TCP F8: blocchi SACK dell'ACK inviato (byte, come nel frame). */
+  sack?: Frame['sack'];
 }
 
 /** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe, Reno o NewReno (F7). */

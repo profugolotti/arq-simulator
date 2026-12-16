@@ -8,7 +8,7 @@ import { MSS } from '../core/protocols/tcp';
  * Nulla viene mostrato oltre `now`: perdite e arrivi sono decisi in anticipo dal canale, ma nel
  * diagramma compaiono solo quando accadono.
  */
-import type { Side, SimEvent, Time, TraceCode, TraceParams } from '../core';
+import type { Frame, Side, SimEvent, Time, TraceCode, TraceParams } from '../core';
 
 export type FrameEnd = 'arrived' | 'lost' | 'dropped';
 
@@ -30,6 +30,8 @@ export interface DiagramFrame {
   window?: number;
   /** Solo DATA TCP: sonda del persist timer. */
   probe?: boolean;
+  /** Solo ACK TCP con SACK (F8): i blocchi, in byte. */
+  sack?: Frame['sack'];
   /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
   sentAt: Time;
   txStart: Time;
@@ -102,6 +104,7 @@ export class DiagramModel {
           ...(f.frame.dupCount !== undefined && { dupCount: f.frame.dupCount }),
           ...(f.frame.window !== undefined && { window: f.frame.window }),
           ...(f.frame.probe && { probe: true }),
+          ...(f.frame.sack && { sack: f.frame.sack }),
           copy: f.copy === true,
           sentAt: e.t,
           txStart: f.txStart,

@@ -1,4 +1,5 @@
-import type { SimEvent } from '../core';
+import type { SimEvent, TraceParams } from '../core';
+import { sackBlocks } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 
 export type LogSource = 'sender' | 'receiver' | 'channel';
@@ -15,12 +16,19 @@ export interface LogEntry {
  * Trasforma un evento della simulazione in una riga di registro, o null se non va mostrato.
  * `mss` (solo TCP): la finestra avanza in byte, snd_una = indice · MSS.
  */
+/** Parametri di una traccia senza i blocchi SACK: solo numeri, pronti per i testi. */
+export function textParams(p: TraceParams): Omit<TraceParams, 'sack'> {
+  const out = { ...p };
+  delete out.sack;
+  return out;
+}
+
 export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | null {
   const tr = (key: MessageKey, params: Record<string, string | number | undefined> = {}) =>
     translate(lang, key, params);
   switch (e.type) {
     case 'trace': {
-      const p = e.params;
+      const p = textParams(e.params);
       const last = p.to !== undefined ? p.to - 1 : undefined;
       // misure TCP: il motore le tiene esatte, nel registro bastano i millisecondi interi
       const ms = (v: number | undefined) => (v === undefined ? undefined : Math.round(v));
@@ -36,6 +44,19 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
         // la finestra annunciata nell'ACK, in byte come nell'intestazione del segmento
         win: mss !== undefined && p.rwnd !== undefined ? p.rwnd * mss : undefined,
       };
+      // F8: l'ACK con SACK elenca tutti i blocchi
+      if (e.code === 'receiver.sendAck' && e.params.sack?.length) {
+        return {
+          t: e.t,
+          source: e.side,
+          text: tr('trace.receiver.sendAck.sack', {
+            ...p,
+            ...windows,
+            blocks: sackBlocks(e.params.sack),
+          }),
+          important: false,
+        };
+      }
       if (mss !== undefined && e.code === 'sender.windowSlide') {
         return {
           t: e.t,
@@ -54,6 +75,7 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
         important:
           e.code === 'sender.timeout' ||
           e.code === 'sender.fastRetransmit' ||
+          e.code === 'sender.sackRetransmit' ||
           e.code === 'sender.zeroWindow',
       };
     }

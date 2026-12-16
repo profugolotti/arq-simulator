@@ -558,10 +558,11 @@ export class TcpReceiver implements ReceiverProtocol {
     }
     const ack = byteSeq(this.next);
     const window = this.rwnd();
-    this.ctx.trace('receiver.sendAck', { ack, rwnd: window });
+    const sack = this.sack();
+    this.ctx.trace('receiver.sendAck', { ack, rwnd: window, ...sack });
     if (full) {
       // la risposta a un segmento scartato annuncia la finestra: non è un ACK duplicato
-      this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...this.sack() }, column);
+      this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...sack }, column);
       return;
     }
     const same = ack === this.lastAck && window === this.lastWindow;
@@ -569,7 +570,7 @@ export class TcpReceiver implements ReceiverProtocol {
     this.lastAck = ack;
     this.lastWindow = window;
     const dup = this.repeats > 0 && { duplicate: true, dupCount: this.repeats };
-    this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup, ...this.sack() }, column);
+    this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup, ...sack }, column);
   }
 
   read(): boolean {

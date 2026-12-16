@@ -470,6 +470,8 @@ export class Stage {
       );
       t.append(ackText(f));
       if (dup) el('tspan', { class: 'dup', dx: 3 }, t).textContent = a.dupText;
+      // F8: il primo blocco SACK e quanti altri ("S800–900 +1")
+      if (a.sackText) el('tspan', { class: 'sack', dx: 3 }, t).textContent = a.sackText;
     } else if (isMarker(f)) {
       // ACK: pastiglia larga quanto il numero; se duplicato, il numero a sinistra e "dup" a destra
       const a = ackLayout(f);

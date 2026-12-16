@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dictionaries, translate } from '../../src/ui/i18n';
-import { formatPercent } from '../../src/ui/format';
+import { formatEvent, formatPercent } from '../../src/ui/format';
 import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state';
 import { ellipsize } from '../../src/ui/diagram';
 import {
@@ -16,6 +16,8 @@ import {
   PX_PER_MS,
   reanchor,
   receiverSlotState,
+  sackBlocks,
+  sackLabel,
   senderSlotState,
   SMALL_CHAR_W,
   SWEEP_MAX,
@@ -376,6 +378,47 @@ describe('pastiglia dell’ACK in verticale (TCP)', () => {
     // "400 dup 2" è più lungo di "400"
     expect(d.h).toBeGreaterThan(a.h);
     expect(a.h).toBe(Math.round(3 * SMALL_CHAR_W + 2 * VACK.pad));
+  });
+
+  it('F8: con SACK il primo blocco e quanti altri, "S1700–2200 +1"; la pastiglia si allunga', () => {
+    const sack = [
+      [1700, 2200],
+      [1400, 1600],
+    ] as const;
+    expect(sackLabel(sack)).toBe('S1700–2200 +1');
+    expect(sackLabel([[1400, 1600]])).toBe('S1400–1600');
+    expect(sackLabel(undefined)).toBe('');
+    expect(sackBlocks(sack)).toBe('1700–2200, 1400–1600');
+    const d = ackPill('1300', true, 4, true);
+    const s = ackPill('1300', true, 4, true, sackLabel(sack));
+    expect(s.sackText).toBe('S1700–2200 +1');
+    expect(s.w).toBe(VACK.w);
+    expect(s.h).toBeGreaterThan(d.h);
+    // sta nel canale, con margine
+    expect(s.h).toBeLessThan(0.6 * (CHANNEL.bottom - CHANNEL.top));
+  });
+
+  it('F8: il registro elenca tutti i blocchi dell’ACK', () => {
+    const e = {
+      type: 'trace' as const,
+      t: 17_500,
+      side: 'receiver' as const,
+      code: 'receiver.sendAck' as const,
+      params: {
+        ack: 1300,
+        rwnd: 16,
+        sack: [
+          [1700, 1800],
+          [1400, 1600],
+        ] as const,
+      },
+    };
+    expect(formatEvent(e, 'it', 100)?.text).toBe(
+      'invia ACK 1300 (prossimo byte atteso) con finestra 1600 byte e SACK 1700–1800, 1400–1600 (byte già ricevuti oltre il buco)',
+    );
+    expect(formatEvent({ ...e, params: { ack: 1300, rwnd: 16 } }, 'en', 100)?.text).toBe(
+      'sends ACK 1300 (next expected byte) with window 1600 bytes',
+    );
   });
 });
 

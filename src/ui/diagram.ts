@@ -4,7 +4,8 @@
  * Non contiene logica protocollare: legge solo DiagramModel.
  */
 import type { Time } from '../core';
-import { formatSeconds } from './format';
+import { formatSeconds, textParams } from './format';
+import { sackBlocks } from './geometry';
 import { NS, type Tr } from './help-dom';
 import { reattachTips, setSvgTip } from './tip';
 import type { Lang, MessageKey } from './i18n';
@@ -147,6 +148,7 @@ const frameText = (f: DiagramFrame, ctx: DiagramContext) => {
         ? t('dg.ackDupN', { seq: f.seq, n: f.dupCount })
         : t(f.cum ? 'dg.ackCum' : f.dup ? 'dg.ackDup' : 'dg.ack', { seq: f.seq })) +
         // TCP con la lettura lenta: la finestra annunciata, in byte come nell'intestazione
+        // (F8: i blocchi SACK solo nel suggerimento, l'etichetta resterebbe tagliata)
         (ctx.ackWindow && f.window !== undefined ? ` w${f.window}` : '');
 };
 
@@ -197,7 +199,7 @@ function noteText(n: DiagramNote, t: Tr): string | null {
   if (n.code === 'receiver.deliver' && last === n.params.from) return null;
   // TCP: l'ACK inviato si vede già come frame
   if (n.code === 'receiver.sendAck') return null;
-  return t(`dg.note.${n.code}` as MessageKey, { ...n.params, last });
+  return t(`dg.note.${n.code}` as MessageKey, { ...textParams(n.params), last });
 }
 
 function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
@@ -211,6 +213,7 @@ function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
       : t(f.cum ? 'frame.ackCum' : 'frame.ack', { seq: f.seq }) +
         (f.dup ? t('frame.dup') : '') +
         (f.window !== undefined ? t('frame.rwnd', { w: f.window }) : '') +
+        (f.sack?.length ? t('frame.sack', { blocks: sackBlocks(f.sack) }) : '') +
         (f.copy ? t('frame.copy') : ''),
     t('dg.tip.sent', { t: s(f.txStart) }),
   ];

@@ -74,9 +74,9 @@ const dupAck = (seq: number, dupCount?: number) => {
 };
 
 /** TCP: ACK verticale, testo ruotato (come nell'area di simulazione). */
-const vAck = (seq: number, dupCount?: number) => {
+const vAck = (seq: number, dupCount?: number, sackText = '') => {
   const dup = dupCount !== undefined;
-  const a = ackPill(seq, dup, dupCount, true);
+  const a = ackPill(seq, dup, dupCount, true, sackText);
   return swatch(a.w, a.h, (svg) => {
     const g = shape(svg, `flight f-ack vertical${dup ? ' f-dup' : ''}`, a.w, a.h, VACK.w / 2, '');
     const t = g.querySelector('text')!;
@@ -88,6 +88,13 @@ const vAck = (seq: number, dupCount?: number) => {
       s.setAttribute('class', 'dup');
       s.setAttribute('dx', '3');
       s.textContent = a.dupText;
+      t.append(s);
+    }
+    if (sackText) {
+      const s = document.createElementNS(NS, 'tspan');
+      s.setAttribute('class', 'sack');
+      s.setAttribute('dx', '3');
+      s.textContent = sackText;
       t.append(s);
     }
   });
@@ -150,7 +157,7 @@ export function buildLegend(
   protocol: ProtocolId,
   copies = false,
   /** TCP F5b: lettura lenta, collo di bottiglia; SR F6: finestra del receiver < N (ACK "≤ n"). */
-  flow: { unread?: boolean; bottleneck?: boolean; cumulative?: boolean } = {},
+  flow: { unread?: boolean; bottleneck?: boolean; cumulative?: boolean; sack?: boolean } = {},
 ): HTMLElement[] {
   const sr = protocol === 'sr';
   // anche il receiver TCP conserva i segmenti fuori ordine
@@ -174,6 +181,10 @@ export function buildLegend(
       ...(protocol === 'sr'
         ? ([[slot('s-confirmed'), t('legend.s.confirmed')]] as [SVGSVGElement, string][])
         : []),
+      // F8: lo stesso stato, raggiunto con i blocchi SACK
+      ...(tcp && flow.sack
+        ? ([[slot('s-confirmed'), t('legend.s.sacked')]] as [SVGSVGElement, string][])
+        : []),
       [slot('s-acked'), t('legend.s.acked')],
     ]),
     section(t('legend.receiver'), receiverRows),
@@ -183,6 +194,7 @@ export function buildLegend(
         ? ([
             [vAck(300), t('legend.f.ack.tcp')],
             [vAck(300, 2), t('legend.f.dup.tcp')],
+            ...(flow.sack ? [[vAck(300, 2, 'S500–700 +1'), t('legend.f.sack')]] : []),
           ] as [SVGSVGElement, string][])
         : ([
             [ack(1), t('legend.f.ack')],

@@ -1,5 +1,5 @@
 import type { Flight } from '../channel/channel';
-import type { ReceiverView, SenderView, Time } from '../core';
+import type { Frame, ReceiverView, SenderView, Time } from '../core';
 import { DISTANCE, PROPAGATION_DELAY } from './distance';
 
 /** Geometria dell'area di simulazione (unità SVG = px a scala 1). */
@@ -96,37 +96,62 @@ export interface AckLayout {
   numX: number;
   dupX: number;
   dupText: string;
+  /** TCP con SACK (F8): "S800–900 +1", il primo blocco e quanti altri; vuoto senza blocchi. */
+  sackText: string;
 }
+
+/**
+ * F8: blocchi SACK in breve, per la pastiglia e il diagramma: il primo (il più recente) e "+n"
+ * per gli altri, che si leggono per intero nel registro e nel suggerimento.
+ */
+export function sackLabel(sack: Frame['sack']): string {
+  if (!sack?.length) return '';
+  const [start, end] = sack[0]!;
+  return `S${start}–${end}${sack.length > 1 ? ` +${sack.length - 1}` : ''}`;
+}
+
+/** F8: tutti i blocchi SACK, "800–900, 1000–1100" (registro, suggerimenti, aria-label). */
+export const sackBlocks = (sack: Frame['sack']): string =>
+  (sack ?? []).map(([start, end]) => `${start}–${end}`).join(', ');
 
 export function ackPill(
   seq: number | string,
   duplicate: boolean,
   dupCount?: number,
   vertical = false,
+  sackText = '',
 ): AckLayout {
   // TCP con lettura lenta: "400 w300", numero e finestra annunciata
   const digits = String(seq).length;
   const dupText = dupCount !== undefined ? `dup ${dupCount}` : 'dup';
   if (vertical) {
-    // testo ruotato: "400 dup 2", un solo rigo lungo la pastiglia
+    // testo ruotato: "400 dup 2 S500–600", un solo rigo lungo la pastiglia
     const chars = digits + (duplicate ? 1 + dupText.length : 0);
-    const h = Math.round(chars * SMALL_CHAR_W + 2 * VACK.pad);
-    return { w: VACK.w, h, numX: VACK.w / 2, dupX: VACK.w / 2, dupText };
+    const sackW = sackText ? (1 + sackText.length) * DUP_CHAR_W : 0;
+    const h = Math.round(chars * SMALL_CHAR_W + sackW + 2 * VACK.pad);
+    return { w: VACK.w, h, numX: VACK.w / 2, dupX: VACK.w / 2, dupText, sackText };
   }
   const h = ACK.h;
   // numeri corti e "dup" semplice: la pastiglia di sempre
   if (digits <= 2 && dupCount === undefined) {
-    return { w: ACK.w, h, numX: duplicate ? ACK.numX : ACK.w / 2, dupX: ACK.dupX, dupText };
+    return {
+      w: ACK.w,
+      h,
+      numX: duplicate ? ACK.numX : ACK.w / 2,
+      dupX: ACK.dupX,
+      dupText,
+      sackText,
+    };
   }
   const numW = digits * DIGIT_W;
   const pad = 7;
   if (!duplicate) {
     const w = Math.max(ACK.w, numW + 2 * pad);
-    return { w, h, numX: w / 2, dupX: 0, dupText };
+    return { w, h, numX: w / 2, dupX: 0, dupText, sackText };
   }
   const dupW = dupText.length * DUP_CHAR_W;
   const w = pad + numW + 5 + dupW + pad;
-  return { w, h, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText };
+  return { w, h, numX: pad + numW / 2, dupX: pad + numW + 5 + dupW / 2, dupText, sackText };
 }
 
 /** Come si scrive l'ACK: in verticale (TCP) e con la finestra annunciata (lettura lenta). */
@@ -142,7 +167,13 @@ export const ackLabel = (f: Flight, s: AckStyle): string =>
       `${f.frame.cumulative ? '≤' : ''}${f.frame.seq}`;
 
 export const ackLayoutOf = (f: Flight, s: AckStyle): AckLayout =>
-  ackPill(ackLabel(f, s), f.frame.duplicate === true, f.frame.dupCount, s.vertical);
+  ackPill(
+    ackLabel(f, s),
+    f.frame.duplicate === true,
+    f.frame.dupCount,
+    s.vertical,
+    sackLabel(f.frame.sack),
+  );
 
 /** Altezza della pastiglia sul canale (per i frame dati non serve: vale quella di sempre). */
 export const markerHeight = (f: Flight, s: AckStyle): number =>

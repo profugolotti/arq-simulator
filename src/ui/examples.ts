@@ -240,6 +240,21 @@ export const EXAMPLES: Example[] = [
       { at: 23_700, answers: 3, correct: 2, when: { cc: 'n' } },
     ],
   },
+  {
+    id: 'tcp-sack',
+    protocol: 'tcp',
+    hash: `p=tcp&n=16&a=3&cc=n&sack=1&${NO_LOSS}&x=xd13.1.300_xd16.1.300`,
+    // F8: il guasto di TCP 10 con NewReno e SACK. Fast retransmit di 13 (19 s), il 16 riparte al
+    // quarto duplicato (19,5 s); l'ACK parziale 1600 (24 s) non ritrasmette niente, fine della
+    // fast recovery a 24,5 s (27,5 s senza SACK). Alla pausa 46 consegnati (42 senza SACK)
+    stopAt: 34_000,
+    questions: [
+      // quarto duplicato a 19,5 s, con i blocchi 1700–2200 e 1400–1600
+      { at: 19_300, answers: 3, correct: 2 },
+      // l'ACK 1600 arriva a 24 s: il 1600 è già ripartito
+      { at: 23_800, answers: 3, correct: 2 },
+    ],
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',
@@ -286,7 +301,7 @@ export type HelpTab = ProtocolId | 'tcpcc';
 
 /**
  * Esempi dei "Prova tu" di ogni scheda, nell'ordine dei testi `ph.<scheda>.try1`, `try2`…
- * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–10.
+ * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–11.
  */
 export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
@@ -299,5 +314,6 @@ export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
     'tcp-dente-di-sega',
     'tcp-tahoe-reno',
     'tcp-newreno',
+    'tcp-sack',
   ],
 };

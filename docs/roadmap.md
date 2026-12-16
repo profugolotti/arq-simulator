@@ -634,6 +634,21 @@ vista delle finestre; azzerata al timeout. Scelte da confermare:
   Risultato con il guasto di TCP 10: 7 e 9 ritrasmessi insieme a 8 s, fast recovery finita a 10 s
   invece che a 12 s; Reno con SACK non ha più il timeout.
 
+**Passo 2 fatto (17/12).** Pastiglia dell'ACK in verticale: numero, "dup n" e poi il primo blocco
+con quanti altri ("1300 dup 4 S1700–2200 +1"); la pastiglia si allunga (circa metà del canale nel
+caso più lungo di TCP 11). Registro: "invia ACK … e SACK 1700–1800, 1400–1600 (byte già ricevuti
+oltre il buco)"; la ritrasmissione di un buco è annunciata anche agli screen reader, come la fast
+retransmit. Diagramma: i blocchi solo nel suggerimento dell'ACK, perché nell'etichetta la colonna
+è stretta e tagliava anche il "dup n" (scelta mia, da confermare). Etichetta accessibile dell'ACK
+con i blocchi. Legenda TCP con SACK: "Riscontrato con SACK" (stato Confermato) e l'ACK con SACK.
+Intestazioni degli SVG esportati: "NewReno + SACK"; file del grafico `arq-tcp-newreno-sack-cwnd.svg`.
+Esempio **TCP 11 · Due perdite con SACK** (`tcp-sack`), vista Finestre, pausa a 34 s: il 1600
+riparte a 19,5 s (quarto duplicato) invece che a 24 s, fine della fast recovery a 24,5 s invece
+che a 27,5 s, 46 consegnati alla pausa contro 42; togliendo SACK è la corsa di TCP 10 con NewReno.
+Due domande (19,3 s: che cosa fa il quarto duplicato con i blocchi; 23,8 s: l'ACK parziale con il
+1600 già ripartito). "Prova tu" 6 della scheda TCP: flusso e congestione già aggiunto (serve al test
+del percorso); il paragrafo della guida resta per il passo 3.
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

@@ -43,6 +43,10 @@ export const it = {
   'legend.s.sent': 'Inviato, in attesa di ACK',
   'legend.s.confirmed':
     'Riscontrato fuori ordine: resta nella finestra finché non arrivano gli ACK precedenti',
+  'legend.s.sacked':
+    'Riscontrato con SACK: il receiver l’ha già, ma resta nella finestra finché l’ACK cumulativo non lo copre',
+  'legend.f.sack':
+    'ACK con SACK: dopo il numero il primo blocco già ricevuto oltre il buco (S500–700 = byte da 500 a 699) e quanti altri blocchi ci sono (+1)',
   'legend.s.acked': 'Riscontrato',
   'legend.r.outside': 'Fuori dalla finestra di ricezione',
   'legend.r.expected': 'Atteso (nella finestra di ricezione)',
@@ -218,6 +222,8 @@ export const it = {
   'trace.sender.rtoBackoff': 'backoff: l’RTO raddoppia a {rto} ms',
   'trace.receiver.tcpDuplicate': 'DATA seq {seq} già ricevuto (#{abs}): scartato',
   'trace.receiver.sendAck': 'invia ACK {ack} (prossimo byte atteso) con finestra {win} byte',
+  'trace.receiver.sendAck.sack':
+    'invia ACK {ack} (prossimo byte atteso) con finestra {win} byte e SACK {blocks} (byte già ricevuti oltre il buco)',
   'trace.sender.slowStart': 'perdita: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
   'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
   'trace.sender.fastRecovery': 'ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
@@ -623,6 +629,22 @@ export const it = {
   'q.tcp-newreno.3.a3': 'Aspetta 3 ACK duplicati del 1600.',
   'q.tcp-newreno.3.why':
     'Un ACK che copre solo una parte di ciò che era in volo rivela il buco successivo: NewReno ritrasmette subito il 1600 e resta in fast recovery finché non è riscontrato tutto. Nessun timeout.',
+  'q.tcp-sack.1':
+    'Il 1300 è appena ripartito con la fast retransmit. Sta arrivando un altro ACK 1300 duplicato, con i blocchi SACK 1700–2200 e 1400–1600. Che cosa fa il sender?',
+  'q.tcp-sack.1.a1':
+    'Niente di nuovo: aspetta l’ACK della ritrasmissione, come NewReno senza SACK.',
+  'q.tcp-sack.1.a2':
+    'Ritrasmette subito il 1600: i blocchi dicono che dopo il 1300 manca solo lui.',
+  'q.tcp-sack.1.a3': 'Ritrasmette tutti i segmenti dal 1400 in poi.',
+  'q.tcp-sack.1.why':
+    'Fra i blocchi 1400–1600 e 1700–2200 c’è un buco: il 1600 non è arrivato. Con SACK il sender lo ritrasmette al primo duplicato dopo la fast retransmit, invece di scoprirlo un RTT dopo con l’ACK parziale. I segmenti nei blocchi non si ritrasmettono.',
+  'q.tcp-sack.2':
+    'Sta arrivando l’ACK 1600: riscontra 1300, 1400 e 1500, non tutto ciò che era in volo. Che cosa fa NewReno con SACK?',
+  'q.tcp-sack.2.a1': 'Ritrasmette subito il 1600, come NewReno senza SACK.',
+  'q.tcp-sack.2.a2': 'Non ritrasmette niente: il 1600 è già ripartito. Resta in fast recovery.',
+  'q.tcp-sack.2.a3': 'Esce dalla fast recovery: per lui è un ACK nuovo.',
+  'q.tcp-sack.2.why':
+    'L’ACK è parziale, quindi NewReno resta in fast recovery; ma il 1600 è già in viaggio dal quarto duplicato e non serve mandarlo di nuovo. Mezzo secondo dopo arriva l’ACK 2700 e la fast recovery finisce: un RTT prima che senza SACK.',
   'ex.saw-distanza.title': 'Stop-and-Wait: quanto conta la distanza',
   'ex.saw-distanza.text':
     'Con a = 1 il sender trasmette per un terzo del ciclo: U teorico 33 %. Porta la Distanza (in frame) a 12 nel pannello Parametri: il frame occupa una parte sempre più piccola del ciclo e U scende al 4 %.',
@@ -735,6 +757,8 @@ export const it = {
     'Stessa perdita programmata con Reno e con Tahoe: confronta i segmenti consegnati.',
   'ph.tcpcc.try5':
     'Due perdite programmate con Reno e con NewReno: confronta timeout e segmenti consegnati.',
+  'ph.tcpcc.try6':
+    'Le stesse due perdite con NewReno e SACK: entrambi i buchi ripartono nello stesso RTT.',
   'ex.tcp-ack-cumulativo.title': 'TCP 1 · Da Selective Repeat a TCP: l’ACK cumulativo',
   'ex.tcp-ack-cumulativo.text':
     'Novità: si contano i byte, non i frame; l’ACK indica il prossimo byte atteso e riscontra tutto ciò che lo precede.\nGià visto: Selective Repeat (receiver con buffer, finestra del sender Ws).\nSegmenti da 100 byte: il segmento 100 porta i byte 100…199 e la risposta è ACK 200, “aspetto il byte 200”. L’ACK 200 viene eliminato, ma il sender non ne soffre: l’ACK 300, che arriva subito dopo, riscontra anche il segmento 100. Nessun timeout, nessuna ritrasmissione. Poi scegli Selective Repeat nel menu del protocollo: stesso guasto, ma ogni ACK vale per un solo frame, il timer del frame 1 scade e il frame riparte. Timer e ACK duplicati di TCP arrivano nelle tappe 2–4.',
@@ -758,6 +782,7 @@ export const it = {
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
   'params.cc.newreno': 'NewReno',
+  'params.cc.withSack': '{cc} + SACK',
   'params.cc.help':
     'Nessuno: niente cwnd, Ws = rwnd. Tahoe: a ogni perdita torna a 1. Reno: con 3 ACK duplicati si dimezza. NewReno: Reno con più perdite in una finestra.\ncwnd parte da 1 (oggi da 10, RFC 6928).',
   'params.sack': 'SACK (riscontri selettivi)',
@@ -784,6 +809,7 @@ export const it = {
   'stage.receiverInfo.rwnd': 'rcv_nxt {nxt}\nrwnd {rwnd} segm.',
   'stage.overflow': 'coda piena: scartato',
   'frame.rwnd': ', finestra {w} byte',
+  'frame.sack': ', SACK {blocks}',
   'frame.probe': ', sonda del persist timer',
   'stats.cwndAvg': 'cwnd media',
   'stats.cwndAvg.unit': 'segmenti',
@@ -820,6 +846,9 @@ export const it = {
   'ex.tcp-newreno.title': 'TCP 10 · Due perdite nella stessa finestra: Reno contro NewReno',
   'ex.tcp-newreno.text':
     'Novità: NewReno, la fast recovery che ripara più buchi nella stessa finestra.\nParametro nuovo: NewReno nel menu Controllo di congestione.\nGià visto: TCP 8 (Reno), TCP 9 (stessi parametri, una sola perdita).\nSi perdono i segmenti 1300 e 1600, eliminati di proposito. Con Reno: 3 ACK duplicati, fast retransmit di 1300 e fast recovery. L’ACK 1600 che risponde alla ritrasmissione è nuovo, quindi Reno esce dalla fast recovery; ma manca anche 1600 e i duplicati che seguono sono meno di 3: serve un timeout, e cwnd torna a 1. Annota Consegnati alla pausa, poi scegli NewReno nel menu Controllo di congestione. Per NewReno l’ACK 1600 è parziale, perché non copre tutto ciò che era in volo alla perdita: ritrasmette subito 1600 e resta in fast recovery (cwnd scende di quanto riscontrato e sale di 1). Nessun timeout, e alla pausa i segmenti consegnati sono molti di più.',
+  'ex.tcp-sack.title': 'TCP 11 · Due perdite con SACK',
+  'ex.tcp-sack.text':
+    'Novità: SACK, i riscontri selettivi (RFC 2018).\nParametro nuovo: la casella SACK sotto il controllo di congestione.\nGià visto: TCP 10 (stesso guasto, NewReno senza SACK), Selective Repeat (riscontri dei singoli frame).\nSi perdono di nuovo i segmenti 1300 e 1600. Ogni ACK duplicato porta ora anche i blocchi già ricevuti oltre il buco: nella pastiglia «S1700–2200 +1» è il primo blocco (byte da 1700 a 2199) e +1 dice che ce n’è un altro; tutti i blocchi sono nel registro e nel suggerimento del diagramma. Nella finestra del sender i segmenti riscontrati con SACK diventano verdi, come in Selective Repeat, ma restano nella finestra finché l’ACK cumulativo non li copre. Al terzo duplicato parte la fast retransmit del 1300; al quarto il sender vede che manca anche il 1600 e lo ritrasmette subito, senza aspettare l’ACK parziale: la fast recovery finisce un RTT prima che in TCP 10. Annota Consegnati alla pausa, poi togli la spunta da SACK: la simulazione riparte come TCP 10 con NewReno.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe contro Reno, stessa perdita',
   'ex.tcp-tahoe-reno.text':
     'Novità: il confronto diretto fra ripartire da 1 e dimezzare cwnd.\nGià visto: TCP 7 (Tahoe), TCP 8 (Reno).\nNessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',

@@ -43,6 +43,10 @@ export const en: Messages = {
   'legend.s.sent': 'Sent, waiting for the ACK',
   'legend.s.confirmed':
     'Acknowledged out of order: stays in the window until the earlier ACKs arrive',
+  'legend.s.sacked':
+    'SACKed: the receiver already has it, but it stays in the window until the cumulative ACK covers it',
+  'legend.f.sack':
+    'ACK with SACK: after the number, the first block already received past the hole (S500–700 = bytes 500 to 699) and how many other blocks there are (+1)',
   'legend.s.acked': 'Acknowledged',
   'legend.r.outside': 'Outside the receive window',
   'legend.r.expected': 'Expected (in the receive window)',
@@ -219,6 +223,8 @@ export const en: Messages = {
   'trace.sender.rtoBackoff': 'backoff: RTO doubles to {rto} ms',
   'trace.receiver.tcpDuplicate': 'DATA seq {seq} already received (#{abs}): discarded',
   'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte) with window {win} bytes',
+  'trace.receiver.sendAck.sack':
+    'sends ACK {ack} (next expected byte) with window {win} bytes and SACK {blocks} (bytes already received past the hole)',
   'trace.sender.slowStart': 'loss: ssthresh = {ssthresh}, cwnd = {cwnd}, slow start',
   'trace.sender.congestionAvoidance': 'cwnd {cwnd} ≥ ssthresh {ssthresh}: congestion avoidance',
   'trace.sender.fastRecovery': 'ssthresh = {ssthresh}, cwnd = ssthresh + 3 = {cwnd}, fast recovery',
@@ -740,6 +746,24 @@ export const en: Messages = {
   'ph.tcpcc.try4': 'Same scheduled loss with Reno and with Tahoe: compare the delivered segments.',
   'ph.tcpcc.try5':
     'Two scheduled losses with Reno and with NewReno: compare timeouts and delivered segments.',
+  'ph.tcpcc.try6':
+    'The same two losses with NewReno and SACK: both holes are resent in the same RTT.',
+  'q.tcp-sack.1':
+    '1300 has just been fast retransmitted. Another duplicate ACK 1300 is arriving, with SACK blocks 1700–2200 and 1400–1600. What does the sender do?',
+  'q.tcp-sack.1.a1':
+    'Nothing new: it waits for the ACK of the retransmission, as NewReno without SACK.',
+  'q.tcp-sack.1.a2':
+    'It resends 1600 at once: the blocks say it is the only one missing after 1300.',
+  'q.tcp-sack.1.a3': 'It resends every segment from 1400 on.',
+  'q.tcp-sack.1.why':
+    'Between blocks 1400–1600 and 1700–2200 there is a hole: 1600 has not arrived. With SACK the sender resends it at the first duplicate after the fast retransmit, instead of finding out one RTT later with the partial ACK. Segments inside the blocks are not resent.',
+  'q.tcp-sack.2':
+    'ACK 1600 is arriving: it acknowledges 1300, 1400 and 1500, not everything that was in flight. What does NewReno with SACK do?',
+  'q.tcp-sack.2.a1': 'It resends 1600 at once, as NewReno without SACK.',
+  'q.tcp-sack.2.a2': 'It resends nothing: 1600 has already been resent. It stays in fast recovery.',
+  'q.tcp-sack.2.a3': 'It leaves fast recovery: this is a new ACK.',
+  'q.tcp-sack.2.why':
+    'The ACK is partial, so NewReno stays in fast recovery; but 1600 has been on its way since the fourth duplicate and need not be sent again. Half a second later ACK 2700 arrives and fast recovery ends: one RTT earlier than without SACK.',
   'ex.tcp-ack-cumulativo.title': 'TCP 1 · From Selective Repeat to TCP: the cumulative ACK',
   'ex.tcp-ack-cumulativo.text':
     'New: bytes are counted, not frames; the ACK gives the next byte expected and acknowledges everything before it.\nSeen before: Selective Repeat (receiver with a buffer, sender window Ws).\nSegments of 100 bytes: segment 100 carries bytes 100…199 and the reply is ACK 200, “I am waiting for byte 200”. ACK 200 is dropped, but the sender does not suffer: ACK 300, which arrives right after, also acknowledges segment 100. No timeout, no retransmission. Then choose Selective Repeat in the protocol menu: same fault, but each ACK covers a single frame, the timer of frame 1 expires and the frame is sent again. TCP timers and duplicate ACKs come in steps 2–4.',
@@ -763,6 +787,7 @@ export const en: Messages = {
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
   'params.cc.newreno': 'NewReno',
+  'params.cc.withSack': '{cc} + SACK',
   'params.cc.help':
     'None: no cwnd, Ws = rwnd. Tahoe: back to 1 at each loss. Reno: halved on 3 duplicate ACKs. NewReno: Reno for several losses per window.\ncwnd starts at 1 (today at 10, RFC 6928).',
   'params.sack': 'SACK (selective acknowledgements)',
@@ -790,6 +815,7 @@ export const en: Messages = {
   'stage.receiverInfo.rwnd': 'rcv_nxt {nxt}\nrwnd {rwnd} segm.',
   'stage.overflow': 'queue full: discarded',
   'frame.rwnd': ', window {w} bytes',
+  'frame.sack': ', SACK {blocks}',
   'frame.probe': ', persist timer probe',
   'stats.cwndAvg': 'Average cwnd',
   'stats.cwndAvg.unit': 'segments',
@@ -827,6 +853,9 @@ export const en: Messages = {
   'ex.tcp-newreno.title': 'TCP 10 · Two losses in the same window: Reno versus NewReno',
   'ex.tcp-newreno.text':
     'New: NewReno, the fast recovery that repairs several holes in the same window.\nNew parameter: NewReno in the Congestion control menu.\nSeen before: TCP 8 (Reno), TCP 9 (same parameters, a single loss).\nSegments 1300 and 1600 are lost, deleted on purpose. With Reno: 3 duplicate ACKs, fast retransmit of 1300 and fast recovery. The ACK 1600 answering the retransmission is new, so Reno leaves fast recovery; but 1600 is missing too and fewer than 3 duplicates follow: a timeout is needed, and cwnd goes back to 1. Note Delivered at the pause, then choose NewReno in the Congestion control menu. For NewReno the ACK 1600 is partial, because it does not cover everything that was in flight at the loss: it retransmits 1600 at once and stays in fast recovery (cwnd drops by the amount acknowledged and grows by 1). No timeout, and at the pause many more segments have been delivered.',
+  'ex.tcp-sack.title': 'TCP 11 · Two losses with SACK',
+  'ex.tcp-sack.text':
+    'New: SACK, selective acknowledgements (RFC 2018).\nNew parameter: the SACK checkbox under congestion control.\nSeen before: TCP 10 (same fault, NewReno without SACK), Selective Repeat (acknowledging single frames).\nSegments 1300 and 1600 are lost again. Now every duplicate ACK also carries the blocks already received past the hole: in the pill, “S1700–2200 +1” is the first block (bytes 1700 to 2199) and +1 says there is one more; all blocks are in the event log and in the diagram tooltip. In the sender window the SACKed segments turn green, as in Selective Repeat, but they stay in the window until the cumulative ACK covers them. At the third duplicate 1300 is fast retransmitted; at the fourth the sender sees that 1600 is missing too and retransmits it at once, without waiting for the partial ACK: fast recovery ends one RTT earlier than in TCP 10. Note Delivered at the pause, then untick SACK: the simulation restarts as TCP 10 with NewReno.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe versus Reno, same loss',
   'ex.tcp-tahoe-reno.text':
     'New: a direct comparison between restarting from 1 and halving cwnd.\nSeen before: TCP 7 (Tahoe), TCP 8 (Reno).\nNo bottleneck: only segment 1200 is lost, deleted on purpose. The sender notices from the 3 duplicate ACKs, when cwnd has already reached 13. With Reno: ssthresh = 6.5, fast recovery and, at the first new ACK, congestion avoidance from 6.5. Note Delivered at the pause, then choose Tahoe in the Congestion control menu: the simulation restarts with the same loss, but cwnd goes back to 1 and climbs again in slow start. At the pause Tahoe has delivered fewer segments.',
