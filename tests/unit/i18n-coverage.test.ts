@@ -45,6 +45,12 @@ function runs(): SimEvent[][] {
       s.addFault(dropData(9));
       s.offer(40);
     }),
+    // F8: lo stesso guasto con SACK (buco ritrasmesso col duplicato, ACK parziale già coperto)
+    tcp({ window: 16, congestion: 'newreno', sack: true }, (s) => {
+      s.addFault(dropData(7));
+      s.addFault(dropData(9));
+      s.offer(40);
+    }),
     // lettura lenta: aggiornamento perso, sonda rifiutata, sonda accettata
     tcp({ window: 4, readRate: 1 }, (s) => {
       s.addFault({ match: (f) => !!f.frame.windowUpdate, action: 'drop', once: true });
@@ -64,6 +70,8 @@ describe('testi per ogni evento di TCP', () => {
     for (const c of [
       'sender|sender.fastRecovery',
       'sender|sender.partialAck',
+      'sender|sender.partialAckResent',
+      'sender|sender.sackRetransmit',
       'sender|sender.slowStart',
       'sender|sender.persistProbe',
       'sender|sender.probeAck',

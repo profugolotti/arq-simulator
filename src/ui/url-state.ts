@@ -92,6 +92,8 @@ export function encodeState(s: UiState): string {
   // F7: NewReno è `cc=n`
   const cc = { tahoe: 't', reno: 'r', newreno: 'n' } as const;
   if (c.congestion !== undefined && c.congestion !== 'none') q.set('cc', cc[c.congestion]);
+  // F8: SACK, solo se attivo
+  if (c.sack) q.set('sack', '1');
   if (c.readRate !== undefined) q.set('rd', String(c.readRate));
   if (ch.bottleneckBuffer !== undefined) q.set('q', String(ch.bottleneckBuffer));
   // SR F6: finestra del receiver, solo se minore di N (link di prima invariati)
@@ -131,6 +133,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   delete rest.congestion;
   delete rest.readRate;
   delete rest.receiverWindow;
+  delete rest.sack;
   const channel = { ...c.channel };
   delete channel.bottleneckBuffer;
   return {
@@ -139,6 +142,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       ...(congestion ? { congestion } : {}),
       ...(readRate !== undefined ? { readRate } : {}),
       ...(receiverWindow !== undefined ? { receiverWindow } : {}),
+      ...(q.get('sack') === '1' ? { sack: true } : {}),
       protocol: p && protocolIds.includes(p) ? p : c.protocol,
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),

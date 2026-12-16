@@ -224,6 +224,10 @@ export const it = {
   'trace.sender.fastRecoveryEnd': 'ACK nuovo: fine della fast recovery, cwnd = ssthresh = {cwnd}',
   'trace.sender.partialAck':
     'ACK {seq} parziale: ritrasmette subito il segmento #{abs}, cwnd = {cwnd}, resta in fast recovery',
+  'trace.sender.partialAckResent':
+    'ACK {seq} parziale: il segmento #{abs} è già stato ritrasmesso (SACK), cwnd = {cwnd}, resta in fast recovery',
+  'trace.sender.sackRetransmit':
+    'SACK: il segmento #{abs} (seq {seq}) manca sotto quelli riscontrati, si ritrasmette',
   'trace.sender.windowUpdate': 'ACK {seq} aggiorna la finestra: rwnd = {rwnd} segmenti',
   'trace.sender.zeroWindow': 'rwnd = 0: il sender si ferma e avvia il persist timer ({rto} ms)',
   'trace.sender.persistProbe': 'persist timer: sonda DATA seq {seq} (#{abs})',
@@ -756,6 +760,9 @@ export const it = {
   'params.cc.newreno': 'NewReno',
   'params.cc.help':
     'Nessuno: niente cwnd, Ws = rwnd. Tahoe: a ogni perdita torna a 1. Reno: con 3 ACK duplicati si dimezza. NewReno: Reno con più perdite in una finestra.\ncwnd parte da 1 (oggi da 10, RFC 6928).',
+  'params.sack': 'SACK (riscontri selettivi)',
+  'params.sack.help':
+    'Con SACK ogni ACK elenca anche i blocchi di byte già ricevuti oltre il buco (fino a 3, RFC 2018): il sender ritrasmette un buco per ogni ACK duplicato, invece di uno per RTT.',
   'params.read': "Lettura dell'applicazione",
   'params.read.now': 'subito',
   'params.read.perSec': '{r} segm./s',

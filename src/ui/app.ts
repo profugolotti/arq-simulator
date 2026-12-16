@@ -159,6 +159,7 @@ function simConfigOf(c: SimConfig): SimConfig {
   const cfg = structuredClone(c);
   if (!isTcp(cfg) || cfg.congestion === 'none') delete cfg.congestion;
   if (!isTcp(cfg) || cfg.readRate === undefined) delete cfg.readRate;
+  if (!isTcp(cfg) || !cfg.sack) delete cfg.sack;
   if (!isTcp(cfg) || cfg.channel.bottleneckBuffer === undefined)
     delete cfg.channel.bottleneckBuffer;
   if (cfg.protocol !== 'sr') delete cfg.receiverWindow;
@@ -717,6 +718,7 @@ export class App {
     }
     const cc = $<HTMLSelectElement>('param-cc');
     cc.value = c.congestion ?? 'none';
+    $<HTMLInputElement>('param-sack').checked = !!c.sack;
     this.anchors.clear();
     this.lastFlight.clear();
     this.ghosts = [];
@@ -1576,7 +1578,7 @@ export class App {
     const body = document.createElement('div');
     body.className = 'advanced-body';
     details.append(summary, body);
-    main.append(this.buildCongestionMenu());
+    main.append(this.buildCongestionMenu(), this.buildSackToggle());
     for (const p of PARAMS) {
       const host = p.advanced ? body : main;
       const box = document.createElement('div');
@@ -1675,6 +1677,35 @@ export class App {
     return box;
   }
 
+  /** Casella "SACK" (solo TCP, F8), indipendente dal controllo di congestione. Fa ripartire. */
+  private buildSackToggle(): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'param param-check';
+    box.id = 'param-sack-box';
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'param-sack';
+    const name = document.createElement('span');
+    name.dataset.i18n = 'params.sack';
+    label.append(input, name);
+    const help = document.createElement('div');
+    help.className = 'help sr-only';
+    help.id = 'param-sack-help';
+    help.dataset.i18n = 'params.sack.help';
+    input.setAttribute('aria-describedby', help.id);
+    input.addEventListener('change', () => {
+      if (input.checked) this.ui.config.sack = true;
+      else delete this.ui.config.sack;
+      this.restart();
+    });
+    const head = document.createElement('div');
+    head.className = 'param-head';
+    head.append(label, tipButton(box, ''));
+    box.append(head, help);
+    return box;
+  }
+
   /** Apre la sezione "Canale avanzato" se il link o l'esempio porta valori non nulli. */
   private openAdvancedIfActive(): void {
     if (isAdvancedChannel(this.ui.config.channel)) $<HTMLDetailsElement>('advanced').open = true;
@@ -1717,6 +1748,11 @@ export class App {
     $('param-cc-box')
       .querySelector('.btn-tip')
       ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t('params.cc') }));
+    $('param-sack-box').hidden = !isTcp(c);
+    setTip($('param-sack-box'), this.t('params.sack.help'));
+    $('param-sack-box')
+      .querySelector('.btn-tip')
+      ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t('params.sack') }));
     this.refreshWarning();
   }
 

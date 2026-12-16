@@ -114,6 +114,19 @@ describe('stato nell’URL', () => {
     // un link senza i parametri non eredita quelli della base
     expect(decodeState('#p=tcp', s).config.congestion).toBeUndefined();
   });
+  it('TCP F8 nel link: sack=1 solo se attivo, indipendente dal controllo di congestione', () => {
+    const s = decodeState('#p=tcp&cc=n&sack=1');
+    expect(s.config).toMatchObject({ congestion: 'newreno', sack: true });
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    expect(decodeState('#p=tcp&sack=1').config).toMatchObject({ sack: true });
+    expect(decodeState('#p=tcp&sack=1').config.congestion).toBeUndefined();
+    // i link di prima non hanno la chiave; valori diversi da 1 non valgono
+    expect(decodeState('#p=tcp&cc=n').config.sack).toBeUndefined();
+    expect(encodeState(decodeState('#p=tcp&cc=n'))).not.toMatch(/(^|&)sack=/);
+    expect(decodeState('#p=tcp&sack=yes').config.sack).toBeUndefined();
+    // un link senza la chiave non eredita quella della base
+    expect(decodeState('#p=tcp', s).config.sack).toBeUndefined();
+  });
   it('SR F6 nel link: finestra del receiver solo se minore di N', () => {
     const s = decodeState('#p=sr&k=3&n=7&wr=1');
     expect(s.config.receiverWindow).toBe(1);

@@ -7,6 +7,7 @@ import {
   type ProtocolId,
   type SimConfig,
 } from '../../src/core';
+import { MSS } from '../../src/core/protocols/tcp';
 import { delivered, dropData, makeSim, range } from '../helpers';
 
 /**
@@ -320,6 +321,7 @@ describe('proprietà TCP F5b', () => {
           lossAck: fc.constantFrom(0, 0.1, 0.25),
           messages: fc.integer({ min: 1, max: 40 }),
           advanced: fc.constantFrom(0, 0.3),
+          sack: fc.boolean(),
         }),
         (p) => {
           const propagationDelay = 1500;
@@ -329,6 +331,7 @@ describe('proprietà TCP F5b', () => {
             seed: p.seed,
             window: p.window,
             congestion: p.congestion,
+            sack: p.sack,
             ...(p.readRate !== undefined ? { readRate: p.readRate } : {}),
             timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
             ratePerMinute: Infinity,
@@ -349,8 +352,22 @@ describe('proprietà TCP F5b', () => {
           sim.bus.subscribe((e) => {
             if (e.type === 'flow' && e.flow.cwnd !== undefined && e.flow.cwnd < 1)
               violations.push(`cwnd ${e.flow.cwnd} a ${e.t}`);
-            if (e.type !== 'frame-sent' || e.flight.from !== 'sender') return;
+            if (e.type !== 'frame-sent') return;
             const f = e.flight.frame;
+            if (e.flight.from === 'receiver' && !e.flight.copy) {
+              // F8: al più 3 blocchi, solo con SACK, ognuno fatto di segmenti davvero nel buffer
+              const blocks = f.sack ?? [];
+              if (blocks.length > 3 || (blocks.length > 0 && !p.sack))
+                violations.push(`blocchi ${JSON.stringify(blocks)} a ${e.t}`);
+              const buffered = sim.snapshot().receiver.buffered;
+              for (const [start, end] of blocks)
+                for (let b = start; b < end; b += MSS)
+                  if (!buffered.has(b / MSS)) violations.push(`blocco ${start}–${end} a ${e.t}`);
+              return;
+            }
+            // F8: mai ritrasmettere un segmento che il receiver ha riscontrato con SACK
+            if (f.retransmission && !f.probe && sim.snapshot().sender.acked.has(e.flight.column))
+              violations.push(`ritrasmesso il riscontrato ${e.flight.column} a ${e.t}`);
             if (f.retransmission || f.probe || e.flight.copy) return;
             const s = sim.snapshot().sender;
             const w = s.flow!.window;

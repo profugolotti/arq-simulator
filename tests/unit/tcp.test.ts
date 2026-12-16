@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, normalizeConfig, type SimConfig } from '../../src/core';
-import { CLOCK_G, RTO_MAX } from '../../src/core/protocols/tcp';
+import { CLOCK_G, RTO_MAX, TcpReceiver, TcpSender } from '../../src/core/protocols/tcp';
+import type { EndpointContext, Frame } from '../../src/core/types';
 import { decodeActions } from '../../src/core/scenario';
 import type { Flight } from '../../src/channel/channel';
 import { delivered, dropAck, dropData, events, makeSim, range, retransmitted } from '../helpers';
@@ -446,6 +447,229 @@ describe('TCP F7: NewReno', () => {
       return events(s, 'frame-sent').map((e) => [e.t, e.flight.column, e.flight.frame.kind]);
     };
     expect(log('newreno')).toEqual(log('reno'));
+  });
+});
+
+describe('TCP F8: SACK', () => {
+  /** ACK inviati dal receiver: [istante, numero, blocchi SACK] (undefined = nessuna opzione). */
+  const acks = (s: ReturnType<typeof makeSim>) =>
+    events(s, 'frame-sent')
+      .filter((e) => e.flight.frame.kind === 'ack')
+      .map((e) => [e.t, e.flight.frame.seq, e.flight.frame.sack] as const);
+  const rtx = (s: ReturnType<typeof makeSim>) =>
+    events(s, 'frame-sent')
+      .filter((e) => e.flight.frame.retransmission)
+      .map((e) => [e.t, e.flight.column]);
+  const lossy = (cfg: Partial<SimConfig>, lost: number[], n: number) => {
+    const s = makeSim({ protocol: 'tcp', sack: true, ...cfg });
+    for (const x of lost) s.addFault(dropData(x));
+    s.offer(n);
+    return s;
+  };
+
+  it('receiver: blocchi dei segmenti fuori ordine, il più recente per primo', () => {
+    const s = lossy({ window: 8 }, [3, 5], 8);
+    s.advanceTo(1000);
+    expect(acks(s)).toEqual([
+      [1000, 100, undefined],
+      [1000, 200, undefined],
+      [1000, 300, undefined],
+      [1000, 300, [[400, 500]]],
+      [
+        1000,
+        300,
+        [
+          [600, 700],
+          [400, 500],
+        ],
+      ],
+      // il 7 allunga il blocco del 6, che resta il più recente
+      [
+        1000,
+        300,
+        [
+          [600, 800],
+          [400, 500],
+        ],
+      ],
+    ]);
+  });
+
+  it('receiver: al più 3 blocchi, i più recenti', () => {
+    const s = lossy({ window: 16 }, [1, 3, 5, 7], 10);
+    s.advanceTo(1000);
+    // dopo l'8: il blocco del 2 non ci sta più
+    expect(acks(s).at(-2)![2]).toEqual([
+      [800, 900],
+      [600, 700],
+      [400, 500],
+    ]);
+    expect(acks(s).at(-1)![2]).toEqual([
+      [800, 1000],
+      [600, 700],
+      [400, 500],
+    ]);
+    s.runUntilIdle();
+    expect(delivered(s)).toEqual(range(10));
+  });
+
+  it('senza SACK gli ACK non portano l’opzione', () => {
+    const s = makeSim({ protocol: 'tcp', window: 8 });
+    for (const x of [3, 5]) s.addFault(dropData(x));
+    s.offer(8);
+    s.runUntilIdle();
+    expect(events(s, 'frame-sent').every((e) => !('sack' in e.flight.frame))).toBe(true);
+  });
+
+  it('NewReno + SACK: i due buchi di TCP 10 ritrasmessi nello stesso RTT, una volta ciascuno', () => {
+    const s = lossy({ window: 16, congestion: 'newreno' }, [7, 9], 40);
+    s.runUntilIdle();
+    expect(rtx(s)).toEqual([
+      [8000, 7],
+      [8000, 9],
+    ]);
+    expect(traces(s, 'sender.sackRetransmit')).toEqual([{ seq: 900, abs: 9 }]);
+    // l'ACK parziale trova il 9 già ritrasmesso; la fast recovery finisce un RTT prima (12 s senza)
+    expect(traces(s, 'sender.partialAck')).toEqual([]);
+    expect(traces(s, 'sender.partialAckResent')).toEqual([{ seq: 900, abs: 9, cwnd: 9 }]);
+    expect(events(s, 'trace').find((e) => e.code === 'sender.fastRecoveryEnd')?.t).toBe(10_000);
+    expect(s.snapshot().stats).toMatchObject({ timeouts: 0, fastRetransmits: 1 });
+    expect(delivered(s)).toEqual(range(40));
+  });
+
+  it('tre buchi: uno per ACK duplicato dopo il terzo, tutti nello stesso RTT', () => {
+    const s = lossy({ window: 16, congestion: 'newreno' }, [7, 9, 11], 40);
+    s.runUntilIdle();
+    expect(rtx(s)).toEqual([
+      [8000, 7],
+      [8000, 9],
+      [8000, 11],
+    ]);
+    expect(s.snapshot().stats.timeouts).toBe(0);
+    expect(delivered(s)).toEqual(range(40));
+  });
+
+  it('il buco si ritrasmette solo sotto il segmento più alto riscontrato con SACK', () => {
+    // perso il 6, ultimo della finestra: nessun blocco oltre, nessuna ritrasmissione anticipata
+    const s = lossy({ window: 7 }, [2, 6], 7);
+    s.runUntilIdle();
+    expect(traces(s, 'sender.sackRetransmit')).toEqual([]);
+    expect(rtx(s).map(([, c]) => c)).toEqual([2, 6]);
+    expect(delivered(s)).toEqual(range(7));
+  });
+
+  it('con qualunque controllo di congestione, anche Nessuno e Reno', () => {
+    for (const congestion of ['none', 'tahoe', 'reno'] as const) {
+      const s = lossy({ window: 16, ...(congestion === 'none' ? {} : { congestion }) }, [7, 9], 40);
+      s.runUntilIdle();
+      // tutti e due insieme, al terzo e al quarto duplicato (Nessuno: finestra piena già a 0 s)
+      const t = congestion === 'none' ? 2000 : 8000;
+      expect(rtx(s), congestion).toEqual([
+        [t, 7],
+        [t, 9],
+      ]);
+      expect(s.snapshot().stats.timeouts, congestion).toBe(0);
+      expect(delivered(s), congestion).toEqual(range(40));
+    }
+    // Reno senza SACK: lo stesso guasto costa un timeout
+    const reno = makeSim({ protocol: 'tcp', window: 16, congestion: 'reno' });
+    for (const x of [7, 9]) reno.addFault(dropData(x));
+    reno.offer(40);
+    reno.runUntilIdle();
+    expect(reno.snapshot().stats.timeouts).toBe(1);
+  });
+
+  /** Endpoint TCP con SACK su un contesto finto: i frame si consegnano a mano. */
+  const direct = () => {
+    const sent: Frame[] = [];
+    const ctx: EndpointContext = {
+      now: () => 0,
+      send: (f) => sent.push(f),
+      startTimer: () => {},
+      stopTimer: () => {},
+      deliver: () => {},
+      trace: () => {},
+    };
+    const cfg = { seqBits: 32, window: 8, timeout: 3000, sack: true };
+    return { sent, sender: new TcpSender(ctx, cfg), receiver: new TcpReceiver(ctx, cfg) };
+  };
+
+  it('sender: blocchi non allineati, sotto snd_una o oltre snd_nxt non contano', () => {
+    const { sender } = direct();
+    for (let i = 0; i < 6; i++) sender.accept(i);
+    const ack = (sack: [number, number][]) =>
+      sender.onFrame({ kind: 'ack', seq: 100, window: 800, sack });
+    ack([]);
+    ack([
+      [0, 200],
+      [250, 300],
+      [500, 900],
+      [300, 400],
+    ]);
+    expect([...sender.view().acked]).toEqual([3]);
+  });
+
+  it('receiver: anche un duplicato fuori ordine rende recente il suo blocco', () => {
+    const { sent, receiver } = direct();
+    const data = (abs: number) => receiver.onFrame({ kind: 'data', seq: abs * 100, payload: abs });
+    for (const abs of [0, 2, 4, 2]) data(abs);
+    expect(sent.map((f) => f.sack)).toEqual([
+      undefined,
+      [[200, 300]],
+      [
+        [400, 500],
+        [200, 300],
+      ],
+      [
+        [200, 300],
+        [400, 500],
+      ],
+    ]);
+  });
+
+  it('receiver: il segmento che colma un buco fra due blocchi li unisce', () => {
+    const { sent, receiver } = direct();
+    for (const abs of [0, 2, 4, 3])
+      receiver.onFrame({ kind: 'data', seq: abs * 100, payload: abs });
+    expect(sent.at(-1)?.sack).toEqual([[200, 500]]);
+  });
+
+  it('ACK perso: i blocchi tornano nell’ACK successivo', () => {
+    // perso l'ACK del 4, il primo con il blocco [400, 500)
+    const s = lossy({ window: 10 }, [3, 5], 10);
+    s.addFault(dropAck(4));
+    s.advanceTo(2000);
+    expect([...s.snapshot().sender.acked].sort((a, b) => a - b)).toEqual([4, 6, 7, 8, 9]);
+    s.runUntilIdle();
+    expect(rtx(s).map(([, c]) => c)).toEqual([3, 5]);
+    expect(s.snapshot().stats.timeouts).toBe(0);
+    expect(delivered(s)).toEqual(range(10));
+  });
+
+  it('timeout: la tabella SACK si azzera (il receiver potrebbe aver scartato i segmenti)', () => {
+    // due soli duplicati: niente fast retransmit; l'RTO (6000 ms dopo la misura) scade a 8000
+    const s = lossy({ window: 4 }, [1], 4);
+    s.advanceTo(7999);
+    expect([...s.snapshot().sender.acked]).toEqual([2, 3]);
+    s.advanceTo(8000);
+    expect(s.snapshot().stats.timeouts).toBe(1);
+    expect([...s.snapshot().sender.acked]).toEqual([]);
+    s.runUntilIdle();
+    expect(retransmitted(s)).toEqual([1]);
+    expect(delivered(s)).toEqual(range(4));
+  });
+
+  it('una sola perdita: con e senza SACK si trasmettono gli stessi segmenti', () => {
+    const log = (sack: boolean) => {
+      const s = makeSim({ protocol: 'tcp', window: 16, congestion: 'newreno', sack });
+      s.addFault(dropData(7));
+      s.offer(40);
+      s.runUntilIdle();
+      return events(s, 'frame-sent')
+        .filter((e) => e.flight.frame.kind === 'data')
+        .map((e) => [e.t, e.flight.column]);
+    };
+    expect(log(true)).toEqual(log(false));
   });
 });
 

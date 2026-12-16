@@ -225,6 +225,10 @@ export const en: Messages = {
   'trace.sender.fastRecoveryEnd': 'new ACK: fast recovery ends, cwnd = ssthresh = {cwnd}',
   'trace.sender.partialAck':
     'partial ACK {seq}: segment #{abs} retransmitted at once, cwnd = {cwnd}, still in fast recovery',
+  'trace.sender.partialAckResent':
+    'partial ACK {seq}: segment #{abs} already retransmitted (SACK), cwnd = {cwnd}, still in fast recovery',
+  'trace.sender.sackRetransmit':
+    'SACK: segment #{abs} (seq {seq}) is missing below the SACKed ones, retransmitted',
   'trace.sender.windowUpdate': 'ACK {seq} updates the window: rwnd = {rwnd} segments',
   'trace.sender.zeroWindow': 'rwnd = 0: the sender stops and starts the persist timer ({rto} ms)',
   'trace.sender.persistProbe': 'persist timer: probe DATA seq {seq} (#{abs})',
@@ -761,6 +765,9 @@ export const en: Messages = {
   'params.cc.newreno': 'NewReno',
   'params.cc.help':
     'None: no cwnd, Ws = rwnd. Tahoe: back to 1 at each loss. Reno: halved on 3 duplicate ACKs. NewReno: Reno for several losses per window.\ncwnd starts at 1 (today at 10, RFC 6928).',
+  'params.sack': 'SACK (selective acknowledgements)',
+  'params.sack.help':
+    'With SACK each ACK also lists the blocks of bytes already received past the hole (up to 3, RFC 2018): the sender retransmits one hole per duplicate ACK, instead of one per RTT.',
   'params.read': 'Application reading',
   'params.read.now': 'immediate',
   'params.read.perSec': '{r} segm./s',

@@ -616,6 +616,24 @@ restano tutti gialli. Con SACK il receiver elenca nell'ACK i blocchi già ricevu
 registro, diagramma, TCP 11 con domande; pausa per la revisione. 3) Guida, documentazione, giro
 completo (4 palette, EN, e2e); pausa per la revisione.
 
+**Passo 1 fatto (16/12).** Opzione `sack` nella configurazione, casella "SACK (riscontri
+selettivi)" sotto il controllo di congestione, chiave del link `sack=1`. Receiver: blocchi contigui
+dei segmenti fuori ordine, per primo quello del segmento arrivato per ultimo (anche se duplicato),
+al più 3; l'opzione c'è solo con dei buchi. Sender: tabella dei segmenti riscontrati con SACK
+(blocchi non allineati, sotto snd_una o oltre snd_nxt scartati), mostrata come "Confermato" nella
+vista delle finestre; azzerata al timeout. Scelte da confermare:
+
+- il **recupero SACK** va dalla fast retransmit fino a `recover` con **qualunque** controllo di
+  congestione (anche Nessuno, Tahoe e Reno, che esce dalla fast recovery al primo ACK nuovo): a ogni
+  ACK duplicato dopo il terzo, e a ogni ACK nuovo che non arriva a `recover`, si ritrasmette il primo
+  buco non ancora ritrasmesso sotto il segmento più alto riscontrato con SACK. cwnd segue il
+  controllo scelto; le ritrasmissioni dei buchi, come la fast retransmit, non occupano la finestra.
+- NewReno, ACK parziale con il buco già ritrasmesso: nessuna seconda ritrasmissione, nuova traccia
+  `sender.partialAckResent` (nessun segno nel grafico di cwnd); il buco ritrasmesso col duplicato ha
+  la traccia `sender.sackRetransmit`. Testi provvisori, da rivedere nel passo 2.
+  Risultato con il guasto di TCP 10: 7 e 9 ritrasmessi insieme a 8 s, fast recovery finita a 10 s
+  invece che a 12 s; Reno con SACK non ha più il timeout.
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

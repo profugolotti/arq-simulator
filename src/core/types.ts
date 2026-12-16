@@ -41,6 +41,11 @@ export interface Frame {
   windowUpdate?: boolean;
   /** Solo data TCP: sonda del persist timer, inviata con la finestra a zero. */
   probe?: boolean;
+  /**
+   * Solo ack TCP con SACK (F8, RFC 2018): fino a 3 blocchi [inizio, fine) di byte ricevuti fuori
+   * ordine, il più recente per primo. Numeri di sequenza modulo 2^32, come `seq`.
+   */
+  sack?: readonly (readonly [number, number])[];
 }
 
 /** Codici di traccia emessi dai protocolli; la UI li traduce (i18n). */
@@ -64,6 +69,8 @@ export type TraceCode =
   | 'sender.fastRecovery'
   | 'sender.fastRecoveryEnd'
   | 'sender.partialAck'
+  | 'sender.partialAckResent'
+  | 'sender.sackRetransmit'
   | 'sender.windowUpdate'
   | 'sender.zeroWindow'
   | 'sender.persistProbe'
@@ -125,6 +132,8 @@ export interface ProtocolConfig {
    * Assente = "subito": ogni segmento in ordine viene consegnato appena arriva (come in F5a).
    */
   readRate?: number;
+  /** Solo TCP: opzione SACK (F8), indipendente dal controllo di congestione. */
+  sack?: boolean;
 }
 
 /** Ciò che un endpoint può fare: tutto passa dal motore, nessun accesso diretto al canale. */

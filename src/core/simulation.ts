@@ -49,6 +49,8 @@ export interface SimConfig {
   readRate?: number;
   /** Solo SR: finestra del receiver W_r, da 1 a N (assente = N, come prima di F6). */
   receiverWindow?: number;
+  /** Solo TCP: opzione SACK (F8); assente = senza SACK. */
+  sack?: boolean;
 }
 
 export interface TimerInfo {
@@ -233,6 +235,7 @@ export class Simulation {
       timeout: this.config.timeout,
       ...(this.config.congestion ? { congestion: this.config.congestion } : {}),
       ...(this.config.readRate !== undefined ? { readRate: this.config.readRate } : {}),
+      ...(this.config.sack ? { sack: true } : {}),
       ...(this.config.receiverWindow !== undefined
         ? { receiverWindow: this.config.receiverWindow }
         : {}),

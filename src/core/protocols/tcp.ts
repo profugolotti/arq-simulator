@@ -32,6 +32,8 @@ export const TCP_MAX_WINDOW = 64;
 
 /** ssthresh minima dopo una perdita (segmenti), come in RFC 5681: max(cwnd / 2, 2). */
 export const SSTHRESH_MIN = 2;
+/** Blocchi SACK al più in un ACK (RFC 2018: 3 con l'opzione dei timestamp). */
+export const SACK_MAX_BLOCKS = 3;
 
 const TIMER = 'tcp';
 const PERSIST = 'persist';
@@ -67,6 +69,12 @@ const EPS = 1e-9;
  * F7: NewReno (RFC 6582) completa la fast recovery di Reno. Un ACK parziale ritrasmette subito il
  * buco successivo e lascia in fast recovery fino a `recover`: più perdite nella stessa finestra
  * costano un RTT ciascuna invece di un timeout.
+ *
+ * F8: con SACK (RFC 2018) il sender tiene la tabella dei segmenti riscontrati dai blocchi. Dalla
+ * fast retransmit fino a `recover` (il "recupero", con qualunque controllo di congestione) ogni
+ * ACK duplicato, e ogni ACK nuovo che non arriva a `recover`, ritrasmette il primo buco non ancora
+ * ritrasmesso: un segmento non riscontrato sotto il più alto riscontrato con SACK. È l'RFC 6675
+ * semplificato, senza "pipe"; cwnd segue il controllo di congestione scelto.
  */
 export class TcpSender implements SenderProtocol {
   /** snd_una e snd_nxt come indici di segmento; i byte sono indice · MSS. */
@@ -94,8 +102,15 @@ export class TcpSender implements SenderProtocol {
    * timeout `recover` non si aggiorna (l'RFC lo farebbe): vale `unaRetransmitted`, come per Reno.
    */
   private recover = 0;
+  /** F8: segmenti oltre snd_una riscontrati dai blocchi SACK (la "scoreboard" dell'RFC 6675). */
+  private sacked = new Set<number>();
+  /** F8: true dalla fast retransmit finché snd_una non arriva a `recover` (solo con SACK). */
+  private recovering = false;
+  /** F8: segmenti già ritrasmessi nel recupero in corso, fast retransmit compresa. */
+  private holesSent = new Set<number>();
 
   private readonly cc: CongestionControl;
+  private readonly sackOn: boolean;
   /** Finestra di congestione e soglia, in segmenti (con frazioni in congestion avoidance). */
   private cwnd = 1;
   private ssthresh: number;
@@ -115,6 +130,7 @@ export class TcpSender implements SenderProtocol {
     private readonly cfg: ProtocolConfig,
   ) {
     this.cc = cfg.congestion ?? 'none';
+    this.sackOn = cfg.sack === true;
     this.ssthresh = cfg.window;
     this.rwnd = cfg.window;
   }
@@ -155,7 +171,10 @@ export class TcpSender implements SenderProtocol {
         if (inFlight > 0) this.probeRefused = true;
         this.ctx.trace('sender.probeAck', { seq: frame.seq, rwnd });
       } else if (inFlight === 0) this.ctx.trace('sender.ackIgnored', { seq: frame.seq });
-      else this.onDuplicate(frame.seq);
+      else {
+        this.readSack(frame.sack);
+        this.onDuplicate(frame.seq);
+      }
       this.checkWindow();
       return;
     }
@@ -165,7 +184,7 @@ export class TcpSender implements SenderProtocol {
       return;
     }
     this.rwnd = rwnd;
-    this.onNewAck(frame.seq, this.una + off / MSS);
+    this.onNewAck(frame.seq, this.una + off / MSS, frame.sack);
     this.checkWindow();
   }
 
@@ -181,6 +200,9 @@ export class TcpSender implements SenderProtocol {
     this.backedOff = Math.max(rto, Math.min(2 * rto, RTO_MAX));
     this.ctx.trace('sender.rtoBackoff', { rto: this.backedOff });
     if (this.cc !== 'none') this.toSlowStart();
+    // RFC 2018: i blocchi SACK non sono una garanzia (il receiver può scartare quei segmenti)
+    this.sacked.clear();
+    this.endRecovery();
     // il conteggio dei duplicati continua (coincide con il "dup n" del receiver): se arriva al
     // terzo, il registro spiega perché non c'è la fast retransmit
     this.unaRetransmitted = true;
@@ -202,7 +224,8 @@ export class TcpSender implements SenderProtocol {
       nextSeq: this.nxt,
       // la finestra effettiva: con la lettura "subito" e senza controllo di congestione vale N
       window: this.windowSize(),
-      acked: new Set(),
+      // F8: i segmenti riscontrati con SACK, come i frame confermati di Selective Repeat
+      acked: new Set(this.sacked),
       rtt: { srtt: this.srtt, rttvar: this.rttvar, rto: this.rto(), dupAcks: this.dupAcks },
       flow,
     };
@@ -279,8 +302,10 @@ export class TcpSender implements SenderProtocol {
     if (this.phase === 'fastRecovery') {
       // Reno e NewReno: ogni altro duplicato è un segmento uscito dalla rete, cwnd si gonfia di 1
       this.cwnd += 1;
+      this.retransmitHole();
       return;
     }
+    if (this.dupAcks > DUP_ACK_THRESHOLD) this.retransmitHole();
     if (this.dupAcks !== DUP_ACK_THRESHOLD) return;
     if (this.unaRetransmitted) {
       this.ctx.trace('sender.fastRetransmitSkipped', { abs: this.una });
@@ -288,9 +313,13 @@ export class TcpSender implements SenderProtocol {
     }
     this.unaRetransmitted = true;
     this.ctx.trace('sender.fastRetransmit', { seq, abs: this.una });
+    this.recover = this.nxt;
+    if (this.sackOn) {
+      this.recovering = true;
+      this.holesSent.add(this.una);
+    }
     if (this.cc === 'tahoe') this.toSlowStart();
     else if (this.cc === 'reno' || this.cc === 'newreno') {
-      this.recover = this.nxt;
       this.ssthresh = Math.max(this.cwnd / 2, SSTHRESH_MIN);
       this.cwnd = this.ssthresh + DUP_ACK_THRESHOLD;
       this.phase = 'fastRecovery';
@@ -300,7 +329,7 @@ export class TcpSender implements SenderProtocol {
     this.ctx.startTimer(TIMER, this.rto(), this.una);
   }
 
-  private onNewAck(seq: number, newUna: number): void {
+  private onNewAck(seq: number, newUna: number, sack: Frame['sack']): void {
     const from = this.una;
     const last = newUna - 1;
     this.ctx.trace(newUna - from > 1 ? 'sender.ackCumulative' : 'sender.ackAccepted', {
@@ -313,20 +342,27 @@ export class TcpSender implements SenderProtocol {
       this.payloads.delete(a);
       this.sentAt.delete(a);
       this.retransmitted.delete(a);
+      this.sacked.delete(a);
+      this.holesSent.delete(a);
     }
     this.una = newUna;
+    this.readSack(sack);
+    if (this.recovering && newUna >= this.recover) this.endRecovery();
+    // SACK: il nuovo snd_una può essere un buco già ritrasmesso con un ACK duplicato
+    const resent = this.holesSent.has(newUna);
     const partial = this.cc === 'newreno' && this.phase === 'fastRecovery' && newUna < this.recover;
-    if (partial) this.deflate(seq, newUna - from);
+    if (partial) this.deflate(seq, newUna - from, resent);
     else this.grow();
     this.dupAcks = 0;
-    this.unaRetransmitted = false;
+    this.unaRetransmitted = resent;
     this.backedOff = undefined;
     this.ctx.trace('sender.windowSlide', { from, to: newUna });
-    if (partial) {
+    if (partial && !resent) {
       // il buco successivo si ritrasmette subito, senza aspettare altri 3 duplicati
       this.unaRetransmitted = true;
+      if (this.recovering) this.holesSent.add(this.una);
       this.transmit(this.una, true);
-    }
+    } else this.retransmitHole();
     // il timer riparte a ogni ACK nuovo, anche parziale (la variante "Slow-but-Steady")
     if (this.una === this.nxt) this.ctx.stopTimer(TIMER);
     else this.ctx.startTimer(TIMER, this.rto(), this.una);
@@ -336,9 +372,52 @@ export class TcpSender implements SenderProtocol {
    * NewReno, ACK parziale (RFC 6582): i segmenti riscontrati hanno lasciato la rete, cwnd scende
    * di altrettanto e sale di 1 per la ritrasmissione; si resta in fast recovery.
    */
-  private deflate(seq: number, acked: number): void {
+  private deflate(seq: number, acked: number, resent: boolean): void {
     this.cwnd = Math.max(1, this.cwnd - acked + 1);
-    this.ctx.trace('sender.partialAck', { seq, abs: this.una, cwnd: this.cwnd });
+    // con SACK il buco può essere già partito: niente seconda ritrasmissione
+    this.ctx.trace(resent ? 'sender.partialAckResent' : 'sender.partialAck', {
+      seq,
+      abs: this.una,
+      cwnd: this.cwnd,
+    });
+  }
+
+  /**
+   * F8: legge i blocchi SACK di un ACK non vecchio. Si scartano i blocchi non allineati ai
+   * segmenti o fuori da (snd_una, snd_nxt]: un ACK riordinato può portarne di superati.
+   */
+  private readSack(blocks: Frame['sack']): void {
+    if (!this.sackOn || !blocks) return;
+    const una = byteSeq(this.una);
+    for (const [start, end] of blocks) {
+      const a = distance(una, start);
+      const b = distance(una, end);
+      if (a <= 0 || b <= a || a % MSS !== 0 || b % MSS !== 0 || b / MSS > this.nxt - this.una)
+        continue;
+      for (let i = this.una + a / MSS; i < this.una + b / MSS; i++) this.sacked.add(i);
+    }
+  }
+
+  /**
+   * F8: durante il recupero ritrasmette il primo buco non ancora ritrasmesso, se c'è: un segmento
+   * non riscontrato sotto il più alto riscontrato con SACK. Il timer non riparte.
+   */
+  private retransmitHole(): void {
+    if (!this.recovering) return;
+    const highest = Math.max(-1, ...this.sacked);
+    for (let a = this.una; a < highest; a++) {
+      if (this.sacked.has(a) || this.holesSent.has(a)) continue;
+      this.holesSent.add(a);
+      this.ctx.trace('sender.sackRetransmit', { seq: byteSeq(a), abs: a });
+      this.transmit(a, true);
+      return;
+    }
+  }
+
+  /** F8: fine del recupero SACK (snd_una ha raggiunto `recover`, o timeout). */
+  private endRecovery(): void {
+    this.recovering = false;
+    this.holesSent.clear();
   }
 
   /** ACK nuovo: slow start +1, congestion avoidance +1/cwnd, fine della fast recovery. */
@@ -414,6 +493,9 @@ export class TcpSender implements SenderProtocol {
  * F5b: i segmenti in ordine restano nel buffer finché l'applicazione non li legge. Il buffer
  * (N segmenti) parte dal primo byte non letto, quindi rwnd = letti + N − rcv_nxt: il bordo destro
  * della finestra non arretra mai. Con la lettura "subito" letti = rcv_nxt e rwnd = N (F5a).
+ *
+ * F8: con SACK ogni ACK elenca fino a 3 blocchi contigui di segmenti fuori ordine, per primo quello
+ * del segmento arrivato più di recente (RFC 2018); niente blocchi se non ci sono buchi.
  */
 export class TcpReceiver implements ReceiverProtocol {
   /** rcv_nxt come indice di segmento. */
@@ -426,6 +508,9 @@ export class TcpReceiver implements ReceiverProtocol {
   private lastWindow: number | undefined;
   /** Ripetizioni consecutive dell'ultimo ACK inviato. */
   private repeats = 0;
+  /** F8: ordine d'arrivo dei segmenti fuori ordine (≥ next), per mettere primo il blocco recente. */
+  private arrivals = new Map<number, number>();
+  private arrivalCount = 0;
 
   constructor(
     private readonly ctx: EndpointContext,
@@ -442,6 +527,8 @@ export class TcpReceiver implements ReceiverProtocol {
     } else if (off >= 0 && off / MSS < this.rwnd()) {
       const abs = this.next + off / MSS;
       column = abs;
+      // F8: anche un duplicato rende recente il suo blocco (RFC 2018)
+      if (abs > this.next) this.arrivals.set(abs, ++this.arrivalCount);
       if (this.buffer.has(abs)) {
         this.ctx.trace('receiver.tcpDuplicate', { seq: frame.seq, abs, ack: byteSeq(this.next) });
       } else {
@@ -473,7 +560,7 @@ export class TcpReceiver implements ReceiverProtocol {
     this.ctx.trace('receiver.sendAck', { ack, rwnd: window });
     if (full) {
       // la risposta a un segmento scartato annuncia la finestra: non è un ACK duplicato
-      this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS }, column);
+      this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...this.sack() }, column);
       return;
     }
     const same = ack === this.lastAck && window === this.lastWindow;
@@ -481,7 +568,7 @@ export class TcpReceiver implements ReceiverProtocol {
     this.lastAck = ack;
     this.lastWindow = window;
     const dup = this.repeats > 0 && { duplicate: true, dupCount: this.repeats };
-    this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup }, column);
+    this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup, ...this.sack() }, column);
   }
 
   read(): boolean {
@@ -494,7 +581,7 @@ export class TcpReceiver implements ReceiverProtocol {
       this.lastWindow = window;
       this.ctx.trace('receiver.windowUpdate', { ack, rwnd: window });
       this.ctx.send(
-        { kind: 'ack', seq: ack, window: window * MSS, windowUpdate: true },
+        { kind: 'ack', seq: ack, window: window * MSS, windowUpdate: true, ...this.sack() },
         Math.max(0, this.next - 1),
       );
     }
@@ -512,6 +599,29 @@ export class TcpReceiver implements ReceiverProtocol {
     };
   }
 
+  /**
+   * F8: l'opzione SACK dell'ACK, se attiva e se ci sono segmenti fuori ordine: i blocchi contigui
+   * [inizio, fine) in byte, dal più recente, al più 3. Un array nuovo per ogni ACK.
+   */
+  private sack(): Pick<Frame, 'sack'> {
+    if (!this.cfg.sack || this.arrivals.size === 0) return {};
+    const blocks: { start: number; end: number; recent: number }[] = [];
+    for (const abs of [...this.arrivals.keys()].sort((a, b) => a - b)) {
+      const recent = this.arrivals.get(abs)!;
+      const last = blocks[blocks.length - 1];
+      if (last && last.end === abs) {
+        last.end = abs + 1;
+        last.recent = Math.max(last.recent, recent);
+      } else blocks.push({ start: abs, end: abs + 1, recent });
+    }
+    return {
+      sack: blocks
+        .sort((a, b) => b.recent - a.recent)
+        .slice(0, SACK_MAX_BLOCKS)
+        .map((b) => [byteSeq(b.start), byteSeq(b.end)] as const),
+    };
+  }
+
   /** Posti liberi nella finestra a partire da rcv_nxt (segmenti). */
   private rwnd(): number {
     return this.readPtr + this.cfg.window - this.next;
@@ -520,7 +630,7 @@ export class TcpReceiver implements ReceiverProtocol {
   /** I segmenti in ordine avanzano rcv_nxt; con la lettura "subito" sono anche consegnati. */
   private advance(): void {
     const from = this.next;
-    while (this.buffer.has(this.next)) this.next++;
+    while (this.buffer.has(this.next)) this.arrivals.delete(this.next++);
     // con la lettura lenta i segmenti restano nel buffer: la consegna avviene quando si leggono
     if (this.next === from || this.cfg.readRate !== undefined) return;
     this.deliverUpTo(this.next);
