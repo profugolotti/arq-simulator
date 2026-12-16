@@ -634,7 +634,7 @@ vista delle finestre; azzerata al timeout. Scelte da confermare:
   Risultato con il guasto di TCP 10: 7 e 9 ritrasmessi insieme a 8 s, fast recovery finita a 10 s
   invece che a 12 s; Reno con SACK non ha più il timeout.
 
-**Passo 2 fatto (17/12).** Pastiglia dell'ACK in verticale: numero, "dup n" e poi il primo blocco
+**Passo 2 fatto (16/12).** Pastiglia dell'ACK in verticale: numero, "dup n" e poi il primo blocco
 con quanti altri ("1300 dup 4 S1700–2200 +1"); la pastiglia si allunga (circa metà del canale nel
 caso più lungo di TCP 11). Registro: "invia ACK … e SACK 1700–1800, 1400–1600 (byte già ricevuti
 oltre il buco)"; la ritrasmissione di un buco è annunciata anche agli screen reader, come la fast
