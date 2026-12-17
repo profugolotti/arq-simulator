@@ -9,7 +9,7 @@
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata |
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
 | **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
-| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | in verifica   |
+| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -696,6 +696,17 @@ Da valutare in revisione: la pastiglia più lunga (quarto duplicato) passa sotto
 parte.
 
 **Revisione del passo 3 (17/12):** approvato così com'è, sovrapposizione della pastiglia compresa.
+F8 completata.
+
+**Flake di Go-Back-N risolto (17/12).** Causa nel canale, non nel protocollo: con il jitter un
+frame che arriverebbe prima del precedente viene agganciato al suo istante, ma l'arrivo si
+calcolava come (floor − txEnd) + txEnd, che per arrotondamento poteva valere 2·10⁻¹³ ms meno di
+floor. Il frame veniva elaborato prima del precedente, Go-Back-N lo scartava come fuori ordine e il
+timer scadeva (seme 33877, k = 2, Ws = 2, a = 10,33, jitter 0,41). Ora `Channel.transmit` calcola
+l'istante con `max(floor, txEnd + viaggio)` e ne ricava il viaggio: a pari istante decide l'ordine
+di invio. Test di regressione in `channel.test.ts` e `go-back-n.test.ts` (falliscono senza la
+correzione); la proprietà è passata con 20 000 corse per Stop-and-Wait, Go-Back-N e Selective
+Repeat. Esempi, link e file di riferimento invariati.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

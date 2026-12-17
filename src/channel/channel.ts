@@ -151,16 +151,21 @@ export class Channel {
     let travel = propagationDelay;
     const jitter = Math.min(JITTER_MAX, c.jitter ?? 0);
     if (jitter > 0) travel *= 1 + this.rng.fork([...identity, 1]).range(-jitter, jitter);
-    // il jitter non cambia l'ordine: al più il frame arriva insieme al precedente
-    if (this.floor[from] > txEnd + travel) travel = this.floor[from] - txEnd;
-    const base = txEnd + travel;
+    // il jitter non cambia l'ordine: al più il frame arriva insieme al precedente. Si calcola
+    // l'istante, non il viaggio: (floor − txEnd) + txEnd può valere un soffio meno di floor e il
+    // frame verrebbe elaborato prima del precedente; a pari istante decide l'ordine di invio
+    const base = Math.max(this.floor[from], txEnd + travel);
     this.floor[from] = base;
+    travel = base - txEnd;
 
     let reordered = false;
+    let arriveAt = base;
     if ((c.reorder ?? 0) > 0) {
       const r = this.rng.fork([...identity, 2]);
       if (r.chance(c.reorder ?? 0)) {
-        travel += reorderUnit(c) * r.range(REORDER_EXTRA.min, REORDER_EXTRA.max);
+        const extra = reorderUnit(c) * r.range(REORDER_EXTRA.min, REORDER_EXTRA.max);
+        travel += extra;
+        arriveAt += extra;
         reordered = true;
       }
     }
@@ -174,7 +179,7 @@ export class Channel {
       ...(reordered ? { reordered } : {}),
       txStart,
       txEnd,
-      arriveAt: txEnd + travel,
+      arriveAt,
       status: 'flying',
     };
     // le regole programmate valgono per l'originale, non per la copia

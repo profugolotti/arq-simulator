@@ -9,7 +9,7 @@ Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F8** (in verifica): SACK, riscontri selettivi (RFC 2018, recupero semplificato dall'RFC 6675).
+> Stato: **fase F8 completata**: SACK, riscontri selettivi (RFC 2018, recupero semplificato dall'RFC 6675).
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>

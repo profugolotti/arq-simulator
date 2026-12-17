@@ -141,6 +141,24 @@ describe('Channel avanzato', () => {
     }
   });
 
+  it('jitter: i frame che arrivano insieme al precedente si elaborano in ordine di invio', () => {
+    // l'istante è proprio quello del precedente, non (floor − txEnd) + txEnd arrotondato
+    const { ch, scheduler, log } = setup({ jitter: 0.41, transmissionTime: 1000 / 10.33 });
+    const sent: number[] = [];
+    let together = 0;
+    let last = -1;
+    for (let i = 0; i < 400; i++) {
+      const f = ch.transmit('sender', data(i % 8), i);
+      sent.push(f.id);
+      if (f.arriveAt === last) together++;
+      expect(f.arriveAt).toBeGreaterThanOrEqual(last);
+      last = f.arriveAt;
+    }
+    while (scheduler.runNext());
+    expect(together).toBeGreaterThan(50);
+    expect(log.map((l) => Number(l.split(/[:@]/)[1]))).toEqual(sent);
+  });
+
   it('jitter: un frame perso sparisce prima del suo arrivo previsto', () => {
     const { ch } = setup({ jitter: 0.5, lossData: 1 });
     for (let i = 0; i < 50; i++) {
