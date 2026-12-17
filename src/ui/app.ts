@@ -54,7 +54,7 @@ import { setupTabs } from './help-dom';
 import { installTipBox, setTip, tipButton } from './tip';
 import { autoTimeout, DISTANCE, distanceOf, transmissionTimeFor } from './distance';
 import { Stage, type Ghost, type Note } from './stage';
-import { decodeState, encodeState, type UiState } from './url-state';
+import { decodeState, encodeState, SEGMENTS, type UiState } from './url-state';
 import { Lesson, questionKey, questionsFor } from './lesson';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -92,6 +92,8 @@ interface ParamDef {
   advanced?: boolean;
   /** Visibile solo con questi protocolli (TCP: flusso e congestione, F5b; Wr: tutti tranne TCP). */
   only?: readonly ProtocolId[];
+  /** Visibile solo se vale (F9: "Segmenti da inviare" solo con la connessione). */
+  when?: (c: SimConfig) => boolean;
 }
 
 const sec = (v: number, lang: Lang) => `${formatSeconds(v, lang, v % 1000 === 0 ? 1 : 2)} s`;
@@ -103,6 +105,8 @@ const oneDecimal = (v: number, lang: Lang) =>
   });
 
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
+/** Caselle di TCP: SACK (F8) e connessione (F9). */
+const TOGGLES = ['sack', 'conn'] as const;
 /** SR: finestra del receiver W_r se minore di N, altrimenti undefined (vale N). */
 const receiverWindowOf = (c: SimConfig): number | undefined => normalizeConfig(c).receiverWindow;
 /** Finestra del receiver Wr per SAW, GBN e SR: fissa a 1, scelta (SR) oppure uguale a Ws. */
@@ -161,6 +165,11 @@ function simConfigOf(c: SimConfig): SimConfig {
   if (!isTcp(cfg) || cfg.congestion === 'none') delete cfg.congestion;
   if (!isTcp(cfg) || cfg.readRate === undefined) delete cfg.readRate;
   if (!isTcp(cfg) || !cfg.sack) delete cfg.sack;
+  // F9: con la connessione i dati sono finiti (poi il client chiude); senza, sorgente infinita
+  if (!isTcp(cfg) || !cfg.connection) {
+    delete cfg.connection;
+    delete cfg.totalMessages;
+  } else cfg.totalMessages ??= SEGMENTS.initial;
   if (!isTcp(cfg) || cfg.channel.bottleneckBuffer === undefined)
     delete cfg.channel.bottleneckBuffer;
   if (cfg.protocol !== 'sr') delete cfg.receiverWindow;
@@ -313,6 +322,20 @@ const PARAMS: ParamDef[] = [
     restart: false,
     only: ['tcp'],
     helpParams: (c) => ({ k: c.channel.bottleneckBuffer ?? '∞' }),
+  },
+  {
+    id: 'segments',
+    label: 'params.segments',
+    tip: 'params.segments.tip',
+    min: SEGMENTS.min,
+    max: () => SEGMENTS.max,
+    step: 1,
+    get: (c) => c.totalMessages ?? SEGMENTS.initial,
+    set: (c, v) => (c.totalMessages = v),
+    show: (v) => String(v),
+    restart: true,
+    only: ['tcp'],
+    when: (c) => c.connection === true,
   },
   {
     id: 'lossData',
@@ -720,6 +743,7 @@ export class App {
     const cc = $<HTMLSelectElement>('param-cc');
     cc.value = c.congestion ?? 'none';
     $<HTMLInputElement>('param-sack').checked = !!c.sack;
+    $<HTMLInputElement>('param-conn').checked = !!c.connection;
     this.anchors.clear();
     this.lastFlight.clear();
     this.ghosts = [];
@@ -1591,7 +1615,22 @@ export class App {
     const body = document.createElement('div');
     body.className = 'advanced-body';
     details.append(summary, body);
-    main.append(this.buildCongestionMenu(), this.buildSackToggle());
+    main.append(
+      this.buildCongestionMenu(),
+      this.buildToggle('sack', (c, on) => {
+        if (on) c.sack = true;
+        else delete c.sack;
+      }),
+      this.buildToggle('conn', (c, on) => {
+        if (on) {
+          c.connection = true;
+          c.totalMessages ??= SEGMENTS.initial;
+        } else {
+          delete c.connection;
+          delete c.totalMessages;
+        }
+      }),
+    );
     for (const p of PARAMS) {
       const host = p.advanced ? body : main;
       const box = document.createElement('div');
@@ -1690,26 +1729,31 @@ export class App {
     return box;
   }
 
-  /** Casella "SACK" (solo TCP, F8), indipendente dal controllo di congestione. Fa ripartire. */
-  private buildSackToggle(): HTMLElement {
+  /**
+   * Casella di TCP: "SACK" (F8, indipendente dal controllo di congestione) o "Connessione"
+   * (F9, apertura e chiusura). Fa ripartire.
+   */
+  private buildToggle(
+    id: (typeof TOGGLES)[number],
+    apply: (c: SimConfig, on: boolean) => void,
+  ): HTMLElement {
     const box = document.createElement('div');
     box.className = 'param param-check';
-    box.id = 'param-sack-box';
+    box.id = `param-${id}-box`;
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox';
-    input.id = 'param-sack';
+    input.id = `param-${id}`;
     const name = document.createElement('span');
-    name.dataset.i18n = 'params.sack';
+    name.dataset.i18n = `params.${id}`;
     label.append(input, name);
     const help = document.createElement('div');
     help.className = 'help sr-only';
-    help.id = 'param-sack-help';
-    help.dataset.i18n = 'params.sack.help';
+    help.id = `param-${id}-help`;
+    help.dataset.i18n = `params.${id}.help`;
     input.setAttribute('aria-describedby', help.id);
     input.addEventListener('change', () => {
-      if (input.checked) this.ui.config.sack = true;
-      else delete this.ui.config.sack;
+      apply(this.ui.config, input.checked);
       this.restart();
     });
     const head = document.createElement('div');
@@ -1748,7 +1792,8 @@ export class App {
       ref.input.value = String(value);
       ref.input.disabled = fixed;
       ref.box.classList.toggle('disabled', fixed);
-      ref.box.hidden = p.only !== undefined && !p.only.includes(c.protocol);
+      ref.box.hidden =
+        (p.only !== undefined && !p.only.includes(c.protocol)) || (p.when?.(c) ?? true) === false;
       if (ref.out) ref.out.value = p.show(value, this.ui.lang);
       // il nome può dipendere dal protocollo (TCP: "RTO iniziale", "Finestra N (segmenti)")
       const name = this.t(labelOf(p, c));
@@ -1761,11 +1806,14 @@ export class App {
     $('param-cc-box')
       .querySelector('.btn-tip')
       ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t('params.cc') }));
-    $('param-sack-box').hidden = !isTcp(c);
-    setTip($('param-sack-box'), this.t('params.sack.help'));
-    $('param-sack-box')
-      .querySelector('.btn-tip')
-      ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t('params.sack') }));
+    for (const id of TOGGLES) {
+      const box = $(`param-${id}-box`);
+      box.hidden = !isTcp(c);
+      setTip(box, this.t(`params.${id}.help`));
+      box
+        .querySelector('.btn-tip')
+        ?.setAttribute('aria-label', this.t('param.tipButton', { name: this.t(`params.${id}`) }));
+    }
     this.refreshWarning();
   }
 

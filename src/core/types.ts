@@ -46,6 +46,23 @@ export interface Frame {
    * ordine, il più recente per primo. Numeri di sequenza modulo 2^32, come `seq`.
    */
   sack?: readonly (readonly [number, number])[];
+  /**
+   * Solo connessione TCP (F9), presenti solo se true. SYN e FIN consumano un numero di sequenza;
+   * RST chiude subito (il client già chiuso risponde così a un FIN tardivo). Dal client SYN e FIN
+   * sono di tipo 'data', dal server SYN-ACK e FIN sono di tipo 'ack' (`seq` è il riscontro).
+   */
+  syn?: true;
+  fin?: true;
+  rst?: true;
+  /**
+   * Solo connessione TCP: riscontro portato da un segmento del client che ha anche un suo numero
+   * di sequenza (dati e FIN). Numero del server, relativo come `seq`.
+   */
+  ack?: number;
+  /** Solo connessione TCP: numero di sequenza del server per SYN-ACK (0) e FIN (1). */
+  ownSeq?: number;
+  /** Solo SYN e SYN-ACK: il numero iniziale vero (ISN, casuale); `seq` è quello relativo, 0. */
+  isn?: number;
 }
 
 /** Codici di traccia emessi dai protocolli; la UI li traduce (i18n). */
@@ -76,6 +93,17 @@ export type TraceCode =
   | 'sender.persistProbe'
   | 'sender.windowOpen'
   | 'sender.probeAck'
+  | 'sender.syn'
+  | 'sender.synRetransmit'
+  | 'sender.established'
+  | 'sender.synAckDuplicate'
+  | 'sender.fin'
+  | 'sender.finRetransmit'
+  | 'sender.finAcked'
+  | 'sender.peerFin'
+  | 'sender.peerFinDuplicate'
+  | 'sender.closed'
+  | 'sender.reset'
   | 'receiver.accept'
   | 'receiver.buffer'
   | 'receiver.duplicate'
@@ -86,7 +114,18 @@ export type TraceCode =
   | 'receiver.tcpDuplicate'
   | 'receiver.full'
   | 'receiver.windowUpdate'
-  | 'receiver.sendAck';
+  | 'receiver.sendAck'
+  | 'receiver.syn'
+  | 'receiver.synDuplicate'
+  | 'receiver.synAckRetransmit'
+  | 'receiver.established'
+  | 'receiver.fin'
+  | 'receiver.finOutOfOrder'
+  | 'receiver.finDuplicate'
+  | 'receiver.close'
+  | 'receiver.finRetransmit'
+  | 'receiver.closed'
+  | 'receiver.reset';
 
 export interface TraceParams {
   seq?: number;
@@ -109,6 +148,33 @@ export interface TraceParams {
   rwnd?: number;
   /** TCP F8: blocchi SACK dell'ACK inviato (byte, come nel frame). */
   sack?: Frame['sack'];
+  /** TCP F9: stato della connessione raggiunto, numero iniziale vero, durata del TIME_WAIT (ms). */
+  state?: TcpState;
+  isn?: number;
+  duration?: number;
+}
+
+/**
+ * Stati della connessione TCP (F9, RFC 793). Il client percorre CLOSED, SYN_SENT, ESTABLISHED,
+ * FIN_WAIT_1, FIN_WAIT_2, TIME_WAIT, CLOSED; il server LISTEN, SYN_RCVD, ESTABLISHED,
+ * CLOSE_WAIT, LAST_ACK, CLOSED.
+ */
+export type TcpState =
+  | 'CLOSED'
+  | 'LISTEN'
+  | 'SYN_SENT'
+  | 'SYN_RCVD'
+  | 'ESTABLISHED'
+  | 'FIN_WAIT_1'
+  | 'FIN_WAIT_2'
+  | 'CLOSE_WAIT'
+  | 'LAST_ACK'
+  | 'TIME_WAIT';
+
+/** TCP F9: stato della connessione di una stazione e il suo numero iniziale vero. */
+export interface ConnView {
+  state: TcpState;
+  isn: number;
 }
 
 /** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe, Reno o NewReno (F7). */
@@ -136,6 +202,12 @@ export interface ProtocolConfig {
   readRate?: number;
   /** Solo TCP: opzione SACK (F8), indipendente dal controllo di congestione. */
   sack?: boolean;
+  /**
+   * Solo TCP: connessione con apertura e chiusura (F9). Contiene i numeri iniziali veri (casuali)
+   * delle due stazioni; i segmenti portano numeri relativi (SYN = 0, dati da 1). Assente = sempre
+   * connessi, primo segmento al byte 0.
+   */
+  connection?: { isn: Record<Side, number> };
 }
 
 /** Ciò che un endpoint può fare: tutto passa dal motore, nessun accesso diretto al canale. */
@@ -144,8 +216,9 @@ export interface EndpointContext {
   /** Trasmette un frame. `column` è l'indice assoluto a cui il frame si riferisce (solo per il disegno). */
   send(frame: Frame, column: number): void;
   /**
-   * Avvia (o riavvia) il timer `id`. `kind` 'persist' (TCP) non è un timer di ritrasmissione:
-   * la sua scadenza non conta fra i timeout.
+   * Avvia (o riavvia) il timer `id`. `kind` 'persist' e 'timeWait' (TCP) non sono timer di
+   * ritrasmissione: la loro scadenza non conta fra i timeout. La scadenza torna alla stazione che
+   * ha avviato il timer.
    */
   startTimer(id: string, duration: Time, column: number, kind?: TimerKind): void;
   stopTimer(id: string): void;
@@ -154,7 +227,7 @@ export interface EndpointContext {
   trace(code: TraceCode, params?: TraceParams): void;
 }
 
-export type TimerKind = 'retransmit' | 'persist';
+export type TimerKind = 'retransmit' | 'persist' | 'timeWait';
 
 /** TCP: stato del controllo di flusso e di congestione (segmenti). */
 export interface FlowView {
@@ -182,6 +255,8 @@ export interface SenderView {
   rtt?: { srtt?: number; rttvar?: number; rto: number; dupAcks: number };
   /** Solo TCP: controllo di flusso e di congestione. */
   flow?: FlowView;
+  /** Solo TCP con la connessione (F9). */
+  conn?: ConnView;
 }
 
 export interface ReceiverView {
@@ -198,6 +273,8 @@ export interface ReceiverView {
   read?: number;
   /** Solo TCP: finestra di ricezione attuale (segmenti). */
   rwnd?: number;
+  /** Solo TCP con la connessione (F9). */
+  conn?: ConnView;
 }
 
 export interface SenderProtocol {
@@ -207,6 +284,13 @@ export interface SenderProtocol {
   accept(payload: number): void;
   onFrame(frame: Frame): void;
   onTimeout(timerId: string): void;
+  /**
+   * Solo TCP con la connessione: l'applicazione ha dati da inviare e apre la connessione (SYN).
+   * Si può chiamare più volte: vale solo la prima.
+   */
+  open?(): void;
+  /** Solo TCP con la connessione: l'applicazione ha finito i dati e chiude (FIN). Idempotente. */
+  close?(): void;
   view(): SenderView;
 }
 
@@ -217,6 +301,8 @@ export interface ReceiverProtocol {
    * Restituisce false se non c'è niente da leggere.
    */
   read?(): boolean;
+  /** Scadenza di un timer avviato dal receiver (TCP con la connessione: SYN-ACK e FIN). */
+  onTimeout?(timerId: string): void;
   view(): ReceiverView;
 }
 

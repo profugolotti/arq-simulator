@@ -129,6 +129,22 @@ describe('stato nell’URL', () => {
     // un link senza la chiave non eredita quella della base
     expect(decodeState('#p=tcp', s).config.sack).toBeUndefined();
   });
+  it('TCP F9 nel link: conn=1 con i segmenti da inviare, solo se attiva', () => {
+    const s = decodeState('#p=tcp&conn=1&seg=5');
+    expect(s.config).toMatchObject({ connection: true, totalMessages: 5 });
+    expect(decodeState('#' + encodeState(s))).toEqual(s);
+    // senza seg= valgono 12 segmenti; fuori dai limiti si riporta fra 1 e 64
+    expect(decodeState('#p=tcp&conn=1').config.totalMessages).toBe(12);
+    expect(decodeState('#p=tcp&conn=1&seg=500').config.totalMessages).toBe(64);
+    expect(decodeState('#p=tcp&conn=1&seg=0').config.totalMessages).toBe(1);
+    // senza la casella nessuna chiave nuova: i link di prima restano uguali
+    const old = decodeState('#p=tcp&cc=n&seg=5');
+    expect(old.config.connection).toBeUndefined();
+    expect(old.config.totalMessages).toBeUndefined();
+    expect(encodeState(old)).not.toMatch(/(^|&)(conn|seg)=/);
+    expect(decodeState('#p=tcp', s).config.connection).toBeUndefined();
+    expect(decodeState('#p=tcp', s).config.totalMessages).toBeUndefined();
+  });
   it('SR F6 nel link: finestra del receiver solo se minore di N', () => {
     const s = decodeState('#p=sr&k=3&n=7&wr=1');
     expect(s.config.receiverWindow).toBe(1);

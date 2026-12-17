@@ -2,9 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { isWrapRisk, normalizeConfig, type SimConfig } from '../../src/core';
 import { CLOCK_G, RTO_MAX, TcpReceiver, TcpSender } from '../../src/core/protocols/tcp';
 import type { EndpointContext, Frame } from '../../src/core/types';
-import { decodeActions } from '../../src/core/scenario';
+import {
+  actionOf,
+  decodeActions,
+  encodeActions,
+  type ScenarioAction,
+} from '../../src/core/scenario';
 import type { Flight } from '../../src/channel/channel';
-import { delivered, dropAck, dropData, events, makeSim, range, retransmitted } from '../helpers';
+import {
+  delivered,
+  dropAck,
+  dropData,
+  dropWhen,
+  events,
+  isClientFin,
+  isLastAck,
+  isOpeningAck,
+  isServerFin,
+  isSyn,
+  isSynAck,
+  makeSim,
+  range,
+  retransmitted,
+} from '../helpers';
 
 /** Parametri delle tracce del sender con un certo codice, nell'ordine. */
 const traces = (sim: ReturnType<typeof makeSim>, code: string) =>
@@ -810,5 +830,360 @@ describe('TCP F5b: controllo di flusso', () => {
     expect(s.snapshot().receiver).toMatchObject({ read: 4, base: 4, rwnd: 4 });
     s.runUntilIdle();
     expect(delivered(s)).toEqual(range(8));
+  });
+});
+
+describe('TCP F9: connessione', () => {
+  // makeSim: ritardo 1000 ms, L/R = 0, RTO iniziale 3000 ms; TIME_WAIT = 2·MSL = 4 · 3000 ms
+  const conn = (cfg: Partial<SimConfig> = {}) => {
+    const sim = makeSim({ protocol: 'tcp', window: 4, connection: true, totalMessages: 3, ...cfg });
+    return sim;
+  };
+  const run = (sim: ReturnType<typeof makeSim>, n = 3) => {
+    sim.offer(n);
+    sim.runUntilIdle();
+    return sim;
+  };
+  /** Segmenti inviati: "c" client, "s" server, tipo, flag, numero (seq, o riscontro per gli ACK). */
+  const segments = (sim: ReturnType<typeof makeSim>) =>
+    events(sim, 'frame-sent').map((e) => {
+      const f = e.flight.frame;
+      const flags = [f.syn && 'SYN', f.fin && 'FIN', f.rst && 'RST'].filter(Boolean).join('+');
+      const kind = f.kind === 'data' ? 'DATA' : 'ACK';
+      return `${e.t} ${e.flight.from === 'sender' ? 'c' : 's'} ${flags || kind} ${f.seq}`;
+    });
+  const states = (sim: ReturnType<typeof makeSim>) => {
+    const s = sim.snapshot();
+    return [s.sender.conn?.state, s.receiver.conn?.state];
+  };
+  /** Stati raggiunti da una stazione, nell'ordine, dalle tracce. */
+  const path = (sim: ReturnType<typeof makeSim>, side: 'sender' | 'receiver') =>
+    events(sim, 'trace')
+      .filter((e) => e.side === side && e.params.state)
+      .map((e) => e.params.state);
+  const closedCleanly = (sim: ReturnType<typeof makeSim>, n = 3) => {
+    expect(states(sim)).toEqual(['CLOSED', 'CLOSED']);
+    expect(delivered(sim)).toEqual(range(n));
+    expect(sim.snapshot().timers).toEqual([]);
+    expect(sim.isIdle()).toBe(true);
+  };
+
+  it('apertura in 3, dati da 1, chiusura in 4, TIME_WAIT di 2·MSL', () => {
+    const sim = run(conn());
+    expect(segments(sim)).toEqual([
+      '0 c SYN 0',
+      '1000 s SYN 1',
+      // l'ACK che completa l'apertura, poi subito i dati e il FIN dopo l'ultimo byte
+      '2000 c ACK 1',
+      '2000 c DATA 1',
+      '2000 c DATA 101',
+      '2000 c DATA 201',
+      '2000 c FIN 301',
+      '3000 s ACK 101',
+      '3000 s ACK 201',
+      '3000 s ACK 301',
+      // il FIN consuma un numero: ACK 302; poi, letti i dati, il FIN del server
+      '3000 s ACK 302',
+      '3000 s FIN 302',
+      '4000 c ACK 2',
+    ]);
+    expect(path(sim, 'sender')).toEqual([
+      'SYN_SENT',
+      'ESTABLISHED',
+      'FIN_WAIT_1',
+      'FIN_WAIT_2',
+      'TIME_WAIT',
+      'CLOSED',
+    ]);
+    expect(path(sim, 'receiver')).toEqual([
+      'SYN_RCVD',
+      'ESTABLISHED',
+      'CLOSE_WAIT',
+      'LAST_ACK',
+      'CLOSED',
+    ]);
+    // il server chiude con l'ultimo ACK, il client dopo 2·MSL = 12 s di TIME_WAIT
+    expect(traces(sim, 'receiver.closed')).toHaveLength(1);
+    expect(events(sim, 'trace').find((e) => e.code === 'receiver.closed')?.t).toBe(5000);
+    expect(sim.now).toBe(16_000);
+    const tw = events(sim, 'timer-started').find((e) => e.timer.kind === 'timeWait');
+    expect(tw?.timer).toMatchObject({ start: 4000, deadline: 16_000, column: 3 });
+    // il TIME_WAIT non è un timeout di ritrasmissione
+    expect(sim.snapshot().stats.timeouts).toBe(0);
+    closedCleanly(sim);
+  });
+
+  it('SYN-ACK e FIN del server: numeri del server (0 e 1), riscontri del client', () => {
+    const sim = run(conn());
+    const server = events(sim, 'frame-sent')
+      .filter((e) => e.flight.frame.syn || e.flight.frame.fin)
+      .map((e) => e.flight.frame);
+    expect(server[0]).toMatchObject({ kind: 'data', syn: true, seq: 0 });
+    expect(server[1]).toMatchObject({ kind: 'ack', syn: true, seq: 1, ownSeq: 0 });
+    expect(server[2]).toMatchObject({ kind: 'data', fin: true, seq: 301, ack: 1 });
+    expect(server[3]).toMatchObject({ kind: 'ack', fin: true, seq: 302, ownSeq: 1 });
+    // ogni segmento di dati riscontra il SYN del server
+    const data = events(sim, 'frame-sent').filter(
+      (e) => e.flight.frame.kind === 'data' && !e.flight.frame.syn,
+    );
+    expect(data.every((e) => e.flight.frame.ack === 1)).toBe(true);
+    // SYN e SYN-ACK nella colonna −1, FIN nella colonna dopo l'ultimo segmento
+    expect(events(sim, 'frame-sent').filter((e) => e.flight.column === -1)).toHaveLength(3);
+  });
+
+  it('numeri iniziali veri a caso, ripetibili con lo stesso seme, nel SYN e nel SYN-ACK', () => {
+    const isn = (seed: number) => {
+      const sim = run(conn({ seed }));
+      const syn = events(sim, 'frame-sent').filter((e) => e.flight.frame.syn);
+      const s = sim.snapshot();
+      expect(syn.map((e) => e.flight.frame.isn)).toEqual([
+        s.sender.conn?.isn,
+        s.receiver.conn?.isn,
+      ]);
+      return [s.sender.conn!.isn, s.receiver.conn!.isn];
+    };
+    const a = isn(7);
+    expect(isn(7)).toEqual(a);
+    expect(isn(8)).not.toEqual(a);
+    for (const n of [...a, ...isn(8)]) {
+      expect(Number.isInteger(n) && n >= 0 && n < 2 ** 32).toBe(true);
+    }
+  });
+
+  it('la prima misura dell’RTT viene dall’apertura', () => {
+    const sim = run(conn());
+    expect(traces(sim, 'sender.rttSample')[0]).toMatchObject({ abs: -1, rtt: 2000, rto: 6000 });
+  });
+
+  it('SYN perso: ritrasmesso allo scadere dell’RTO iniziale, con backoff; Karn: nessuna misura', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isSyn));
+    run(sim);
+    expect(segments(sim).slice(0, 3)).toEqual(['0 c SYN 0', '3000 c SYN 0', '4000 s SYN 1']);
+    expect(traces(sim, 'sender.rtoBackoff')).toEqual([{ rto: 6000 }]);
+    expect(traces(sim, 'sender.rttKarn')[0]).toEqual({ abs: -1 });
+    expect(traces(sim, 'sender.rttSample')[0]?.abs).toBe(0);
+    // un SYN perso non è una perdita di dati: cwnd e ssthresh non cambiano
+    expect(traces(sim, 'sender.slowStart')).toEqual([]);
+    expect(sim.snapshot().stats.timeouts).toBe(1);
+    closedCleanly(sim);
+  });
+
+  it('SYN-ACK perso: lo ritrasmette il timer del server; il SYN ripetuto non ha risposta', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isSynAck));
+    run(sim);
+    expect(segments(sim).slice(0, 4)).toEqual([
+      '0 c SYN 0',
+      '1000 s SYN 1',
+      '3000 c SYN 0',
+      '4000 s SYN 1',
+    ]);
+    expect(traces(sim, 'receiver.synAckRetransmit')).toHaveLength(1);
+    expect(traces(sim, 'receiver.synDuplicate')).toHaveLength(1);
+    // un timeout per stazione: il SYN del client e il SYN-ACK del server
+    expect(sim.snapshot().stats.timeouts).toBe(2);
+    expect(traces(sim, 'sender.rttKarn')[0]).toEqual({ abs: -1 });
+    closedCleanly(sim);
+  });
+
+  it('ACK dell’apertura perso: il primo segmento di dati porta l’ACK e completa l’apertura', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isOpeningAck));
+    run(sim);
+    const est = events(sim, 'trace').find((e) => e.code === 'receiver.established');
+    expect(est?.t).toBe(3000);
+    // il server non ritrasmette il SYN-ACK: il timer si ferma all'arrivo dei dati
+    expect(traces(sim, 'receiver.synAckRetransmit')).toEqual([]);
+    expect(retransmitted(sim)).toEqual([]);
+    closedCleanly(sim);
+  });
+
+  it('ACK dell’apertura e primo segmento persi: il SYN-ACK torna, il client ripete l’ACK', () => {
+    const sim = conn({ window: 1 });
+    sim.addFault(dropWhen(isOpeningAck));
+    sim.addFault(dropData(0));
+    run(sim);
+    // il timer del server (partito a 1000) scade a 4000: SYN-ACK di nuovo, ACK 1 ripetuto a 5000
+    const synAcks = events(sim, 'frame-sent').filter((e) => isSynAck(e.flight));
+    expect(synAcks.map((e) => e.t)).toEqual([1000, 4000]);
+    const opening = events(sim, 'frame-sent').filter((e) => isOpeningAck(e.flight));
+    expect(opening.map((e) => [e.t, !!e.flight.frame.duplicate])).toEqual([
+      [2000, false],
+      [5000, true],
+    ]);
+    expect(traces(sim, 'sender.synAckDuplicate')).toEqual([{ ack: 1 }]);
+    closedCleanly(sim);
+  });
+
+  it('FIN perso: lo ritrasmette il timer dei dati, quando tutti i dati sono riscontrati', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isClientFin));
+    run(sim);
+    const fins = events(sim, 'frame-sent').filter((e) => isClientFin(e.flight));
+    expect(fins.map((e) => e.flight.frame.retransmission)).toEqual([false, true]);
+    // il timer passa al FIN con l'ultimo ACK dei dati (t = 4000) e scade dopo l'RTO calcolato
+    expect(fins[1]?.t).toBe(4000 + traces(sim, 'sender.rttSample').at(-1)!.rto!);
+    expect(traces(sim, 'sender.timeout')).toEqual([{ abs: 3 }]);
+    closedCleanly(sim);
+  });
+
+  it('FIN perso con un controllo di congestione: il suo timeout riporta in slow start', () => {
+    const sim = conn({ congestion: 'reno' });
+    sim.addFault(dropWhen(isClientFin));
+    run(sim);
+    expect(traces(sim, 'sender.slowStart')).toHaveLength(1);
+    closedCleanly(sim);
+  });
+
+  it('FIN arrivato prima dell’ultimo segmento: il server lo ricorda e lo riscontra con i dati', () => {
+    const sim = conn();
+    sim.addFault(dropData(2));
+    run(sim);
+    expect(traces(sim, 'receiver.finOutOfOrder')).toEqual([{ seq: 301, ack: 201 }]);
+    // la ritrasmissione del segmento 2 riceve l'ACK 302, che riscontra anche il FIN
+    const acks = events(sim, 'frame-sent')
+      .filter((e) => e.flight.from === 'receiver' && !e.flight.frame.syn && !e.flight.frame.fin)
+      .map((e) => e.flight.frame.seq);
+    expect(acks).toEqual([101, 201, 201, 302]);
+    expect(retransmitted(sim)).toEqual([2]);
+    expect(events(sim, 'frame-sent').filter((e) => isClientFin(e.flight))).toHaveLength(1);
+    closedCleanly(sim);
+  });
+
+  it('ACK del FIN perso: il FIN del server riscontra anche quello del client', () => {
+    const sim = conn();
+    sim.addFault(
+      dropWhen(
+        (f) =>
+          f.from === 'receiver' && f.frame.kind === 'ack' && f.frame.seq === 302 && !f.frame.fin,
+      ),
+    );
+    run(sim);
+    expect(path(sim, 'sender')).toEqual([
+      'SYN_SENT',
+      'ESTABLISHED',
+      'FIN_WAIT_1',
+      'FIN_WAIT_2',
+      'TIME_WAIT',
+      'CLOSED',
+    ]);
+    expect(retransmitted(sim)).toEqual([]);
+    closedCleanly(sim);
+  });
+
+  it('ACK dei dati e del FIN tutti persi: il FIN del server li riscontra, nessuna ritrasmissione', () => {
+    const sim = conn();
+    sim.addFault(dropWhen((f) => f.from === 'receiver' && !f.frame.syn && !f.frame.fin, false));
+    run(sim);
+    expect(retransmitted(sim)).toEqual([]);
+    expect(traces(sim, 'sender.ackCumulative')).toEqual([{ seq: 301, abs: 2, from: 0 }]);
+    expect(path(sim, 'sender')).toContain('FIN_WAIT_2');
+    closedCleanly(sim);
+  });
+
+  it('ultimo ACK perso: il server ritrasmette il FIN, il client risponde e riavvia il TIME_WAIT', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isLastAck));
+    run(sim);
+    // FIN del server a 3000, timer di 3000 ms; il FIN ritrasmesso arriva a 7000
+    const fins = events(sim, 'frame-sent').filter((e) => isServerFin(e.flight));
+    expect(fins.map((e) => e.t)).toEqual([3000, 6000]);
+    expect(traces(sim, 'sender.peerFinDuplicate')).toEqual([{ ack: 2, duration: 12_000 }]);
+    const tw = events(sim, 'timer-started').filter((e) => e.timer.kind === 'timeWait');
+    expect(tw.map((e) => e.timer.deadline)).toEqual([16_000, 19_000]);
+    // il secondo ultimo ACK è marcato come duplicato
+    const last = events(sim, 'frame-sent').filter((e) => isLastAck(e.flight));
+    expect(last.map((e) => !!e.flight.frame.duplicate)).toEqual([false, true]);
+    expect(sim.snapshot().stats.timeouts).toBe(1);
+    expect(sim.now).toBe(19_000);
+    closedCleanly(sim);
+  });
+
+  it('ultimi ACK sempre persi: finito il TIME_WAIT, il FIN tardivo riceve un RST', () => {
+    const sim = conn();
+    sim.addFault(dropWhen(isLastAck, false));
+    run(sim);
+    // FIN del server ritrasmessi con backoff (intervalli di 3, 6, 12 s). Quando l'intervallo
+    // arriva a 12 s = 2·MSL, il FIN giunge proprio allo scadere del TIME_WAIT (13 + 12 = 25 s),
+    // che scade per primo: il client è già in CLOSED e risponde con un RST
+    const fins = events(sim, 'frame-sent').filter((e) => isServerFin(e.flight));
+    expect(fins.map((e) => e.t)).toEqual([3000, 6000, 12_000, 24_000]);
+    const tw = events(sim, 'timer-started').filter((e) => e.timer.kind === 'timeWait');
+    expect(tw.at(-1)?.timer.deadline).toBe(25_000);
+    const rst = events(sim, 'frame-sent').filter((e) => e.flight.frame.rst);
+    expect(rst.map((e) => e.t)).toEqual([25_000]);
+    expect(traces(sim, 'receiver.reset')).toEqual([{ state: 'CLOSED' }]);
+    closedCleanly(sim);
+  });
+
+  it('il TIME_WAIT segue l’RTO iniziale in vigore quando comincia', () => {
+    const sim = conn();
+    sim.setTimeout(1000);
+    run(sim);
+    const tw = events(sim, 'timer-started').find((e) => e.timer.kind === 'timeWait');
+    expect(tw!.timer.deadline - tw!.timer.start).toBe(4000);
+  });
+
+  it('senza `totalMessages` la connessione resta aperta dopo i dati', () => {
+    const sim = conn({ totalMessages: undefined });
+    run(sim);
+    expect(states(sim)).toEqual(['ESTABLISHED', 'ESTABLISHED']);
+    expect(delivered(sim)).toEqual(range(3));
+    expect(sim.snapshot().timers).toEqual([]);
+  });
+
+  it('con la lettura lenta il server manda il FIN quando l’applicazione ha letto tutto', () => {
+    const sim = conn({ readRate: 0.5 });
+    run(sim);
+    const fin = events(sim, 'trace').find((e) => e.code === 'receiver.close');
+    const lastRead = events(sim, 'delivered').at(-1);
+    expect(fin?.t).toBe(lastRead?.t);
+    // i dati arrivano a 3000, la lettura ne prende uno ogni 2 s
+    expect(lastRead?.t).toBe(9000);
+    closedCleanly(sim);
+  });
+
+  it('senza la casella nulla cambia: niente SYN, primo segmento al byte 0', () => {
+    const sim = makeSim({ protocol: 'tcp', window: 4, totalMessages: 3 });
+    run(sim);
+    expect(sentSeqs(sim, 'data')).toEqual([0, 100, 200]);
+    expect(sim.snapshot().sender.conn).toBeUndefined();
+    expect(normalizeConfig({ protocol: 'gbn', connection: true } as SimConfig).connection).toBe(
+      undefined,
+    );
+  });
+
+  it('nei link si può agire anche sui segmenti della colonna −1 (SYN)', () => {
+    expect(decodeActions('xd-1.1.500')).toEqual([
+      { op: 'drop', kind: 'data', column: -1, attempt: 1, progress: 0.5 },
+    ]);
+  });
+
+  it('azioni registrate: l’ACK del client non si confonde con quello del server', () => {
+    // l'ultimo ACK del client e l'ACK del FIN del server: stesso tipo, colonna e trasmissione
+    const first = conn();
+    let action: ScenarioAction | undefined;
+    first.bus.subscribe((e) => {
+      if (e.type === 'frame-sent' && isLastAck(e.flight) && !action) {
+        action = actionOf(e.flight, e.t, 'drop');
+        first.dropFlight(e.flight.id);
+      }
+    });
+    run(first);
+    expect(action).toMatchObject({ kind: 'ack', column: 3, attempt: 1, from: 'sender' });
+    expect(encodeActions([action!])).toBe('xa3.1.0r');
+    expect(decodeActions(encodeActions([action!]))).toEqual([action]);
+    const replay = conn();
+    replay.setScript(decodeActions(encodeActions([action!])));
+    run(replay);
+    // nella ripetizione si perde solo l'ACK del client: l'ACK 302 del server arriva
+    const lost = events(replay, 'frame-dropped').map((e) => e.flight);
+    expect(lost).toHaveLength(1);
+    expect(isLastAck(lost[0]!)).toBe(true);
+    expect(segments(replay)).toEqual(segments(first));
+    closedCleanly(replay);
+    // senza la "r" l'azione riguarda l'ACK del server, come nei link di prima
+    expect(decodeActions('xa3.1.0')[0]?.from).toBeUndefined();
   });
 });

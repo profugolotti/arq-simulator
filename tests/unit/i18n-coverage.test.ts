@@ -5,7 +5,17 @@ import { CwndModel } from '../../src/ui/cwnd-chart';
 import { DiagramModel } from '../../src/ui/diagram-model';
 import { formatEvent } from '../../src/ui/format';
 import { dictionaries } from '../../src/ui/i18n';
-import { dropData, makeSim } from '../helpers';
+import {
+  dropData,
+  dropWhen,
+  isClientFin,
+  isLastAck,
+  isOpeningAck,
+  isServerFin,
+  isSyn,
+  isSynAck,
+  makeSim,
+} from '../helpers';
 
 /**
  * I testi del registro e del diagramma si cercano per codice di traccia: una chiave mancante
@@ -57,6 +67,31 @@ function runs(): SimEvent[][] {
       s.offer(8);
     }),
     tcp({ window: 2, readRate: 0.1, congestion: 'reno' }, (s) => s.offer(4)),
+    // F9: connessione senza perdite, con SYN, SYN-ACK, ACK dell'apertura e FIN persi (e un FIN
+    // fuori ordine), e con gli ultimi ACK sempre persi (TIME_WAIT ripetuto, poi RST)
+    ...[
+      [],
+      [isSynAck],
+      [isSyn, isOpeningAck, isClientFin, isServerFin],
+      // ACK del FIN e due FIN del server persi: il client ritrasmette il FIN, già ricevuto
+      [
+        (f: Parameters<typeof isSyn>[0]) =>
+          f.from === 'receiver' && f.column === 3 && !f.frame.fin && !f.frame.syn,
+        isServerFin,
+        isServerFin,
+      ],
+      [(f: Parameters<typeof isSyn>[0]) => f.frame.kind === 'data' && f.column === 2],
+      [isOpeningAck, (f: Parameters<typeof isSyn>[0]) => f.frame.kind === 'data' && f.column === 0],
+    ].map((picks) =>
+      tcp({ window: 4, connection: true, totalMessages: 3, congestion: 'reno' }, (s) => {
+        for (const p of picks) s.addFault(dropWhen(p));
+        s.offer(3);
+      }),
+    ),
+    tcp({ window: 4, connection: true, totalMessages: 3 }, (s) => {
+      s.addFault(dropWhen(isLastAck, false));
+      s.offer(3);
+    }),
   ];
 }
 
@@ -79,6 +114,37 @@ describe('testi per ogni evento di TCP', () => {
       'receiver|receiver.windowUpdate',
     ])
       expect(codes).toContain(c);
+  });
+
+  it('gli scenari toccano tutti i percorsi della connessione (F9)', () => {
+    for (const c of [
+      'syn',
+      'synRetransmit',
+      'established',
+      'synAckDuplicate',
+      'fin',
+      'finRetransmit',
+      'finAcked',
+      'peerFin',
+      'peerFinDuplicate',
+      'closed',
+      'reset',
+    ])
+      expect(codes).toContain(`sender|sender.${c}`);
+    for (const c of [
+      'syn',
+      'synDuplicate',
+      'synAckRetransmit',
+      'established',
+      'fin',
+      'finOutOfOrder',
+      'finDuplicate',
+      'close',
+      'finRetransmit',
+      'closed',
+      'reset',
+    ])
+      expect(codes).toContain(`receiver|receiver.${c}`);
   });
 
   it.each(['it', 'en'] as const)(

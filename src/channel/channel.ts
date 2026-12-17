@@ -135,8 +135,9 @@ export class Channel {
     const now = this.scheduler.now;
     const { propagationDelay } = this.config;
     if (this.queueFull(from, frame)) return this.discard(from, frame, column);
+    // SYN, FIN e RST di TCP (F9) sono solo intestazione: lunghi come un ACK
     const transmissionTime =
-      frame.kind === 'ack'
+      frame.kind === 'ack' || frame.syn || frame.fin || frame.rst
         ? (this.config.ackTransmissionTime ?? this.config.transmissionTime)
         : this.config.transmissionTime;
     const txStart = Math.max(now, this.busyUntil[from]);

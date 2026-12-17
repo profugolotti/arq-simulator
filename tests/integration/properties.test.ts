@@ -387,6 +387,90 @@ describe('proprietà TCP F5b', () => {
 });
 
 /**
+ * F9: con la connessione, qualunque siano perdite casuali (anche di SYN, SYN-ACK, FIN e ultimi
+ * ACK), canale avanzato, collo di bottiglia, lettura dell'applicazione, controllo di congestione e
+ * SACK: consegna completa e ordinata, entrambe le stazioni in CLOSED, nessun timer residuo; il
+ * client non invia dati prima dell'apertura né dopo il suo FIN.
+ */
+describe('proprietà TCP F9: connessione', () => {
+  it('consegna completa, entrambe le stazioni in CLOSED, nessun timer residuo', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          seed: fc.integer({ min: 1, max: 1_000_000 }),
+          congestion: fc.constantFrom(
+            'none' as const,
+            'tahoe' as const,
+            'reno' as const,
+            'newreno' as const,
+          ),
+          a: fc.double({ min: 1, max: 12, noNaN: true }),
+          window: fc.integer({ min: 1, max: 24 }),
+          buffer: fc.option(fc.integer({ min: 0, max: 8 }), { nil: undefined }),
+          readRate: fc.option(fc.double({ min: 0.05, max: 4, noNaN: true }), { nil: undefined }),
+          lossData: fc.constantFrom(0, 0.1, 0.25, 0.4),
+          lossAck: fc.constantFrom(0, 0.1, 0.25, 0.4),
+          messages: fc.integer({ min: 1, max: 30 }),
+          advanced: fc.constantFrom(0, 0.3),
+          sack: fc.boolean(),
+          saturated: fc.boolean(),
+        }),
+        (p) => {
+          const propagationDelay = 1500;
+          const transmissionTime = propagationDelay / p.a;
+          const sim = makeSim({
+            protocol: 'tcp',
+            seed: p.seed,
+            window: p.window,
+            congestion: p.congestion,
+            sack: p.sack,
+            connection: true,
+            ...(p.readRate !== undefined ? { readRate: p.readRate } : {}),
+            timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
+            ratePerMinute: Infinity,
+            totalMessages: p.messages,
+            channel: {
+              propagationDelay,
+              transmissionTime,
+              ackTransmissionTime: 0,
+              lossData: p.lossData,
+              lossAck: p.lossAck,
+              jitter: p.advanced,
+              reorder: p.advanced,
+              duplicate: p.advanced,
+              bottleneckBuffer: p.buffer,
+            } as never,
+          });
+          const violations: string[] = [];
+          let finSent = false;
+          sim.bus.subscribe((e) => {
+            if (e.type !== 'frame-sent' || e.flight.from !== 'sender' || e.flight.copy) return;
+            const f = e.flight.frame;
+            if (f.fin) finSent = true;
+            if (f.kind !== 'data' || f.syn || f.fin) return;
+            const state = sim.snapshot().sender.conn?.state;
+            if (state !== 'ESTABLISHED' && !(state === 'FIN_WAIT_1' && f.retransmission))
+              violations.push(`dati in ${state} a ${e.t}`);
+            if (finSent && !f.retransmission) violations.push(`dati nuovi dopo il FIN a ${e.t}`);
+          });
+          if (p.saturated) sim.setAutoEmission(true);
+          else sim.offer(p.messages);
+          sim.runUntilIdle(50_000_000);
+          expect(violations).toEqual([]);
+          expect(delivered(sim)).toEqual(range(p.messages));
+          expect(sim.snapshot().stats.deliveryErrors).toBe(0);
+          const s = sim.snapshot();
+          expect([s.sender.conn?.state, s.receiver.conn?.state]).toEqual(['CLOSED', 'CLOSED']);
+          expect(s.timers).toEqual([]);
+          expect(sim.isIdle()).toBe(true);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+});
+
+/**
  * F6: Selective Repeat con finestra del receiver W_r ≤ N. N è scelto in tutto 1…2^k − 1, poi
  * W_r entro la regola N + W_r ≤ 2^k: così si arriva spesso a N > 2^(k−1), dove un frame vecchio e
  * uno "avanti" possono avere lo stesso numero.

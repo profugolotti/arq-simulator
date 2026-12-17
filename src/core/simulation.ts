@@ -9,8 +9,8 @@ import {
 } from '../channel/channel';
 import { EventBus } from './events';
 import { protocols } from './protocols';
-import { createRng } from './rng';
-import { ACTION_FACTOR, type ScenarioAction } from './scenario';
+import { createRng, type Rng } from './rng';
+import { ACTION_FACTOR, actionMatches, type ScenarioAction } from './scenario';
 import { type EventHandle, Scheduler } from './scheduler';
 import type {
   CongestionControl,
@@ -23,6 +23,7 @@ import type {
   SenderProtocol,
   SenderView,
   Side,
+  TcpState,
   Time,
   TraceCode,
   TraceParams,
@@ -51,6 +52,11 @@ export interface SimConfig {
   receiverWindow?: number;
   /** Solo TCP: opzione SACK (F8); assente = senza SACK. */
   sack?: boolean;
+  /**
+   * Solo TCP: connessione con apertura e chiusura (F9). Il client apre con i primi dati e chiude
+   * quando l'applicazione ha consegnato tutti i `totalMessages` (senza, la connessione resta aperta).
+   */
+  connection?: boolean;
 }
 
 export interface TimerInfo {
@@ -58,8 +64,10 @@ export interface TimerInfo {
   start: Time;
   deadline: Time;
   column: number;
-  /** Solo per il persist timer di TCP; assente = timer di ritrasmissione. */
-  kind?: 'persist';
+  /** Solo per il persist timer e il TIME_WAIT di TCP; assente = timer di ritrasmissione. */
+  kind?: 'persist' | 'timeWait';
+  /** Solo per i timer del receiver (TCP con la connessione); assente = del sender. */
+  side?: 'receiver';
 }
 
 export interface Stats {
@@ -95,8 +103,8 @@ export type SimEvent =
   | { type: 'frame-dropped'; t: Time; flight: Flight }
   | { type: 'frame-retimed'; t: Time; flight: Flight; factor?: number }
   | { type: 'timer-started'; t: Time; timer: TimerInfo }
-  | { type: 'timer-stopped'; t: Time; id: string }
-  | { type: 'timeout'; t: Time; id: string; kind?: 'persist' }
+  | { type: 'timer-stopped'; t: Time; id: string; side?: 'receiver' }
+  | { type: 'timeout'; t: Time; id: string; kind?: 'persist' | 'timeWait'; side?: 'receiver' }
   | { type: 'delivered'; t: Time; payload: number; expected: number; correct: boolean }
   | { type: 'trace'; t: Time; side: Side; code: TraceCode; params: TraceParams }
   /** TCP: è cambiato lo stato del controllo di flusso o di congestione del sender. */
@@ -133,6 +141,8 @@ export function normalizeConfig(cfg: SimConfig): SimConfig {
   const wr = cfg.receiverWindow === undefined ? NaN : Math.round(cfg.receiverWindow);
   if (cfg.protocol === 'sr' && wr < window) out.receiverWindow = Math.max(1, wr);
   else delete out.receiverWindow;
+  // la connessione (F9) esiste solo in TCP
+  if (cfg.protocol !== 'tcp' || !cfg.connection) delete out.connection;
   return out;
 }
 
@@ -176,6 +186,23 @@ export function isWrapRisk(cfg: SimConfig): boolean {
   return 2 * (c.jitter ?? 0) * c.propagationDelay + outOfOrder > frames * c.transmissionTime;
 }
 
+/** Stati della connessione TCP in cui la simulazione può dirsi ferma (assente = senza connessione). */
+function restingState(state: TcpState | undefined): boolean {
+  return state === undefined || state === 'CLOSED' || state === 'LISTEN' || state === 'ESTABLISHED';
+}
+
+/**
+ * Numeri iniziali veri (ISN) del client e del server, a caso ma ripetibili con lo stesso seme. Si
+ * usa un generatore ricavato con una chiave che il canale non usa: la sorte dei frame non cambia.
+ */
+function initialSequenceNumbers(rng: Rng): Record<Side, number> {
+  const r = rng.fork([ISN_KEY]);
+  return { sender: Math.floor(r.next() * 2 ** 32), receiver: Math.floor(r.next() * 2 ** 32) };
+}
+
+/** Chiave del generatore degli ISN (una sola chiave: il canale ne usa sempre quattro o cinque). */
+const ISN_KEY = 0x15;
+
 /**
  * Una simulazione completa: livello applicativo, sender, canale, receiver.
  * Avanza solo quando glielo si chiede (advanceTo / step): la UI decide velocità e pausa.
@@ -190,6 +217,7 @@ export class Simulation {
   private readonly protocolCfg: ProtocolConfig;
   private readonly sender: SenderProtocol;
   private readonly receiver: ReceiverProtocol;
+  /** Timer attivi, per chiave "lato:id": sender e receiver hanno timer distinti. */
   private readonly timers = new Map<string, { info: TimerInfo; handle: EventHandle }>();
 
   private lastFactor = 1;
@@ -239,6 +267,7 @@ export class Simulation {
       ...(this.config.receiverWindow !== undefined
         ? { receiverWindow: this.config.receiverWindow }
         : {}),
+      ...(this.config.connection ? { connection: { isn: initialSequenceNumbers(rng) } } : {}),
     };
     this.channel = new Channel(
       this.scheduler,
@@ -404,13 +433,7 @@ export class Simulation {
 
   /** Le azioni dello scenario per il volo appena partito, una dopo l'altra. */
   private runScript(f: Flight): void {
-    const todo = this.script.filter(
-      (a) =>
-        a.kind === f.frame.kind &&
-        a.column === f.column &&
-        a.attempt === f.attempt &&
-        !!a.copy === !!f.copy,
-    );
+    const todo = this.script.filter((a) => actionMatches(a, f));
     const next = (i: number): void => {
       const a = todo[i];
       // il volo può essere già finito (perso, arrivato): le azioni restanti non servono
@@ -450,11 +473,16 @@ export class Simulation {
     return this.scheduler.peekTime();
   }
 
-  /** Nessun messaggio in attesa, niente in volo, tutto riscontrato e letto, nessun timer attivo. */
+  /**
+   * Nessun messaggio in attesa, niente in volo, tutto riscontrato e letto, nessun timer attivo;
+   * con la connessione TCP, nessuna stazione a metà di un'apertura o di una chiusura.
+   */
   isIdle(): boolean {
     const s = this.sender.view();
     const r = this.receiver.view();
     return (
+      restingState(s.conn?.state) &&
+      restingState(r.conn?.state) &&
       this.backlog === 0 &&
       s.base === s.nextSeq &&
       this.channel.inFlight === 0 &&
@@ -547,6 +575,9 @@ export class Simulation {
   }
 
   private pump(): void {
+    // TCP con la connessione: i primi dati aprono la connessione (le chiamate seguenti non contano)
+    if (this.backlog > 0 || (this.autoOn && this.saturated() && !this.exhausted()))
+      this.sender.open?.();
     while (this.sender.canAccept()) {
       if (this.backlog === 0) {
         // sorgente satura: un nuovo messaggio è sempre pronto
@@ -561,6 +592,8 @@ export class Simulation {
       this.backlog--;
       this.sender.accept(this.generated - this.backlog - 1);
     }
+    // l'applicazione ha consegnato tutto: TCP con la connessione chiude (FIN)
+    if (this.exhausted() && this.backlog === 0) this.sender.close?.();
     this.checkFlow();
   }
 
@@ -576,35 +609,42 @@ export class Simulation {
         this.channel.transmit(side, frame, column);
       },
       startTimer: (id, duration, column, kind: TimerKind = 'retransmit') => {
-        const old = this.timers.get(id);
+        const key = `${side}:${id}`;
+        const old = this.timers.get(key);
         if (old) this.scheduler.cancel(old.handle);
         // il timer parte quando il frame è uscito dalla stazione, non quando entra in coda
         const start = Math.max(this.now, this.channel.lastTxEnd(side, column) ?? this.now);
-        const persist = kind === 'persist';
-        const info: TimerInfo = {
-          id,
-          start,
-          deadline: start + duration,
-          column,
-          ...(persist ? { kind } : {}),
+        const retransmit = kind === 'retransmit';
+        // campi solo se servono: i registri senza connessione restano quelli di prima
+        const extra = {
+          ...(retransmit ? {} : { kind }),
+          ...(side === 'receiver' ? { side } : {}),
         };
+        const info: TimerInfo = { id, start, deadline: start + duration, column, ...extra };
         const handle = this.scheduler.schedule(start + duration, () => {
-          this.timers.delete(id);
-          // la scadenza del persist timer non è un timeout di ritrasmissione
-          if (!persist) this.stats.timeouts++;
-          this.emit({ type: 'timeout', t: this.now, id, ...(persist ? { kind } : {}) });
-          this.sender.onTimeout(id);
+          this.timers.delete(key);
+          // la scadenza del persist timer e del TIME_WAIT non è un timeout di ritrasmissione
+          if (retransmit) this.stats.timeouts++;
+          this.emit({ type: 'timeout', t: this.now, id, ...extra });
+          if (side === 'sender') this.sender.onTimeout(id);
+          else this.receiver.onTimeout?.(id);
           this.pump();
         });
-        this.timers.set(id, { info, handle });
+        this.timers.set(key, { info, handle });
         this.emit({ type: 'timer-started', t: this.now, timer: info });
       },
       stopTimer: (id) => {
-        const old = this.timers.get(id);
+        const key = `${side}:${id}`;
+        const old = this.timers.get(key);
         if (!old) return;
         this.scheduler.cancel(old.handle);
-        this.timers.delete(id);
-        this.emit({ type: 'timer-stopped', t: this.now, id });
+        this.timers.delete(key);
+        this.emit({
+          type: 'timer-stopped',
+          t: this.now,
+          id,
+          ...(side === 'receiver' ? { side } : {}),
+        });
       },
       deliver: (payload) => {
         const expected = this.expectedPayload++;

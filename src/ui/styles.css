@@ -1459,6 +1459,11 @@ input[type='checkbox'] {
   cursor: pointer;
 }
 
+/* un nome lungo ("Connessione (apertura e chiusura)") va a capo, il "?" resta nel riquadro */
+.param-check .param-head label {
+  flex: 0 1 auto;
+}
+
 /* Scenario: azioni registrate, con la ✕ per cancellarle */
 .scenario-chip {
   display: inline-flex;

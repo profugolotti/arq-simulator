@@ -50,3 +50,22 @@ export const dropAck = (abs: number) => ({
 });
 
 export const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+
+/** F9: regola che perde una volta (o sempre, con `once` false) i segmenti scelti da `pick`. */
+export const dropWhen = (pick: (f: Flight) => boolean, once = true) => ({
+  match: pick,
+  action: 'drop' as const,
+  once,
+});
+
+/** F9: segmenti della connessione, per i guasti programmati. */
+export const isSyn = (f: Flight) => f.from === 'sender' && !!f.frame.syn;
+export const isSynAck = (f: Flight) => f.from === 'receiver' && !!f.frame.syn;
+export const isClientFin = (f: Flight) => f.from === 'sender' && !!f.frame.fin;
+export const isServerFin = (f: Flight) => f.from === 'receiver' && !!f.frame.fin;
+/** L'ACK puro del client che completa l'apertura (riscontra il SYN-ACK: 1). */
+export const isOpeningAck = (f: Flight) =>
+  f.from === 'sender' && f.frame.kind === 'ack' && f.frame.seq === 1;
+/** L'ultimo ACK del client (riscontra il FIN del server: 2). */
+export const isLastAck = (f: Flight) =>
+  f.from === 'sender' && f.frame.kind === 'ack' && f.frame.seq === 2 && !f.frame.rst;

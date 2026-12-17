@@ -40,6 +40,9 @@ export interface UiState {
   questions?: boolean;
 }
 
+/** F9: "Segmenti da inviare" con la connessione TCP (`seg=` nel link). */
+export const SEGMENTS = { min: 1, max: 64, initial: 12 } as const;
+
 export const defaultUiState: UiState = {
   config: {
     ...defaultConfig,
@@ -94,6 +97,11 @@ export function encodeState(s: UiState): string {
   if (c.congestion !== undefined && c.congestion !== 'none') q.set('cc', cc[c.congestion]);
   // F8: SACK, solo se attivo
   if (c.sack) q.set('sack', '1');
+  // F9: connessione con apertura e chiusura, e quanti segmenti inviare (solo se attiva)
+  if (c.connection) {
+    q.set('conn', '1');
+    q.set('seg', String(c.totalMessages ?? SEGMENTS.initial));
+  }
   if (c.readRate !== undefined) q.set('rd', String(c.readRate));
   if (ch.bottleneckBuffer !== undefined) q.set('q', String(ch.bottleneckBuffer));
   // SR F6: finestra del receiver, solo se minore di N (link di prima invariati)
@@ -134,6 +142,9 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   delete rest.readRate;
   delete rest.receiverWindow;
   delete rest.sack;
+  delete rest.connection;
+  delete rest.totalMessages;
+  const connection = q.get('conn') === '1';
   const channel = { ...c.channel };
   delete channel.bottleneckBuffer;
   return {
@@ -143,6 +154,12 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       ...(readRate !== undefined ? { readRate } : {}),
       ...(receiverWindow !== undefined ? { receiverWindow } : {}),
       ...(q.get('sack') === '1' ? { sack: true } : {}),
+      ...(connection
+        ? {
+            connection: true,
+            totalMessages: Math.round(num('seg', SEGMENTS.initial, SEGMENTS.min, SEGMENTS.max)),
+          }
+        : {}),
       protocol: p && protocolIds.includes(p) ? p : c.protocol,
       seqBits: num('k', c.seqBits, 1, 8),
       window: num('n', c.window, 1, 256),

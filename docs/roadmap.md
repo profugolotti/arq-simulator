@@ -760,6 +760,48 @@ rinviato in F5.
 3. ACK ritardato (protocollo, test, TCP 14); guida, documentazione, e2e, giro completo (4 palette,
    EN). Pausa per la revisione.
 
+**Passo 1 (17/12/2026): decisioni prese durante l'implementazione.**
+
+- **RST** (scelta del 17/12): finito il TIME_WAIT, il client in CLOSED risponde a un FIN tardivo
+  del server con un RST e il server passa a CLOSED. Senza, con l'ultimo ACK perso più volte, il
+  backoff del server supera 2·MSL e il server ritrasmetterebbe il FIN per sempre.
+- **Tipi e perdite.** SYN e FIN del client sono segmenti 'data' (cursore "Perdita frame dati"),
+  SYN-ACK, FIN del server, ACK del client e RST sono 'ack' ("Perdita ACK"). SYN, FIN e RST sono
+  solo intestazione: lunghi come un ACK.
+- **Numeri.** Sul canale viaggiano i numeri relativi; l'ISN vero (dal seme, con un generatore a
+  parte: la sorte dei frame non cambia) è nel SYN, nel SYN-ACK, nel registro e negli stati.
+- **Server.** Parte da LISTEN. Il SYN ripetuto in SYN_RCVD non riceve risposta: il SYN-ACK lo
+  ritrasmette il timer del server, che con lo stesso RTO iniziale scade proprio all'arrivo del SYN
+  (due risposte farebbero due SYN-ACK). Il timer del server usa l'RTO iniziale con backoff (il
+  server non misura l'RTT). Un FIN arrivato prima dei dati mancanti si ricorda.
+- **Client.** Il FIN parte subito dopo l'ultimo segmento (l'applicazione ha consegnato tutto),
+  sorvegliato dal timer unico quando tutti i dati sono riscontrati; il suo timeout porta in slow
+  start come quello dei dati, quello del SYN no (RFC 5681). Il FIN del server riscontra anche i
+  dati e il FIN del client ancora senza ACK.
+- **Link.** Le azioni registrate segnano con una "r" finale il frame inviato dalla stazione
+  insolita per il suo tipo (`xa3.1.0r`, l'ultimo ACK del client); colonne negative ammesse.
+- **Da rivedere nel passo 2:** "Inviati" e "Ritrasmessi" contano SYN e FIN del client ma non le
+  ritrasmissioni del server, che contano solo fra i "Timeout"; nel registro "segmento #-1"; numeri
+  nelle caselle e in "snd_una avanza" senza lo spostamento di 1.
+
+**Passo 2: piano di lavoro (da fare).** Riparte da qui; prima di cominciare, proporre la
+soluzione per i contatori (punto 4) e attendere l'approvazione.
+
+1. Vista Finestre (`stage.ts`, `geometry.ts`, `app.ts`): colonna −1 per SYN, SYN-ACK e ACK
+   dell'apertura, colonna del FIN dopo l'ultimo segmento; pastiglie SYN, SYN-ACK, FIN, RST con
+   scritta e numero; caselle numerate 1, 101… solo con `conn=1`; stato di ogni stazione nel
+   riquadro delle variabili; ISN vero nel suggerimento; timer del server (`TimerInfo.side`) e
+   TIME_WAIT (`kind: 'timeWait'`) disegnati dal lato giusto. Prima senza colori nuovi.
+2. Registro (`format.ts`, i18n): "#-1" sostituito da "SYN", "snd_una avanza" con lo spostamento
+   di 1, testi rifiniti; `formatEvent` già riceve tutti i codici nuovi (test di copertura).
+3. Diagramma (`diagram-model.ts`, `diagram.ts`): frecce con l'etichetta SYN/SYN-ACK/FIN/RST, stati
+   a lato, timer del server e TIME_WAIT; esportazione SVG.
+4. Contatori: oggi "Inviati" e "Ritrasmessi" contano SYN e FIN del client ma non le ritrasmissioni
+   del server (solo fra i "Timeout"). Proporre una regola coerente.
+5. Esempi TCP 12 (apertura e chiusura senza perdite) e TCP 13 (SYN perso all'inizio, ultimo ACK
+   perso: TIME_WAIT al lavoro), 1–2 domande ciascuno; e2e essenziali (casella, link, pastiglie).
+6. `npm run check`, screenshot con una palette; pausa per la revisione (giro completo nel passo 3).
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

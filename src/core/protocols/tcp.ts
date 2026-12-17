@@ -10,6 +10,7 @@ import type {
   SenderProtocol,
   SenderView,
   FlowView,
+  TcpState,
 } from '../types';
 import { modulus, toSeq } from '../seq';
 
@@ -35,14 +36,28 @@ export const SSTHRESH_MIN = 2;
 /** Blocchi SACK al più in un ACK (RFC 2018: 3 con l'opzione dei timestamp). */
 export const SACK_MAX_BLOCKS = 3;
 
+/**
+ * F9: MSL (durata massima di un segmento nella rete) in multipli dell'RTO iniziale. Nei sistemi
+ * reali vale da 30 s a 2 minuti; qui è compressa, e il TIME_WAIT dura 2·MSL.
+ */
+export const MSL_FACTOR = 2;
+/** F9: colonna del disegno di SYN, SYN-ACK e dell'ACK che completa l'apertura (prima dei dati). */
+export const SYN_COLUMN = -1;
+
 const TIMER = 'tcp';
 const PERSIST = 'persist';
+const TIME_WAIT = 'timeWait';
+/** Timer di ritrasmissione del server (SYN-ACK, FIN). */
+const SERVER_TIMER = 'tcp-server';
 const M = modulus(TCP_SEQ_BITS);
 
 const computeRto = (srtt: number, rttvar: number): number => srtt + Math.max(CLOCK_G, 4 * rttvar);
 
-/** Numero di sequenza (primo byte) del segmento di indice `abs`. */
-const byteSeq = (abs: number): number => toSeq(abs * MSS, TCP_SEQ_BITS);
+/**
+ * Numero di sequenza (primo byte) del segmento di indice `abs`. Con la connessione (F9) il SYN
+ * consuma il numero 0 e i dati partono da 1, come i numeri relativi di Wireshark.
+ */
+const byteSeq = (abs: number, first = 0): number => toSeq(first + abs * MSS, TCP_SEQ_BITS);
 
 /**
  * Distanza in byte da `from` a `to` modulo 2^32, con segno: in [−2^31, 2^31), come i confronti
@@ -75,6 +90,12 @@ const EPS = 1e-9;
  * ACK duplicato, e ogni ACK nuovo che non arriva a `recover`, ritrasmette il primo buco non ancora
  * ritrasmesso: un segmento non riscontrato sotto il più alto riscontrato con SACK. È l'RFC 6675
  * semplificato, senza "pipe"; cwnd segue il controllo di congestione scelto.
+ *
+ * F9: con la connessione il sender è il client. Apre con il SYN (numero relativo 0, dati da 1),
+ * ritrasmesso dal timer con backoff; il SYN-ACK dà la prima misura dell'RTT (se il SYN non è
+ * stato ritrasmesso) e il client risponde con un ACK puro. Finiti i dati manda il FIN, sorvegliato
+ * dallo stesso timer dei dati; al FIN del server risponde con l'ultimo ACK e resta in TIME_WAIT
+ * per 2·MSL, ripetendo l'ACK se il FIN torna. Chiuso, risponde a un FIN tardivo con un RST.
  */
 export class TcpSender implements SenderProtocol {
   /** snd_una e snd_nxt come indici di segmento; i byte sono indice · MSS. */
@@ -125,6 +146,21 @@ export class TcpSender implements SenderProtocol {
   /** Il receiver ha risposto alla sonda senza accettarla (buffer pieno). */
   private probeRefused = false;
 
+  /** F9: numero iniziale vero del client; undefined senza connessione (sempre ESTABLISHED). */
+  private readonly isn: number | undefined;
+  private state: TcpState;
+  private opened = false;
+  /** Numero relativo del primo byte di dati: 1 con la connessione (il SYN consuma lo 0). */
+  private readonly first: number;
+  /** Istante del primo invio del SYN e sue ritrasmissioni (Karn vale anche per il SYN). */
+  private synAt = 0;
+  private synRetransmitted = false;
+  /** Prossimo numero atteso dal server (relativo): 1 dopo il SYN-ACK, 2 dopo il suo FIN. */
+  private peerNext = 0;
+  /** Colonna del FIN (l'indice dopo l'ultimo segmento di dati); undefined prima della chiusura. */
+  private finColumn: number | undefined;
+  private finAcked = false;
+
   constructor(
     private readonly ctx: EndpointContext,
     private readonly cfg: ProtocolConfig,
@@ -133,9 +169,34 @@ export class TcpSender implements SenderProtocol {
     this.sackOn = cfg.sack === true;
     this.ssthresh = cfg.window;
     this.rwnd = cfg.window;
+    this.isn = cfg.connection?.isn.sender;
+    this.state = this.isn === undefined ? 'ESTABLISHED' : 'CLOSED';
+    this.first = this.isn === undefined ? 0 : 1;
+  }
+
+  /** F9: apertura attiva, con i primi dati dell'applicazione. */
+  open(): void {
+    if (this.isn === undefined || this.opened) return;
+    this.opened = true;
+    this.synAt = this.ctx.now();
+    this.state = 'SYN_SENT';
+    this.sendSyn(false);
+    this.ctx.startTimer(TIMER, this.rto(), SYN_COLUMN);
+  }
+
+  /** F9: l'applicazione ha consegnato tutti i dati (già trasmessi): parte il FIN. */
+  close(): void {
+    if (this.isn === undefined || this.state !== 'ESTABLISHED' || this.finColumn !== undefined)
+      return;
+    this.finColumn = this.nxt;
+    this.state = 'FIN_WAIT_1';
+    this.sendFin(false);
+    // con dati in volo il timer resta sul più vecchio; il FIN avrà il suo quando sarà il primo
+    if (this.una === this.nxt) this.ctx.startTimer(TIMER, this.rto(), this.finColumn);
   }
 
   canAccept(): boolean {
+    if (this.state !== 'ESTABLISHED' || this.finColumn !== undefined) return false;
     if (this.persisting) return this.probeDue && this.una === this.nxt;
     return this.nxt < this.una + this.windowSize();
   }
@@ -147,7 +208,7 @@ export class TcpSender implements SenderProtocol {
       // la sonda: un segmento intero oltre la finestra; la sorveglia il persist timer, non l'RTO
       this.probeDue = false;
       this.probeRefused = false;
-      this.ctx.trace('sender.persistProbe', { seq: byteSeq(abs), abs });
+      this.ctx.trace('sender.persistProbe', { seq: this.seq(abs), abs });
       this.transmit(abs, false, true);
       this.ctx.startTimer(PERSIST, this.persistInterval, abs, 'persist');
       return;
@@ -158,7 +219,9 @@ export class TcpSender implements SenderProtocol {
 
   onFrame(frame: Frame): void {
     if (frame.kind !== 'ack') return;
-    const off = distance(byteSeq(this.una), frame.seq);
+    if (this.isn !== undefined && this.onConnFrame(frame)) return;
+    if (this.ackFin(frame)) return;
+    const off = distance(this.seq(this.una), frame.seq);
     const inFlight = this.nxt - this.una;
     const rwnd = frame.window === undefined ? this.rwnd : Math.floor(frame.window / MSS);
     if (off === 0) {
@@ -193,12 +256,32 @@ export class TcpSender implements SenderProtocol {
       this.onPersist();
       return;
     }
-    if (this.una === this.nxt) return;
+    if (id === TIME_WAIT) {
+      this.state = 'CLOSED';
+      this.ctx.trace('sender.closed', { state: 'CLOSED' });
+      return;
+    }
+    if (this.state === 'SYN_SENT') {
+      this.ctx.trace('sender.timeout', { abs: SYN_COLUMN });
+      this.backoff();
+      // RFC 5681: un SYN perso non cambia cwnd (vale già 1), niente slow start
+      this.synRetransmitted = true;
+      this.sendSyn(true);
+      this.ctx.startTimer(TIMER, this.rto(), SYN_COLUMN);
+      return;
+    }
+    if (this.una === this.nxt) {
+      if (this.finColumn === undefined || this.finAcked) return;
+      // F9: scade il timer del FIN, l'ultimo numero non riscontrato
+      this.ctx.trace('sender.timeout', { abs: this.finColumn });
+      this.backoff();
+      if (this.cc !== 'none') this.toSlowStart();
+      this.sendFin(true);
+      this.ctx.startTimer(TIMER, this.rto(), this.finColumn);
+      return;
+    }
     this.ctx.trace('sender.timeout', { abs: this.una });
-    // backoff: l'RTO raddoppia fino al tetto (o resta com'è, se l'ha già superato)
-    const rto = this.rto();
-    this.backedOff = Math.max(rto, Math.min(2 * rto, RTO_MAX));
-    this.ctx.trace('sender.rtoBackoff', { rto: this.backedOff });
+    this.backoff();
     if (this.cc !== 'none') this.toSlowStart();
     // RFC 2018: i blocchi SACK non sono una garanzia (il receiver può scartare quei segmenti)
     this.sacked.clear();
@@ -228,7 +311,128 @@ export class TcpSender implements SenderProtocol {
       acked: new Set(this.sacked),
       rtt: { srtt: this.srtt, rttvar: this.rttvar, rto: this.rto(), dupAcks: this.dupAcks },
       flow,
+      ...(this.isn === undefined ? {} : { conn: { state: this.state, isn: this.isn } }),
     };
+  }
+
+  /** Backoff: l'RTO raddoppia fino al tetto (o resta com'è, se l'ha già superato). */
+  private backoff(): void {
+    const rto = this.rto();
+    this.backedOff = Math.max(rto, Math.min(2 * rto, RTO_MAX));
+    this.ctx.trace('sender.rtoBackoff', { rto: this.backedOff });
+  }
+
+  private seq(abs: number): number {
+    return byteSeq(abs, this.first);
+  }
+
+  /**
+   * F9: i segmenti della connessione (SYN-ACK, FIN del server) e gli ACK che arrivano fuori dallo
+   * scambio dei dati. Restituisce true se il segmento è stato gestito qui.
+   */
+  private onConnFrame(frame: Frame): boolean {
+    if (this.state === 'CLOSED') {
+      // TIME_WAIT finito: un FIN tardivo del server riceve un RST (gli altri segmenti, niente)
+      if (frame.fin) {
+        this.ctx.trace('sender.reset', { seq: frame.seq });
+        this.ctx.send({ kind: 'ack', seq: frame.seq, rst: true }, this.finColumn ?? SYN_COLUMN);
+      }
+      return true;
+    }
+    if (frame.syn) {
+      if (this.state === 'SYN_SENT') {
+        if (frame.seq !== 1) return true;
+        this.peerNext = 1;
+        this.ctx.stopTimer(TIMER);
+        if (this.synRetransmitted) this.ctx.trace('sender.rttKarn', { abs: SYN_COLUMN });
+        else this.addSample(this.ctx.now() - this.synAt, SYN_COLUMN);
+        this.backedOff = undefined;
+        this.state = 'ESTABLISHED';
+        this.ctx.trace('sender.established', { ack: 1, isn: frame.isn, state: 'ESTABLISHED' });
+        this.ctx.send({ kind: 'ack', seq: this.peerNext }, SYN_COLUMN);
+      } else {
+        // SYN-ACK ritrasmesso (l'ACK dell'apertura si è perso): si ripete l'ACK
+        this.ctx.trace('sender.synAckDuplicate', { ack: 1 });
+        this.ctx.send({ kind: 'ack', seq: 1, duplicate: true }, SYN_COLUMN);
+      }
+      return true;
+    }
+    if (frame.fin) {
+      // il FIN del server riscontra anche il nostro (seq = FIN + 1) e i dati ancora in volo
+      if (this.state === 'FIN_WAIT_1') this.ackFin(frame);
+      if (this.state === 'FIN_WAIT_2') {
+        this.peerNext = (frame.ownSeq ?? 1) + 1;
+        this.state = 'TIME_WAIT';
+        const duration = this.timeWait();
+        this.ctx.trace('sender.peerFin', { ack: this.peerNext, duration, state: 'TIME_WAIT' });
+        this.ctx.send({ kind: 'ack', seq: this.peerNext }, this.finColumn!);
+        this.ctx.startTimer(TIME_WAIT, duration, this.finColumn!, 'timeWait');
+      } else if (this.state === 'TIME_WAIT') {
+        // l'ultimo ACK si è perso: il server ha ritrasmesso il FIN, si risponde e si riparte
+        const duration = this.timeWait();
+        this.ctx.trace('sender.peerFinDuplicate', { ack: this.peerNext, duration });
+        this.ctx.send({ kind: 'ack', seq: this.peerNext, duplicate: true }, this.finColumn!);
+        this.ctx.startTimer(TIME_WAIT, duration, this.finColumn!, 'timeWait');
+      }
+      return true;
+    }
+    // ACK prima dell'apertura o dopo il riscontro del FIN: niente da fare
+    if (this.state === 'SYN_SENT' || this.finAcked) {
+      this.ctx.trace('sender.ackIgnored', { seq: frame.seq });
+      return true;
+    }
+    return false;
+  }
+
+  /** F9: TIME_WAIT = 2·MSL, con MSL legata all'RTO iniziale in vigore (il cursore). */
+  private timeWait(): number {
+    return 2 * MSL_FACTOR * this.cfg.timeout;
+  }
+
+  /**
+   * F9: se `frame` riscontra il FIN (un numero dopo l'ultimo byte), riscontra anche i dati ancora
+   * in volo e passa in FIN_WAIT_2. Restituisce true in quel caso.
+   */
+  private ackFin(frame: Frame): boolean {
+    if (this.finColumn === undefined || this.finAcked) return false;
+    const inFlight = this.nxt - this.una;
+    if (distance(this.seq(this.una), frame.seq) !== inFlight * MSS + 1) return false;
+    if (frame.window !== undefined) this.rwnd = Math.floor(frame.window / MSS);
+    if (inFlight > 0) this.onNewAck(this.seq(this.nxt), this.nxt, frame.sack);
+    this.onFinAck();
+    return true;
+  }
+
+  /** F9: il FIN è riscontrato (tutti i dati lo sono già): si aspetta il FIN del server. */
+  private onFinAck(): void {
+    this.finAcked = true;
+    this.backedOff = undefined;
+    this.ctx.stopTimer(TIMER);
+    this.state = 'FIN_WAIT_2';
+    this.ctx.trace('sender.finAcked', { ack: this.seq(this.nxt) + 1, state: 'FIN_WAIT_2' });
+  }
+
+  private sendSyn(retransmission: boolean): void {
+    const isn = this.isn!;
+    this.ctx.send({ kind: 'data', seq: 0, syn: true, isn, retransmission }, SYN_COLUMN);
+    this.ctx.trace(retransmission ? 'sender.synRetransmit' : 'sender.syn', {
+      seq: 0,
+      isn,
+      ...(retransmission ? {} : { state: 'SYN_SENT' as const }),
+    });
+  }
+
+  private sendFin(retransmission: boolean): void {
+    const seq = this.seq(this.finColumn!);
+    this.ctx.send(
+      { kind: 'data', seq, fin: true, ack: this.peerNext, retransmission },
+      this.finColumn!,
+    );
+    this.ctx.trace(retransmission ? 'sender.finRetransmit' : 'sender.fin', {
+      seq,
+      abs: this.finColumn!,
+      ...(retransmission ? {} : { state: 'FIN_WAIT_1' as const }),
+    });
   }
 
   /** Segmenti che possono essere in volo: min(⌊cwnd⌋, rwnd), oppure min(N, rwnd). */
@@ -283,7 +487,7 @@ export class TcpSender implements SenderProtocol {
     }
     // la sonda precedente non ha aperto la finestra: si ripete
     this.probeRefused = false;
-    this.ctx.trace('sender.persistProbe', { seq: byteSeq(this.una), abs: this.una });
+    this.ctx.trace('sender.persistProbe', { seq: this.seq(this.una), abs: this.una });
     this.transmit(this.una, true, true);
     this.ctx.startTimer(PERSIST, this.persistInterval, this.una, 'persist');
   }
@@ -364,8 +568,11 @@ export class TcpSender implements SenderProtocol {
       this.transmit(this.una, true);
     } else this.retransmitHole();
     // il timer riparte a ogni ACK nuovo, anche parziale (la variante "Slow-but-Steady")
-    if (this.una === this.nxt) this.ctx.stopTimer(TIMER);
-    else this.ctx.startTimer(TIMER, this.rto(), this.una);
+    if (this.una < this.nxt) this.ctx.startTimer(TIMER, this.rto(), this.una);
+    // F9: riscontrati tutti i dati, resta da sorvegliare il FIN
+    else if (this.finColumn !== undefined && !this.finAcked)
+      this.ctx.startTimer(TIMER, this.rto(), this.finColumn);
+    else this.ctx.stopTimer(TIMER);
   }
 
   /**
@@ -388,7 +595,7 @@ export class TcpSender implements SenderProtocol {
    */
   private readSack(blocks: Frame['sack']): void {
     if (!this.sackOn || !blocks) return;
-    const una = byteSeq(this.una);
+    const una = this.seq(this.una);
     for (const [start, end] of blocks) {
       const a = distance(una, start);
       const b = distance(una, end);
@@ -409,7 +616,7 @@ export class TcpSender implements SenderProtocol {
     for (let a = this.una; a < end; a++) {
       if (this.sacked.has(a) || this.holesSent.has(a)) continue;
       this.holesSent.add(a);
-      this.ctx.trace('sender.sackRetransmit', { seq: byteSeq(a), abs: a });
+      this.ctx.trace('sender.sackRetransmit', { seq: this.seq(a), abs: a });
       this.transmit(a, true);
       return;
     }
@@ -449,7 +656,11 @@ export class TcpSender implements SenderProtocol {
         return;
       }
     }
-    const r = this.ctx.now() - (this.sentAt.get(last) ?? this.ctx.now());
+    this.addSample(this.ctx.now() - (this.sentAt.get(last) ?? this.ctx.now()), last);
+  }
+
+  /** Aggiorna SRTT e RTTVAR con la misura `r` (RFC 6298): prima RTTVAR, con la SRTT vecchia. */
+  private addSample(r: number, abs: number): void {
     if (this.srtt === undefined || this.rttvar === undefined) {
       this.srtt = r;
       this.rttvar = r / 2;
@@ -459,7 +670,7 @@ export class TcpSender implements SenderProtocol {
       this.srtt = 0.875 * this.srtt + 0.125 * r;
     }
     this.ctx.trace('sender.rttSample', {
-      abs: last,
+      abs,
       rtt: r,
       srtt: this.srtt,
       rttvar: this.rttvar,
@@ -468,7 +679,7 @@ export class TcpSender implements SenderProtocol {
   }
 
   private transmit(abs: number, retransmission: boolean, probe = false): void {
-    const seq = byteSeq(abs);
+    const seq = this.seq(abs);
     this.ctx.send(
       {
         kind: 'data',
@@ -476,6 +687,8 @@ export class TcpSender implements SenderProtocol {
         payload: this.payloads.get(abs),
         retransmission,
         ...(probe ? { probe } : {}),
+        // F9: con la connessione ogni segmento dopo il SYN riscontra il SYN del server
+        ...(this.isn === undefined ? {} : { ack: this.peerNext }),
       },
       abs,
     );
@@ -497,6 +710,12 @@ export class TcpSender implements SenderProtocol {
  *
  * F8: con SACK ogni ACK elenca fino a 3 blocchi contigui di segmenti fuori ordine, per primo quello
  * del segmento arrivato più di recente (RFC 2018); niente blocchi se non ci sono buchi.
+ *
+ * F9: con la connessione il receiver è il server. Dal LISTEN risponde al SYN con il SYN-ACK,
+ * ritrasmesso dal suo timer con backoff; il primo segmento del client che lo riscontra (l'ACK puro
+ * o i dati) completa l'apertura. Il FIN si accetta quando tutti i dati prima di lui sono arrivati
+ * (uno fuori ordine si ricorda): ACK subito, poi il FIN del server quando l'applicazione ha letto
+ * tutto, ritrasmesso finché arriva l'ultimo ACK (o un RST).
  */
 export class TcpReceiver implements ReceiverProtocol {
   /** rcv_nxt come indice di segmento. */
@@ -513,14 +732,34 @@ export class TcpReceiver implements ReceiverProtocol {
   private arrivals = new Map<number, number>();
   private arrivalCount = 0;
 
+  /** F9: numero iniziale vero del server; undefined senza connessione (sempre ESTABLISHED). */
+  private readonly isn: number | undefined;
+  private state: TcpState;
+  private readonly first: number;
+  /** F9: colonna (indice) del FIN del client, appena se ne conosce la posizione. */
+  private finAt: number | undefined;
+  /** F9: il FIN è stato accettato (tutti i dati prima di lui ricevuti): rcv_nxt lo comprende. */
+  private finReceived = false;
+  /** F9: intervallo del timer del server (SYN-ACK, FIN), raddoppiato a ogni scadenza. */
+  private interval = 0;
+
   constructor(
     private readonly ctx: EndpointContext,
     private readonly cfg: ProtocolConfig,
-  ) {}
+  ) {
+    this.isn = cfg.connection?.isn.receiver;
+    this.state = this.isn === undefined ? 'ESTABLISHED' : 'LISTEN';
+    this.first = this.isn === undefined ? 0 : 1;
+  }
 
   onFrame(frame: Frame): void {
+    if (this.isn !== undefined && this.onConnFrame(frame)) return;
     if (frame.kind !== 'data') return;
-    const off = distance(byteSeq(this.next), frame.seq);
+    if (frame.fin) {
+      this.onFin(frame);
+      return;
+    }
+    const off = distance(this.seq(this.next), frame.seq);
     let column = this.next;
     let full = false;
     if (off % MSS !== 0) {
@@ -531,7 +770,7 @@ export class TcpReceiver implements ReceiverProtocol {
       // F8: anche un duplicato rende recente il suo blocco (RFC 2018)
       if (abs > this.next) this.arrivals.set(abs, ++this.arrivalCount);
       if (this.buffer.has(abs)) {
-        this.ctx.trace('receiver.tcpDuplicate', { seq: frame.seq, abs, ack: byteSeq(this.next) });
+        this.ctx.trace('receiver.tcpDuplicate', { seq: frame.seq, abs, ack: this.ackNumber() });
       } else {
         this.buffer.set(abs, frame.payload ?? -1);
         this.ctx.trace(abs === this.next ? 'receiver.accept' : 'receiver.buffer', {
@@ -546,7 +785,7 @@ export class TcpReceiver implements ReceiverProtocol {
       this.ctx.trace('receiver.tcpDuplicate', {
         seq: frame.seq,
         abs: column,
-        ack: byteSeq(this.next),
+        ack: this.ackNumber(),
       });
     } else if (off >= 0 && this.rwnd() === 0) {
       // buffer pieno (per esempio la sonda del persist timer): scartato, si annuncia rwnd = 0
@@ -556,7 +795,22 @@ export class TcpReceiver implements ReceiverProtocol {
     } else {
       this.ctx.trace('receiver.outOfWindow', { seq: frame.seq });
     }
-    const ack = byteSeq(this.next);
+    this.reply(column, full);
+    this.maybeClose();
+  }
+
+  onTimeout(id: string): void {
+    if (id !== SERVER_TIMER) return;
+    this.interval = Math.min(2 * this.interval, RTO_MAX);
+    if (this.state === 'SYN_RCVD') this.sendSynAck(true);
+    else if (this.state === 'LAST_ACK') this.sendFin(true);
+    else return;
+    this.ctx.startTimer(SERVER_TIMER, this.interval, this.serverColumn());
+  }
+
+  /** ACK cumulativo di rcv_nxt con la finestra libera (e i blocchi SACK), duplicato se uguale. */
+  private reply(column: number, full: boolean): void {
+    const ack = this.ackNumber();
     const window = this.rwnd();
     const sack = this.sack();
     this.ctx.trace('receiver.sendAck', { ack, rwnd: window, ...sack });
@@ -573,12 +827,150 @@ export class TcpReceiver implements ReceiverProtocol {
     this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup, ...sack }, column);
   }
 
+  /** rcv_nxt in byte; dopo il FIN, un numero in più (il FIN consuma un numero). */
+  private ackNumber(): number {
+    return toSeq(this.seq(this.next) + (this.finReceived ? 1 : 0), TCP_SEQ_BITS);
+  }
+
+  private seq(abs: number): number {
+    return byteSeq(abs, this.first);
+  }
+
+  /**
+   * F9: SYN, ACK puri e RST del client, e il completamento dell'apertura. Restituisce true se il
+   * segmento è stato gestito qui; i dati e i FIN proseguono.
+   */
+  private onConnFrame(frame: Frame): boolean {
+    if (this.state === 'CLOSED') return true;
+    if (frame.rst) {
+      this.ctx.stopTimer(SERVER_TIMER);
+      this.state = 'CLOSED';
+      this.ctx.trace('receiver.reset', { state: 'CLOSED' });
+      return true;
+    }
+    if (frame.syn) {
+      if (this.state === 'LISTEN') {
+        this.state = 'SYN_RCVD';
+        this.ctx.trace('receiver.syn', { seq: 0, isn: frame.isn, state: 'SYN_RCVD' });
+        this.interval = this.cfg.timeout;
+        this.sendSynAck(false);
+        this.ctx.startTimer(SERVER_TIMER, this.interval, SYN_COLUMN);
+      } else if (this.state === 'SYN_RCVD') {
+        // SYN ritrasmesso: il SYN-ACK si è perso o è in ritardo. Lo ritrasmette il timer del
+        // server, che con lo stesso RTO iniziale scade proprio quando arriva questo SYN: una
+        // risposta in più farebbe partire due SYN-ACK
+        this.ctx.trace('receiver.synDuplicate', { seq: 0 });
+      }
+      return true;
+    }
+    if (this.state === 'LISTEN') return true;
+    if (this.state === 'SYN_RCVD') {
+      // il primo segmento che riscontra il SYN-ACK completa l'apertura: l'ACK puro o i dati
+      if ((frame.kind === 'ack' ? frame.seq : frame.ack) !== 1) return true;
+      this.ctx.stopTimer(SERVER_TIMER);
+      this.state = 'ESTABLISHED';
+      this.ctx.trace('receiver.established', { ack: 1, state: 'ESTABLISHED' });
+      return frame.kind === 'ack';
+    }
+    if (frame.kind !== 'ack') return false;
+    if (this.state === 'LAST_ACK' && frame.seq === 2) {
+      this.ctx.stopTimer(SERVER_TIMER);
+      this.state = 'CLOSED';
+      this.ctx.trace('receiver.closed', { state: 'CLOSED' });
+    }
+    return true;
+  }
+
+  /**
+   * F9: il FIN del client. Si accetta se tutti i dati prima di lui sono arrivati; altrimenti se ne
+   * ricorda la posizione e si risponde con l'ACK (duplicato) del primo byte mancante.
+   */
+  private onFin(frame: Frame): void {
+    const off = distance(this.seq(this.next), frame.seq);
+    let column = this.next;
+    if (this.finReceived) {
+      column = this.finAt!;
+      this.ctx.trace('receiver.finDuplicate', { seq: frame.seq, ack: this.ackNumber() });
+    } else if (off === 0) {
+      this.finAt = this.next;
+      this.receiveFin();
+    } else if (off > 0 && off % MSS === 0) {
+      this.finAt = this.next + off / MSS;
+      column = this.finAt;
+      this.ctx.trace('receiver.finOutOfOrder', { seq: frame.seq, ack: this.ackNumber() });
+    } else {
+      this.ctx.trace('receiver.outOfWindow', { seq: frame.seq });
+    }
+    this.reply(column, false);
+    this.maybeClose();
+  }
+
+  private receiveFin(): void {
+    this.finReceived = true;
+    this.state = 'CLOSE_WAIT';
+    this.ctx.trace('receiver.fin', { seq: this.seq(this.next), state: 'CLOSE_WAIT' });
+  }
+
+  /** F9: l'applicazione ha letto tutto dopo il FIN del client: il server chiude (il suo FIN). */
+  private maybeClose(): void {
+    if (this.state !== 'CLOSE_WAIT' || this.readPtr < this.next) return;
+    this.state = 'LAST_ACK';
+    this.interval = this.cfg.timeout;
+    this.sendFin(false);
+    this.ctx.startTimer(SERVER_TIMER, this.interval, this.serverColumn());
+  }
+
+  /** Colonna dei segmenti del server: quella del SYN o, in chiusura, quella del FIN. */
+  private serverColumn(): number {
+    return this.state === 'SYN_RCVD' ? SYN_COLUMN : (this.finAt ?? this.next);
+  }
+
+  private sendSynAck(retransmission: boolean): void {
+    const isn = this.isn!;
+    this.ctx.send(
+      {
+        kind: 'ack',
+        seq: 1,
+        syn: true,
+        ownSeq: 0,
+        isn,
+        window: this.rwnd() * MSS,
+        ...(retransmission ? { retransmission } : {}),
+      },
+      SYN_COLUMN,
+    );
+    this.ctx.trace(retransmission ? 'receiver.synAckRetransmit' : 'receiver.sendAck', {
+      ack: 1,
+      isn,
+      rwnd: this.rwnd(),
+    });
+  }
+
+  private sendFin(retransmission: boolean): void {
+    const ack = this.ackNumber();
+    this.ctx.send(
+      {
+        kind: 'ack',
+        seq: ack,
+        fin: true,
+        ownSeq: 1,
+        window: this.rwnd() * MSS,
+        ...(retransmission ? { retransmission } : {}),
+      },
+      this.serverColumn(),
+    );
+    this.ctx.trace(retransmission ? 'receiver.finRetransmit' : 'receiver.close', {
+      ack,
+      ...(retransmission ? {} : { state: 'LAST_ACK' as const }),
+    });
+  }
+
   read(): boolean {
     if (this.readPtr >= this.next) return false;
     this.deliverUpTo(this.readPtr + 1);
     // la finestra era chiusa: si avvisa il sender che si è riaperta (aggiornamento della finestra)
     if (this.lastWindow === 0 && this.rwnd() > 0) {
-      const ack = byteSeq(this.next);
+      const ack = this.ackNumber();
       const window = this.rwnd();
       this.lastWindow = window;
       this.ctx.trace('receiver.windowUpdate', { ack, rwnd: window });
@@ -587,6 +979,7 @@ export class TcpReceiver implements ReceiverProtocol {
         Math.max(0, this.next - 1),
       );
     }
+    this.maybeClose();
     return true;
   }
 
@@ -598,6 +991,7 @@ export class TcpReceiver implements ReceiverProtocol {
       buffered: new Set(outOfOrder),
       read: this.readPtr,
       rwnd: this.rwnd(),
+      ...(this.isn === undefined ? {} : { conn: { state: this.state, isn: this.isn } }),
     };
   }
 
@@ -620,7 +1014,7 @@ export class TcpReceiver implements ReceiverProtocol {
       sack: blocks
         .sort((a, b) => b.recent - a.recent)
         .slice(0, SACK_MAX_BLOCKS)
-        .map((b) => [byteSeq(b.start), byteSeq(b.end)] as const),
+        .map((b) => [this.seq(b.start), this.seq(b.end)] as const),
     };
   }
 
@@ -633,6 +1027,8 @@ export class TcpReceiver implements ReceiverProtocol {
   private advance(): void {
     const from = this.next;
     while (this.buffer.has(this.next)) this.arrivals.delete(this.next++);
+    // F9: il FIN arrivato fuori ordine si accetta quando i dati prima di lui sono tutti arrivati
+    if (this.finAt === this.next && !this.finReceived && this.next > from) this.receiveFin();
     // con la lettura lenta i segmenti restano nel buffer: la consegna avviene quando si leggono
     if (this.next === from || this.cfg.readRate !== undefined) return;
     this.deliverUpTo(this.next);
