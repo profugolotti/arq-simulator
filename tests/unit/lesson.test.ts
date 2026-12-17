@@ -322,6 +322,27 @@ const PHENOMENA: Record<string, Check[]> = {
       return dup.t;
     },
   ],
+  'tcp-ack-ritardato': [
+    // l'ACK 100 parte allo scadere dell'attesa, senza che il sender mandi altro prima
+    (log, at) => {
+      const tmo = first(trace(log, 'receiver.delayedAckTimeout'), at);
+      const ack = first(acks(log), at);
+      const data = first(
+        sent(log).filter((e) => e.flight.frame.kind === 'data'),
+        at,
+      );
+      if (tmo?.params.ack !== 100 || ack?.t !== tmo.t || ack.flight.frame.seq !== 100)
+        return undefined;
+      return data && data.t < tmo.t ? undefined : tmo.t;
+    },
+    // da cwnd = 6 (inizio della congestion avoidance) a cwnd = 7 servono più di 8 s
+    (log, at) => {
+      const ca = [...trace(log, 'sender.congestionAvoidance')].reverse().find((e) => e.t < at);
+      const seven = log.find((e) => e.type === 'flow' && e.t > at && (e.flow.cwnd ?? 0) >= 7);
+      if (ca?.params.cwnd !== 6 || !seven) return undefined;
+      return seven.t - ca.t > 8000 ? seven.t : undefined;
+    },
+  ],
 };
 
 const withQuestions = EXAMPLES.filter((e) => e.questions?.length);

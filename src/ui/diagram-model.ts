@@ -55,13 +55,16 @@ export interface DiagramTimer {
   /** F9: timer del server (SYN-ACK e FIN); assente = del sender. */
   side?: 'receiver';
   /** Persist timer e TIME_WAIT (F9); assente = timer di ritrasmissione. */
-  kind?: 'persist' | 'timeWait';
+  kind?: 'persist' | 'timeWait' | 'delayedAck';
   /**
    * Fine: fermato da un ACK, scaduto, o sostituito da un nuovo avvio con lo stesso id.
    * 'persist': scadenza del persist timer di TCP (non è un timeout di ritrasmissione);
    * 'timeWait': fine del TIME_WAIT del client (F9).
    */
-  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' | 'persist' | 'timeWait' };
+  end?: {
+    t: Time;
+    reason: 'stopped' | 'timeout' | 'restarted' | 'persist' | 'timeWait' | 'delayedAck';
+  };
 }
 
 export interface DiagramNote {

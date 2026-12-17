@@ -145,6 +145,36 @@ sempre. Senza l'opzione i link e i file di riferimento restano identici.
   blocchi (`sackBlocks`) sono nel registro e nel suggerimento del diagramma, non nell'etichetta,
   che sarebbe tagliata. Le intestazioni degli SVG esportati scrivono "NewReno + SACK".
 
+## TCP: connessione e ACK ritardato (F9)
+
+Opzione `connection` di `SimConfig` (casella "Connessione", chiavi del link `conn=1` e `seg=n`,
+i segmenti da inviare). La `Simulation` sceglie dal seme i numeri iniziali veri (ISN) e li passa
+in `ProtocolConfig.connection`; senza l'opzione nulla cambia (sempre ESTABLISHED, primo byte 0).
+
+- **Numeri relativi**, come Wireshark: SYN = 0, dati da 1, FIN = 1 + n·MSS. SYN e FIN consumano un
+  numero e hanno una colonna: il SYN la −1 (`SYN_COLUMN`), il FIN quella dopo l'ultimo segmento.
+  `ClientConnView` (snd_una, snd_nxt) e `ServerConnView` (rcv_nxt, assente in LISTEN) danno i
+  numeri già spostati: la UI non calcola nulla.
+- **Stati** (`TcpState`) del client e del server; le tracce che li cambiano portano
+  `params.state`, che registro e diagramma mostrano.
+- **Timer del receiver**: `EndpointContext.startTimer` vale anche per il server, i timer hanno
+  `side: 'receiver'` e la scadenza torna al receiver (`onTimeout`). Il timer del server
+  (`tcp-server`) ritrasmette SYN-ACK e FIN con backoff; `timeWait` (2·MSL = 4 × l'RTO iniziale) e
+  `delayedAck` non contano fra i timeout.
+- **ACK ritardato** (`delayedAck`, casella "ACK ritardato", chiave `dack=1`, indipendente dalla
+  connessione): `ProtocolConfig.delayedAck.wait` = 2·L/R, fisso (con L/R = 0 non c'è attesa). Un
+  segmento nuovo, in ordine e senza fuori ordine nel buffer aspetta il secondo
+  (`receiver.delayAck`); il secondo, o la scadenza (`receiver.delayedAckTimeout`), fa partire un
+  ACK solo. Fuori ordine, buchi riempiti, duplicati, sonda, FIN hanno l'ACK subito; ogni segmento
+  che porta un riscontro (ACK, aggiornamento della finestra, FIN del server) annulla l'attesa. Il
+  sender non cambia: cwnd cresce di 1 per ACK, quindi più lentamente.
+- **Interfaccia**: `src/ui/connection.ts` (funzioni pure) dà colonne, testi e stati delle caselle
+  SYN e FIN; SYN, FIN e RST sono pastiglie del colore di chi le manda (`controlLabel`), il timer del
+  server sta sopra le caselle del receiver, una colonna a destra; quello dell'ACK ritardato è più
+  piccolo. Nel diagramma SYN, FIN e RST sono linee con la freccia, gli stati sono nelle colonne
+  delle finestre, l'attesa dell'ACK ritardato non si disegna. Contatori: regola A (vedi la
+  roadmap, F9 passo 2).
+
 ## Canale
 
 - Ogni direzione è un collegamento FIFO: un frame inizia a trasmettere quando il precedente è
@@ -257,6 +287,9 @@ ricava frame, timer, note del receiver e posizioni delle finestre.
   cambia, non a ogni duplicato).
   Le etichette le scrivono in numeri di sequenza (modulo 2^k), come le vede il protocollo; con
   TCP in byte (finestra del sender [primo…ultimo segmento], receiver "atteso rcv_nxt").
+
+Fra gli assi resta l'85% dello spazio (`SPAN_CUT`): il resto va alle etichette dei frame e a
+quelle delle finestre e degli stati, scritte un po' più piccole (`WIN_FONT`).
 
 Le etichette a destra del receiver si troncano con "…" prima della colonna delle finestre
 (`ellipsize`); il testo intero sta nel suggerimento. I suggerimenti usano il riquadro delle

@@ -301,8 +301,8 @@ test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page 
     'aria-selected',
     'true',
   );
-  // una figura per scheda, due per TCP
-  await expect(dialog.locator('svg[role="img"]')).toHaveCount(5);
+  // una figura per scheda, tre per TCP
+  await expect(dialog.locator('svg[role="img"]')).toHaveCount(6);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
@@ -820,6 +820,56 @@ test('TCP 13: il registro chiama per nome SYN e FIN e il diagramma mostra stati 
   await page.locator('#dg-to-start').click();
   await expect(dg).toContainText('SYN_SENT');
   await expect(dg).toContainText('SYN 0 ACK 1');
+});
+
+test('ACK ritardato: la casella mette dack=1, il receiver aspetta col timer piccolo; guida e legenda', async ({
+  page,
+}) => {
+  await page.goto('/#p=tcp&n=4&ld=0&la=0&s=1');
+  const dack = page.getByRole('checkbox', { name: 'ACK ritardato' });
+  await expect(dack).not.toBeChecked();
+  await dack.check();
+  await expect(page).toHaveURL(/dack=1/);
+  // passo dopo passo, finché arriva il primo segmento: il receiver non risponde e avvia
+  // l'attesa (timer piccolo)
+  const wait = page.locator('.timer-dack');
+  for (let i = 0; i < 12 && (await wait.count()) === 0; i++) await page.locator('#step').click();
+  await expect(wait).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Registro eventi' }).click();
+  await expect(page.locator('#log')).toContainText('ACK ritardato, aspetta il prossimo');
+  // legenda: il timer dell'ACK ritardato; la guida si apre sulla scheda della connessione
+  await page.getByRole('button', { name: 'Apri la legenda' }).click();
+  const legend = page.getByRole('dialog', { name: 'Legenda' });
+  await expect(legend).toContainText('Attesa dell’ACK ritardato');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  const help = page.getByRole('dialog', { name: 'Le tecniche ARQ' });
+  await expect(help.getByRole('tab', { name: 'TCP: connessione' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(help.getByRole('tabpanel')).toContainText('TIME_WAIT');
+  expect((await new AxeBuilder({ page }).include('#protocol-help').analyze()).violations).toEqual(
+    [],
+  );
+  // "Prova tu": TCP 14 apre l'esempio, con la casella spuntata
+  await help.getByRole('button', { name: /Guarda l’esempio: TCP 14 · ACK ritardato/ }).click();
+  await expect(page.locator('#example-note')).toContainText('TCP 14 · ACK ritardato');
+  await expect(dack).toBeChecked();
+  await dack.uncheck();
+  await expect(page).not.toHaveURL(/dack=/);
+});
+
+test('connessione: la legenda ha caselle SYN e FIN, pastiglie e timer della connessione', async ({
+  page,
+}) => {
+  await page.goto('/#p=tcp&n=4&conn=1&seg=4');
+  await page.getByRole('button', { name: 'Apri la legenda' }).click();
+  const legend = page.getByRole('dialog', { name: 'Legenda' });
+  for (const text of ['SYN e FIN: caselle', 'SYN-ACK e FIN del server', 'TIME_WAIT del client'])
+    await expect(legend).toContainText(text);
+  await expect(legend).not.toContainText('ACK ritardato');
+  expect((await new AxeBuilder({ page }).include('#legend').analyze()).violations).toEqual([]);
 });
 
 test('modalità lezione: il link con dom=1 apre ogni esempio con le domande e si ferma sulla prima', async ({

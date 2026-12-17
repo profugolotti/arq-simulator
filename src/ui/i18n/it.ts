@@ -288,6 +288,9 @@ export const it = {
   'stats.timeouts.tip.conn':
     'Scadenze dei timer di ritrasmissione, del client e del server (SYN-ACK e FIN). La fine del TIME_WAIT non conta.',
   'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer pieno, scartato',
+  'trace.receiver.delayAck':
+    'segmento seq {seq} in ordine: ACK ritardato, aspetta il prossimo (al più 2·L/R)',
+  'trace.receiver.delayedAckTimeout': 'nessun altro segmento in 2·L/R: invia ACK {ack}',
   'trace.receiver.windowUpdate': 'l’applicazione ha letto: invia ACK {ack} con finestra {win} byte',
   'event.lost': '{frame} perso',
   'event.overflow': '{frame} scartato: coda del collo di bottiglia piena',
@@ -783,6 +786,31 @@ export const it = {
     'Con Wr = 1 un frame perso fa ripartire anche i successivi; portando Wr a Ws riparte solo quello perso.',
   'ph.tab.tcp': 'TCP affidabile',
   'ph.tab.tcpcc': 'TCP: flusso e congestione',
+  'ph.tab.tcpconn': 'TCP: connessione',
+  'ph.open.title': 'Apertura',
+  'ph.close.title': 'Chiusura e TIME_WAIT',
+  'ph.dack.title': 'ACK ritardato',
+  'ph.tcpconn.idea':
+    'Finora sender e receiver erano già pronti a parlarsi. In TCP invece il client (qui il sender) apre una connessione con il server prima di inviare i dati e la chiude alla fine: le due stazioni si accordano sui numeri di partenza e ciascuna sa quando l’altra ha finito. SYN e FIN sono segmenti di sola intestazione, ma consumano un numero di sequenza, come un byte: per questo vengono riscontrati e, se si perdono, ritrasmessi. Ogni stazione attraversa una serie di stati, scritti a lato.',
+  'ph.tcpconn.figLabel':
+    'Diagramma spazio-tempo della connessione TCP: apertura con SYN, SYN-ACK e ACK, un segmento di dati, chiusura con FIN e ACK in ciascuna direzione, TIME_WAIT del client; stati del client a sinistra e del server a destra',
+  'ph.tcpconn.fig':
+    'Apertura in tre segmenti, un segmento di dati (byte 1…100), chiusura in quattro. Il server chiude appena la sua applicazione ha letto tutto, quindi il suo FIN parte poco dopo l’ACK 102. Qui a\u00A0=\u00A02.',
+  'ph.tcpconn.open':
+    'Il client manda un SYN con il suo numero iniziale e passa in SYN_SENT. Il server, in ascolto (LISTEN), risponde con un SYN-ACK: il suo SYN più il riscontro di quello del client, e passa in SYN_RCVD. Il client riceve il SYN-ACK, risponde con un ACK ed è ESTABLISHED: i dati possono partire subito. Il server diventa ESTABLISHED quando arriva l’ACK, o il primo segmento di dati, che porta anch’esso il riscontro. Se il SYN si perde, se ne accorge solo il timer del client; se si perde il SYN-ACK, il timer del server lo ritrasmette.',
+  'ph.tcpconn.seq':
+    'Il numero iniziale (ISN) è scelto a caso, perché i segmenti di una vecchia connessione non si confondano con quelli nuovi. Il simulatore, come Wireshark, mostra numeri relativi: il SYN è 0, i dati partono da 1 e il FIN usa il numero dopo l’ultimo byte. L’ISN vero è nel registro e nel suggerimento di SENDER e RECEIVER.',
+  'ph.tcpconn.close':
+    'Finiti i dati, il client manda un FIN (FIN_WAIT_1). Il server lo riscontra (CLOSE_WAIT) e il client aspetta in FIN_WAIT_2: il server può ancora inviare. Quando la sua applicazione ha finito, il server manda il suo FIN (LAST_ACK) e chiude appena arriva l’ultimo ACK. Se un FIN si perde lo ritrasmette il timer di chi l’ha mandato. Se un segmento arriva a una stazione già chiusa, la risposta è un RST.',
+  'ph.tcpconn.timeWait':
+    'Dopo l’ultimo ACK il client resta in TIME_WAIT per 2·MSL (due volte la vita massima di un segmento in rete): se quell’ACK si perde, il FIN del server torna e il client può ripeterlo. Intanto i vecchi segmenti ancora in viaggio si esauriscono. Nei sistemi reali 2·MSL vale da 1 a 4 minuti; il simulatore usa quattro volte l’RTO iniziale.',
+  'ph.tcpconn.dack':
+    'Un receiver TCP di solito non riscontra ogni segmento: dopo un segmento in ordine aspetta il successivo e li riscontra insieme, ma al più per un tempo fissato (40–200 ms nei sistemi veri, al più 500 ms, RFC 1122; qui 2·L/R, perché il tempo è compresso). Gli ACK si dimezzano. Un segmento fuori ordine, quello che riempie un buco o un duplicato hanno invece l’ACK subito, così gli ACK duplicati e la fast retransmit non cambiano. Poiché cwnd cresce di 1 per ACK, con l’ACK ritardato cresce più lentamente: l’RFC 3465 propone di contare i byte riscontrati.',
+  'ph.tcpconn.try1':
+    'Apertura e chiusura senza perdite: stati, numeri relativi e TIME_WAIT nel diagramma.',
+  'ph.tcpconn.try2':
+    'Si perdono il SYN e l’ultimo ACK: il SYN riparte, il FIN del server torna e il TIME_WAIT riparte.',
+  'ph.tcpconn.try3': 'Lo slow start di TCP 7 con l’ACK ritardato: metà degli ACK e cwnd più lenta.',
   'ph.tcp.ackCovers': 'ACK {ack} cumulativo',
   'ph.tcp.try4':
     'Elimina un segmento con Ws = 6: arrivano tre ACK duplicati e il segmento riparte prima del timeout.',
@@ -846,6 +874,7 @@ export const it = {
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
   'params.cc.newreno': 'NewReno',
+  'params.cc.withDack': '{cc} + ACK ritardato',
   'params.cc.withSack': '{cc} + SACK',
   'params.cc.help':
     'Nessuno: niente cwnd, Ws = rwnd. Tahoe: a ogni perdita torna a 1. Reno: con 3 ACK duplicati si dimezza. NewReno: Reno con più perdite in una finestra.\ncwnd parte da 1 (oggi da 10, RFC 6928).',
@@ -856,6 +885,9 @@ export const it = {
   'params.segments': 'Segmenti da inviare',
   'params.segments.tip':
     'Quanti segmenti di dati invia il client prima di chiudere la connessione.',
+  'params.dack': 'ACK ritardato',
+  'params.dack.help':
+    'Il receiver riscontra un segmento in ordine ogni due: il primo aspetta il secondo, al più 2·L/R, poi parte l’ACK da solo. Fuori ordine, buchi riempiti e duplicati hanno l’ACK subito. Nei sistemi veri l’attesa è di 40–200 ms (al più 500 ms, RFC 1122), molte volte L/R. cwnd cresce di 1 per ACK: con metà degli ACK lo slow start è più lento.',
   'params.sack.help':
     'Con SACK ogni ACK elenca anche i blocchi di byte già ricevuti oltre il buco (fino a 3, RFC 2018): il sender ritrasmette un buco per ogni ACK duplicato, invece di uno per RTT.',
   'params.read': "Lettura dell'applicazione",
@@ -893,6 +925,14 @@ export const it = {
   'legend.r.unread': "Ricevuto in ordine, non ancora letto dall'applicazione",
   'legend.f.overflow': 'Scartato dalla coda piena del collo di bottiglia',
   'legend.f.probe': 'Sonda del persist timer (finestra a zero)',
+  'legend.s.synFin':
+    'SYN e FIN: caselle prima e dopo i dati, perché consumano un numero di sequenza come un byte',
+  'legend.f.ctlClient': 'SYN, FIN e RST del client: solo intestazione, il suo numero',
+  'legend.f.ctlServer': 'SYN-ACK e FIN del server: il suo numero e il riscontro (ACK)',
+  'legend.t.server':
+    'Timer del server: ritrasmette SYN-ACK e FIN; sta sopra le caselle del receiver',
+  'legend.t.timeWait': 'TIME_WAIT del client: 2·MSL, traccia a puntini (non è un timeout)',
+  'legend.t.dack': 'Attesa dell’ACK ritardato (2·L/R): timer piccolo sopra le caselle del receiver',
   'legend.t.persist': 'Persist timer: con rwnd 0, quando scade parte una sonda',
   'dg.timeWait': 'TIME_WAIT',
   'dg.timeWaitRestarted': 'TIME_WAIT ↻',
@@ -935,6 +975,28 @@ export const it = {
   'ex.tcp-time-wait.title': 'TCP 13 · SYN perso e ultimo ACK perso: il TIME_WAIT al lavoro',
   'ex.tcp-time-wait.text':
     'Novità: le perdite nell’apertura e nella chiusura, e a che cosa serve il TIME_WAIT.\nGià visto: TCP 12 (apertura e chiusura), TCP 2 (timeout e backoff).\nIl primo SYN viene eliminato: se ne accorge solo il timer del client, che allo scadere dell’RTO iniziale ritrasmette il SYN e raddoppia l’RTO. Per l’algoritmo di Karn la prima misura dell’RTT non viene dall’apertura (il SYN è stato ritrasmesso) ma dal primo segmento di dati. Alla chiusura si elimina l’ultimo ACK del client (ACK 2): il server, in LAST_ACK, non sa se il suo FIN è arrivato e allo scadere del suo timer lo ritrasmette. Il client è ancora in TIME_WAIT proprio per questo: risponde di nuovo con l’ACK 2 e fa ripartire i 2·MSL. Se fosse già chiuso, risponderebbe con un RST.',
+  'ex.tcp-ack-ritardato.title': 'TCP 14 · ACK ritardato: metà degli ACK, cwnd più lenta',
+  'ex.tcp-ack-ritardato.text':
+    'Novità: l’ACK ritardato (RFC 1122 e 5681): il receiver riscontra un segmento in ordine ogni due.\nParametro nuovo: la casella ACK ritardato.\nGià visto: TCP 7 (stessi parametri, un ACK per segmento), TCP 4 (ACK duplicati).\nIl primo segmento arriva da solo (cwnd = 1): il receiver aspetta un secondo segmento, al più 2·L/R (nella vista Finestre è il piccolo timer sopra le sue caselle), poi manda l’ACK. Dopo, con più segmenti in volo, un ACK copre due segmenti. Fuori ordine, invece, l’ACK parte subito: gli ACK duplicati e la fast retransmit restano come in TCP 7. Come nel libro di testo, il sender fa crescere cwnd di 1 per ogni ACK nuovo, non per ogni segmento riscontrato: con metà degli ACK lo slow start e la congestion avoidance sono più lenti. Guarda la vista Finestra di congestione e confronta con TCP 7: alla pausa ACK è circa la metà e la prima perdita arriva molto più tardi. Nei sistemi veri l’attesa è di 40–200 ms, molte volte L/R; qui è 2·L/R perché il tempo è compresso.',
+  'q.tcp-ack-ritardato.1':
+    'Il primo segmento (seq 0) è arrivato al receiver, che non ha ancora risposto. Che cosa succederà?',
+  'q.tcp-ack-ritardato.1.a1':
+    'Il receiver aspetta un secondo segmento finché arriva: il sender andrà in timeout.',
+  'q.tcp-ack-ritardato.1.a2':
+    'Il secondo segmento non arriva (cwnd = 1): dopo 2·L/R il receiver manda l’ACK 100 da solo.',
+  'q.tcp-ack-ritardato.1.a3':
+    'Il sender, non vedendo l’ACK, manda il secondo segmento per sbloccare il receiver.',
+  'q.tcp-ack-ritardato.1.why':
+    'L’ACK ritardato aspetta al più un tempo fissato (qui 2·L/R, nei sistemi veri 40–200 ms), poi parte comunque. Il sender non può mandare altro: con cwnd = 1 la finestra è piena finché non arriva l’ACK.',
+  'q.tcp-ack-ritardato.2':
+    'cwnd = 6 e il sender è in congestion avoidance: cwnd cresce di 1/cwnd a ogni ACK nuovo. In TCP 7 per passare da 6 a 7 servivano circa 5,4 s. E qui?',
+  'q.tcp-ack-ritardato.2.a1':
+    'Circa lo stesso tempo: in congestion avoidance l’ACK ritardato non conta.',
+  'q.tcp-ack-ritardato.2.a2':
+    'Circa il doppio: arriva un ACK ogni due segmenti e cwnd cresce per ACK, non per segmento.',
+  'q.tcp-ack-ritardato.2.a3': 'Metà del tempo: ogni ACK riscontra due segmenti.',
+  'q.tcp-ack-ritardato.2.why':
+    'cwnd cresce di 1/cwnd per ogni ACK nuovo, quanti che siano i segmenti che riscontra: con metà degli ACK servono circa due RTT invece di uno. Per questo l’RFC 3465 propone di contare i byte riscontrati invece degli ACK.',
   'q.tcp-connessione.1':
     'Il server ha ricevuto il SYN e ha risposto con il SYN-ACK («SYN 0 ACK 1»). Quando partirà il primo segmento di dati?',
   'q.tcp-connessione.1.a1': 'Subito: il client non aspetta il SYN-ACK.',

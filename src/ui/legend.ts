@@ -73,6 +73,18 @@ const dupAck = (seq: number, dupCount?: number) => {
   });
 };
 
+/** F9: SYN, FIN e RST in pastiglia verticale, del colore di chi li manda. */
+const vCtl = (label: string, kind: 'data' | 'ack') => {
+  const a = ackPill(label, false, undefined, true);
+  return swatch(a.w, a.h, (svg) => {
+    const g = shape(svg, `flight f-${kind} f-ctl vertical`, a.w, a.h, VACK.w / 2, '');
+    const t = g.querySelector('text')!;
+    t.setAttribute('y', String(a.h / 2));
+    t.setAttribute('transform', `rotate(-90 ${a.w / 2} ${a.h / 2})`);
+    t.append(label);
+  });
+};
+
 /** TCP: ACK verticale, testo ruotato (come nell'area di simulazione). */
 const vAck = (seq: number, dupCount?: number, sackText = '') => {
   const dup = dupCount !== undefined;
@@ -100,14 +112,15 @@ const vAck = (seq: number, dupCount?: number, sackText = '') => {
   });
 };
 
-const timer = (perFrame: boolean, persist = false) =>
+/** Timer: `extra` è la classe di persist timer, TIME_WAIT e ACK ritardato (F9). */
+const timer = (perFrame: boolean, extra: '' | 'persist' | 'timewait' | 'dack' = '') =>
   swatch(40, 40, (svg) => {
     const g = document.createElementNS(NS, 'g');
     g.setAttribute(
       'class',
-      `timer ${perFrame ? 'timer-frame' : 'timer-window'}${persist ? ' timer-persist' : ''}`,
+      `timer ${perFrame ? 'timer-frame' : 'timer-window'}${extra ? ` timer-${extra}` : ''}`,
     );
-    const r = perFrame ? 9 : 17;
+    const r = perFrame ? 9 : extra === 'dack' ? 12 : 17;
     g.setAttribute('transform', 'translate(20 20)');
     const track = document.createElementNS(NS, 'circle');
     track.setAttribute('r', String(r));
@@ -157,7 +170,15 @@ export function buildLegend(
   protocol: ProtocolId,
   copies = false,
   /** TCP F5b: lettura lenta, collo di bottiglia; SR F6: finestra del receiver < N (ACK "≤ n"). */
-  flow: { unread?: boolean; bottleneck?: boolean; cumulative?: boolean; sack?: boolean } = {},
+  flow: {
+    unread?: boolean;
+    bottleneck?: boolean;
+    cumulative?: boolean;
+    sack?: boolean;
+    /** F9: connessione (SYN, FIN, timer del server, TIME_WAIT) e ACK ritardato. */
+    conn?: boolean;
+    dack?: boolean;
+  } = {},
 ): HTMLElement[] {
   const sr = protocol === 'sr';
   // anche il receiver TCP conserva i segmenti fuori ordine
@@ -186,6 +207,9 @@ export function buildLegend(
         ? ([[slot('s-confirmed'), t('legend.s.sacked')]] as [SVGSVGElement, string][])
         : []),
       [slot('s-acked'), t('legend.s.acked')],
+      ...(tcp && flow.conn
+        ? ([[slot('s-sent', 'SYN'), t('legend.s.synFin')]] as [SVGSVGElement, string][])
+        : []),
     ]),
     section(t('legend.receiver'), receiverRows),
     section(t('legend.frames'), [
@@ -195,6 +219,12 @@ export function buildLegend(
             [vAck(300), t('legend.f.ack.tcp')],
             [vAck(300, 2), t('legend.f.dup.tcp')],
             ...(flow.sack ? [[vAck(300, 2, 'S500–700 +1'), t('legend.f.sack')]] : []),
+            ...(flow.conn
+              ? [
+                  [vCtl('SYN 0', 'data'), t('legend.f.ctlClient')],
+                  [vCtl('SYN 0 ACK 1', 'ack'), t('legend.f.ctlServer')],
+                ]
+              : []),
           ] as [SVGSVGElement, string][])
         : ([
             [ack(1), t('legend.f.ack')],
@@ -219,7 +249,16 @@ export function buildLegend(
     section(t('legend.timers'), [
       sr ? [timer(true), t('legend.t.frame')] : [timer(false), t('legend.t.window')],
       ...(tcp && flow.unread
-        ? [[timer(false, true), t('legend.t.persist')] as [SVGSVGElement, string]]
+        ? [[timer(false, 'persist'), t('legend.t.persist')] as [SVGSVGElement, string]]
+        : []),
+      ...(tcp && flow.conn
+        ? ([
+            [timer(false), t('legend.t.server')],
+            [timer(false, 'timewait'), t('legend.t.timeWait')],
+          ] as [SVGSVGElement, string][])
+        : []),
+      ...(tcp && flow.dack
+        ? [[timer(false, 'dack'), t('legend.t.dack')] as [SVGSVGElement, string]]
         : []),
       [windowFrame(), t('legend.w')],
     ]),

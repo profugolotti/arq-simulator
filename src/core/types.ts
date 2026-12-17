@@ -114,6 +114,8 @@ export type TraceCode =
   | 'receiver.tcpDuplicate'
   | 'receiver.full'
   | 'receiver.windowUpdate'
+  | 'receiver.delayAck'
+  | 'receiver.delayedAckTimeout'
   | 'receiver.sendAck'
   | 'receiver.syn'
   | 'receiver.synDuplicate'
@@ -222,6 +224,11 @@ export interface ProtocolConfig {
    * connessi, primo segmento al byte 0.
    */
   connection?: { isn: Record<Side, number> };
+  /**
+   * Solo TCP: ACK ritardato (F9, RFC 1122/5681). Il receiver riscontra un segmento in ordine ogni
+   * due, o dopo `wait` ms (2·L/R) se il secondo non arriva. Assente = un ACK per segmento.
+   */
+  delayedAck?: { wait: Time };
 }
 
 /** Ciò che un endpoint può fare: tutto passa dal motore, nessun accesso diretto al canale. */
@@ -241,7 +248,7 @@ export interface EndpointContext {
   trace(code: TraceCode, params?: TraceParams): void;
 }
 
-export type TimerKind = 'retransmit' | 'persist' | 'timeWait';
+export type TimerKind = 'retransmit' | 'persist' | 'timeWait' | 'delayedAck';
 
 /** TCP: stato del controllo di flusso e di congestione (segmenti). */
 export interface FlowView {

@@ -97,6 +97,8 @@ export function encodeState(s: UiState): string {
   if (c.congestion !== undefined && c.congestion !== 'none') q.set('cc', cc[c.congestion]);
   // F8: SACK, solo se attivo
   if (c.sack) q.set('sack', '1');
+  // F9: ACK ritardato, solo se attivo
+  if (c.delayedAck) q.set('dack', '1');
   // F9: connessione con apertura e chiusura, e quanti segmenti inviare (solo se attiva)
   if (c.connection) {
     q.set('conn', '1');
@@ -142,6 +144,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
   delete rest.readRate;
   delete rest.receiverWindow;
   delete rest.sack;
+  delete rest.delayedAck;
   delete rest.connection;
   delete rest.totalMessages;
   const connection = q.get('conn') === '1';
@@ -154,6 +157,7 @@ export function decodeState(hash: string, base: UiState = defaultUiState): UiSta
       ...(readRate !== undefined ? { readRate } : {}),
       ...(receiverWindow !== undefined ? { receiverWindow } : {}),
       ...(q.get('sack') === '1' ? { sack: true } : {}),
+      ...(q.get('dack') === '1' ? { delayedAck: true } : {}),
       ...(connection
         ? {
             connection: true,

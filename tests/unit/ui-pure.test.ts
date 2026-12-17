@@ -1,3 +1,4 @@
+import { initialTab } from '../../src/ui/protocol-help';
 import { describe, expect, it } from 'vitest';
 import { dictionaries, translate } from '../../src/ui/i18n';
 import { formatEvent, formatPercent } from '../../src/ui/format';
@@ -598,5 +599,14 @@ describe('connessione TCP (F9) nella vista e nel registro', () => {
         'it',
       )?.text,
     ).toBe('DATA seq 3 perso');
+  });
+});
+
+describe('guida dei protocolli: scheda aperta (F9)', () => {
+  it('TCP con la connessione o l’ACK ritardato apre "Connessione", prima di "flusso e congestione"', () => {
+    expect(initialTab({ current: 'tcp' })).toBe('tcp');
+    expect(initialTab({ current: 'tcp', variableWindow: true })).toBe('tcpcc');
+    expect(initialTab({ current: 'tcp', variableWindow: true, connection: true })).toBe('tcpconn');
+    expect(initialTab({ current: 'sr', connection: true })).toBe('sr');
   });
 });

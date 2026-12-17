@@ -50,6 +50,8 @@ const PERSIST = 'persist';
 const TIME_WAIT = 'timeWait';
 /** Timer di ritrasmissione del server (SYN-ACK, FIN). */
 const SERVER_TIMER = 'tcp-server';
+/** F9: timer dell'ACK ritardato, nel receiver. */
+const DACK_TIMER = 'tcp-dack';
 const M = modulus(TCP_SEQ_BITS);
 
 const computeRto = (srtt: number, rttvar: number): number => srtt + Math.max(CLOCK_G, 4 * rttvar);
@@ -754,6 +756,8 @@ export class TcpReceiver implements ReceiverProtocol {
   private finReceived = false;
   /** F9: intervallo del timer del server (SYN-ACK, FIN), raddoppiato a ogni scadenza. */
   private interval = 0;
+  /** F9: colonna del segmento in ordine che aspetta il suo ACK ritardato. */
+  private pendingAck: number | undefined;
 
   constructor(
     private readonly ctx: EndpointContext,
@@ -774,6 +778,8 @@ export class TcpReceiver implements ReceiverProtocol {
     const off = distance(this.seq(this.next), frame.seq);
     let column = this.next;
     let full = false;
+    // F9: solo un segmento nuovo, in ordine e senza buchi dietro può aspettare il suo ACK
+    let deferrable = false;
     if (off % MSS !== 0) {
       this.ctx.trace('receiver.outOfWindow', { seq: frame.seq });
     } else if (off >= 0 && off / MSS < this.rwnd()) {
@@ -784,6 +790,8 @@ export class TcpReceiver implements ReceiverProtocol {
       if (this.buffer.has(abs)) {
         this.ctx.trace('receiver.tcpDuplicate', { seq: frame.seq, abs, ack: this.ackNumber() });
       } else {
+        // chi riempie un buco (anche in parte) ha l'ACK subito (RFC 5681), e così la sonda
+        deferrable = abs === this.next && !this.hasOutOfOrder() && !frame.probe;
         this.buffer.set(abs, frame.payload ?? -1);
         this.ctx.trace(abs === this.next ? 'receiver.accept' : 'receiver.buffer', {
           seq: frame.seq,
@@ -807,11 +815,25 @@ export class TcpReceiver implements ReceiverProtocol {
     } else {
       this.ctx.trace('receiver.outOfWindow', { seq: frame.seq });
     }
-    this.reply(column, full);
+    const delay = this.cfg.delayedAck;
+    if (deferrable && delay && this.pendingAck === undefined) {
+      // F9: il primo di due segmenti in ordine aspetta il secondo, al più 2·L/R
+      this.pendingAck = column;
+      this.ctx.trace('receiver.delayAck', { seq: frame.seq, abs: column });
+      this.ctx.startTimer(DACK_TIMER, delay.wait, column, 'delayedAck');
+    } else this.reply(column, full);
     this.maybeClose();
   }
 
   onTimeout(id: string): void {
+    if (id === DACK_TIMER) {
+      const column = this.pendingAck;
+      if (column === undefined) return;
+      this.pendingAck = undefined;
+      this.ctx.trace('receiver.delayedAckTimeout', { ack: this.ackNumber() });
+      this.reply(column, false);
+      return;
+    }
     if (id !== SERVER_TIMER) return;
     this.interval = Math.min(2 * this.interval, RTO_MAX);
     if (this.state === 'SYN_RCVD') this.sendSynAck(true);
@@ -822,6 +844,7 @@ export class TcpReceiver implements ReceiverProtocol {
 
   /** ACK cumulativo di rcv_nxt con la finestra libera (e i blocchi SACK), duplicato se uguale. */
   private reply(column: number, full: boolean): void {
+    this.cancelDelayedAck();
     const ack = this.ackNumber();
     const window = this.rwnd();
     const sack = this.sack();
@@ -837,6 +860,19 @@ export class TcpReceiver implements ReceiverProtocol {
     this.lastWindow = window;
     const dup = this.repeats > 0 && { duplicate: true, dupCount: this.repeats };
     this.ctx.send({ kind: 'ack', seq: ack, window: window * MSS, ...dup, ...sack }, column);
+  }
+
+  /** F9: ogni segmento che porta il riscontro rende inutile l'ACK ritardato in attesa. */
+  private cancelDelayedAck(): void {
+    if (this.pendingAck === undefined) return;
+    this.pendingAck = undefined;
+    this.ctx.stopTimer(DACK_TIMER);
+  }
+
+  /** Ci sono segmenti fuori ordine nel buffer (oltre rcv_nxt)? */
+  private hasOutOfOrder(): boolean {
+    for (const a of this.buffer.keys()) if (a >= this.next) return true;
+    return false;
   }
 
   /** rcv_nxt in byte; dopo il FIN, un numero in più (il FIN consuma un numero). */
@@ -959,6 +995,7 @@ export class TcpReceiver implements ReceiverProtocol {
   }
 
   private sendFin(retransmission: boolean): void {
+    this.cancelDelayedAck();
     const ack = this.ackNumber();
     this.ctx.send(
       {
@@ -985,6 +1022,7 @@ export class TcpReceiver implements ReceiverProtocol {
       const ack = this.ackNumber();
       const window = this.rwnd();
       this.lastWindow = window;
+      this.cancelDelayedAck();
       this.ctx.trace('receiver.windowUpdate', { ack, rwnd: window });
       this.ctx.send(
         { kind: 'ack', seq: ack, window: window * MSS, windowUpdate: true, ...this.sack() },

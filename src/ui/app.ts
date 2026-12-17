@@ -120,8 +120,8 @@ const oneDecimal = (v: number, lang: Lang) =>
   });
 
 const isTcp = (c: SimConfig) => c.protocol === 'tcp';
-/** Caselle di TCP: SACK (F8) e connessione (F9). */
-const TOGGLES = ['sack', 'conn'] as const;
+/** Caselle di TCP: SACK (F8), ACK ritardato e connessione (F9). */
+const TOGGLES = ['sack', 'dack', 'conn'] as const;
 /** SR: finestra del receiver W_r se minore di N, altrimenti undefined (vale N). */
 const receiverWindowOf = (c: SimConfig): number | undefined => normalizeConfig(c).receiverWindow;
 /** Finestra del receiver Wr per SAW, GBN e SR: fissa a 1, scelta (SR) oppure uguale a Ws. */
@@ -180,6 +180,7 @@ function simConfigOf(c: SimConfig): SimConfig {
   if (!isTcp(cfg) || cfg.congestion === 'none') delete cfg.congestion;
   if (!isTcp(cfg) || cfg.readRate === undefined) delete cfg.readRate;
   if (!isTcp(cfg) || !cfg.sack) delete cfg.sack;
+  if (!isTcp(cfg) || !cfg.delayedAck) delete cfg.delayedAck;
   // F9: con la connessione i dati sono finiti (poi il client chiude); senza, sorgente infinita
   if (!isTcp(cfg) || !cfg.connection) {
     delete cfg.connection;
@@ -758,6 +759,7 @@ export class App {
     const cc = $<HTMLSelectElement>('param-cc');
     cc.value = c.congestion ?? 'none';
     $<HTMLInputElement>('param-sack').checked = !!c.sack;
+    $<HTMLInputElement>('param-dack').checked = !!c.delayedAck;
     $<HTMLInputElement>('param-conn').checked = !!c.connection;
     this.anchors.clear();
     this.lastFlight.clear();
@@ -1169,10 +1171,14 @@ export class App {
     });
   }
 
-  /** Controllo di congestione per le intestazioni degli SVG, con "+ SACK" se attivo (F8). */
+  /**
+   * Controllo di congestione per le intestazioni degli SVG, con "+ SACK" (F8) e "+ ACK ritardato"
+   * (F9) se attivi.
+   */
   private ccText(c: SimConfig): string {
-    const cc = this.t(`params.cc.${c.congestion ?? 'none'}`);
-    return c.sack ? this.t('params.cc.withSack', { cc }) : cc;
+    let cc = this.t(`params.cc.${c.congestion ?? 'none'}`);
+    if (c.sack) cc = this.t('params.cc.withSack', { cc });
+    return c.delayedAck ? this.t('params.cc.withDack', { cc }) : cc;
   }
 
   /** NewReno in uso: il grafico di cwnd spiega in legenda il segno dell'ACK parziale. */
@@ -1279,6 +1285,7 @@ export class App {
       isTcp(c) &&
       (c.congestion !== undefined ||
         c.sack === true ||
+        c.delayedAck === true ||
         c.channel.bottleneckBuffer !== undefined ||
         c.readRate !== undefined)
     ) {
@@ -1694,6 +1701,10 @@ export class App {
         if (on) c.sack = true;
         else delete c.sack;
       }),
+      this.buildToggle('dack', (c, on) => {
+        if (on) c.delayedAck = true;
+        else delete c.delayedAck;
+      }),
       this.buildToggle('conn', (c, on) => {
         if (on) {
           c.connection = true;
@@ -1803,8 +1814,8 @@ export class App {
   }
 
   /**
-   * Casella di TCP: "SACK" (F8, indipendente dal controllo di congestione) o "Connessione"
-   * (F9, apertura e chiusura). Fa ripartire.
+   * Casella di TCP: "SACK" (F8, indipendente dal controllo di congestione), "ACK ritardato" o
+   * "Connessione" (F9, apertura e chiusura). Fa ripartire.
    */
   private buildToggle(
     id: (typeof TOGGLES)[number],
@@ -2023,6 +2034,8 @@ export class App {
             isTcp(this.ui.config) && this.ui.config.channel.bottleneckBuffer !== undefined,
           cumulative: receiverWindowOf(this.ui.config) !== undefined,
           sack: isTcp(this.ui.config) && this.ui.config.sack === true,
+          conn: isTcp(this.ui.config) && this.ui.config.connection === true,
+          dack: isTcp(this.ui.config) && this.ui.config.delayedAck === true,
         },
       ),
     );
@@ -2061,6 +2074,7 @@ export class App {
         u: formatPercent(theoreticalUtilization(c.window, a), lang),
         // con cwnd o con la lettura lenta la finestra cambia: Ws / (1 + 2a) non vale
         variableWindow: hasCc(c) || (isTcp(c) && c.readRate !== undefined),
+        connection: isTcp(c) && (!!c.connection || !!c.delayedAck),
         onExample: (id) => {
           $<HTMLDialogElement>('protocol-help').close();
           this.loadExample(id);

@@ -57,6 +57,8 @@ export interface SimConfig {
    * quando l'applicazione ha consegnato tutti i `totalMessages` (senza, la connessione resta aperta).
    */
   connection?: boolean;
+  /** Solo TCP: ACK ritardato (F9); l'attesa è 2·L/R. Assente = un ACK per segmento. */
+  delayedAck?: boolean;
 }
 
 export interface TimerInfo {
@@ -64,8 +66,8 @@ export interface TimerInfo {
   start: Time;
   deadline: Time;
   column: number;
-  /** Solo per il persist timer e il TIME_WAIT di TCP; assente = timer di ritrasmissione. */
-  kind?: 'persist' | 'timeWait';
+  /** Persist timer, TIME_WAIT e ACK ritardato di TCP; assente = timer di ritrasmissione. */
+  kind?: 'persist' | 'timeWait' | 'delayedAck';
   /** Solo per i timer del receiver (TCP con la connessione); assente = del sender. */
   side?: 'receiver';
 }
@@ -104,7 +106,13 @@ export type SimEvent =
   | { type: 'frame-retimed'; t: Time; flight: Flight; factor?: number }
   | { type: 'timer-started'; t: Time; timer: TimerInfo }
   | { type: 'timer-stopped'; t: Time; id: string; side?: 'receiver' }
-  | { type: 'timeout'; t: Time; id: string; kind?: 'persist' | 'timeWait'; side?: 'receiver' }
+  | {
+      type: 'timeout';
+      t: Time;
+      id: string;
+      kind?: 'persist' | 'timeWait' | 'delayedAck';
+      side?: 'receiver';
+    }
   | { type: 'delivered'; t: Time; payload: number; expected: number; correct: boolean }
   | { type: 'trace'; t: Time; side: Side; code: TraceCode; params: TraceParams }
   /** TCP: è cambiato lo stato del controllo di flusso o di congestione del sender. */
@@ -268,6 +276,10 @@ export class Simulation {
         ? { receiverWindow: this.config.receiverWindow }
         : {}),
       ...(this.config.connection ? { connection: { isn: initialSequenceNumbers(rng) } } : {}),
+      // F9: l'attesa è 2·L/R; con frame "puntiformi" (L/R = 0) non c'è attesa: un ACK per segmento
+      ...(this.config.delayedAck && this.config.channel.transmissionTime > 0
+        ? { delayedAck: { wait: 2 * this.config.channel.transmissionTime } }
+        : {}),
     };
     this.channel = new Channel(
       this.scheduler,
@@ -623,7 +635,7 @@ export class Simulation {
         const info: TimerInfo = { id, start, deadline: start + duration, column, ...extra };
         const handle = this.scheduler.schedule(start + duration, () => {
           this.timers.delete(key);
-          // la scadenza del persist timer e del TIME_WAIT non è un timeout di ritrasmissione
+          // la scadenza di persist timer, TIME_WAIT e ACK ritardato non è un timeout di ritrasmissione
           if (retransmit) this.stats.timeouts++;
           this.emit({ type: 'timeout', t: this.now, id, ...extra });
           if (side === 'sender') this.sender.onTimeout(id);

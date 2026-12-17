@@ -601,6 +601,16 @@ input[type='checkbox'] {
   fill: var(--ink);
 }
 
+/* F9: attesa dell'ACK ritardato, timer piccolo e sottile */
+.timer-dack .track,
+.timer-dack .arc {
+  stroke-width: 3;
+}
+
+.timer-dack .timer-text {
+  font-size: 8px;
+}
+
 /* ---- statistiche e registro --------------------------------------------- */
 
 .stats {
@@ -1232,6 +1242,20 @@ input[type='checkbox'] {
 
 .dh-figure .dh-note {
   font-size: 12px;
+}
+
+/* F9: SYN, FIN e ACK del client nella figura della connessione; stati in corsivo */
+.dh-ctl {
+  fill: none;
+  stroke: var(--data-border);
+  stroke-width: 2;
+}
+
+.dh-figure .dh-state {
+  fill: var(--muted);
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 600;
 }
 
 /* Schede della spiegazione dei protocolli */

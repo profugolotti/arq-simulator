@@ -281,6 +281,19 @@ export const EXAMPLES: Example[] = [
       { at: 12_000, answers: 3, correct: 2 },
     ],
   },
+  {
+    id: 'tcp-ack-ritardato',
+    protocol: 'tcp',
+    hash: `p=tcp&n=10&a=2.5&cc=t&q=3&dack=1&${NO_LOSS}&vista=c`,
+    // TCP 7 con l'ACK ritardato: il primo ACK parte allo scadere dell'attesa (3,3 s); prima
+    // perdita a 22,8 s (in TCP 7 a 12,6 s), fast retransmit a 30,6 s; congestion avoidance da
+    // 46,8 s, cwnd = 7 solo a 56,4 s (in TCP 7 da 31,8 s a 37,2 s)
+    stopAt: 60_000,
+    questions: [
+      { at: 2_500, answers: 3, correct: 2 },
+      { at: 47_500, answers: 3, correct: 2 },
+    ],
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',
@@ -322,12 +335,13 @@ export const exampleById = (id: string | undefined): Example | undefined =>
 export const exampleTitle = (id: string) => `ex.${id}.title` as MessageKey;
 export const exampleText = (id: string) => `ex.${id}.text` as MessageKey;
 
-/** Schede della spiegazione delle tecniche: una per protocollo, due per TCP. */
-export type HelpTab = ProtocolId | 'tcpcc';
+/** Schede della spiegazione delle tecniche: una per protocollo, tre per TCP. */
+export type HelpTab = ProtocolId | 'tcpcc' | 'tcpconn';
 
 /**
  * Esempi dei "Prova tu" di ogni scheda, nell'ordine dei testi `ph.<scheda>.try1`, `try2`…
- * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–11.
+ * TCP: la prima scheda ha le tappe 1–5 del percorso, la seconda (flusso e congestione) le 6–11,
+ * la terza (connessione) le 12–14.
  */
 export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
   saw: ['saw-distanza', 'saw-frame-perso', 'saw-ack-perso'],
@@ -342,4 +356,5 @@ export const TRY_EXAMPLES: Record<HelpTab, readonly string[]> = {
     'tcp-newreno',
     'tcp-sack',
   ],
+  tcpconn: ['tcp-connessione', 'tcp-time-wait', 'tcp-ack-ritardato'],
 };

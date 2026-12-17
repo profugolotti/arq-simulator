@@ -290,6 +290,9 @@ export const en: Messages = {
   'stats.timeouts.tip.conn':
     'Expiries of the retransmission timers, of both the client and the server (SYN-ACK and FIN). The end of TIME_WAIT does not count.',
   'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer full, discarded',
+  'trace.receiver.delayAck':
+    'segment seq {seq} in order: delayed ACK, waits for the next one (at most 2·L/R)',
+  'trace.receiver.delayedAckTimeout': 'no other segment within 2·L/R: sends ACK {ack}',
   'trace.receiver.windowUpdate':
     'the application has read: sends ACK {ack} with window {win} bytes',
   'event.lost': '{frame} lost',
@@ -774,6 +777,32 @@ export const en: Messages = {
     'With Wr = 1 a lost frame makes the following ones go again too; with Wr = Ws only the lost one is resent.',
   'ph.tab.tcp': 'Reliable TCP',
   'ph.tab.tcpcc': 'TCP: flow and congestion',
+  'ph.tab.tcpconn': 'TCP: connection',
+  'ph.open.title': 'Opening',
+  'ph.close.title': 'Closing and TIME_WAIT',
+  'ph.dack.title': 'Delayed ACK',
+  'ph.tcpconn.idea':
+    'So far sender and receiver were already ready to talk. In TCP, instead, the client (the sender here) opens a connection with the server before sending data and closes it at the end: the two stations agree on their starting numbers and each knows when the other has finished. SYN and FIN are header-only segments, but they consume a sequence number, like a byte: that is why they are acknowledged and, if lost, retransmitted. Each station goes through a series of states, written at the side.',
+  'ph.tcpconn.figLabel':
+    'Space-time diagram of the TCP connection: opening with SYN, SYN-ACK and ACK, one data segment, closing with FIN and ACK in each direction, client TIME_WAIT; client states on the left and server states on the right',
+  'ph.tcpconn.fig':
+    'Three-segment opening, one data segment (bytes 1…100), four-segment closing. The server closes as soon as its application has read everything, so its FIN leaves shortly after ACK 102. Here a\u00A0=\u00A02.',
+  'ph.tcpconn.open':
+    'The client sends a SYN with its initial number and moves to SYN_SENT. The server, listening (LISTEN), replies with a SYN-ACK: its own SYN plus the acknowledgement of the client’s, and moves to SYN_RCVD. The client receives the SYN-ACK, replies with an ACK and is ESTABLISHED: data can leave at once. The server becomes ESTABLISHED when the ACK arrives, or the first data segment, which also carries the acknowledgement. If the SYN is lost, only the client’s timer notices; if the SYN-ACK is lost, the server’s timer retransmits it.',
+  'ph.tcpconn.seq':
+    'The initial number (ISN) is chosen at random, so that segments of an old connection are not mistaken for new ones. Like Wireshark, the simulator shows relative numbers: the SYN is 0, data start from 1 and the FIN uses the number after the last byte. The real ISN is in the log and in the SENDER and RECEIVER tooltips.',
+  'ph.tcpconn.close':
+    'When the data are over, the client sends a FIN (FIN_WAIT_1). The server acknowledges it (CLOSE_WAIT) and the client waits in FIN_WAIT_2: the server can still send. When its application has finished, the server sends its own FIN (LAST_ACK) and closes as soon as the last ACK arrives. If a FIN is lost, the timer of its sender retransmits it. If a segment reaches a station that is already closed, the answer is an RST.',
+  'ph.tcpconn.timeWait':
+    'After the last ACK the client stays in TIME_WAIT for 2·MSL (twice the maximum lifetime of a segment in the network): if that ACK is lost, the server’s FIN comes back and the client can repeat it. Meanwhile old segments still travelling die out. In real systems 2·MSL is 1 to 4 minutes; the simulator uses four times the initial RTO.',
+  'ph.tcpconn.dack':
+    'A TCP receiver usually does not acknowledge every segment: after an in-order segment it waits for the next and acknowledges both together, but only for a fixed time (40–200 ms in real systems, at most 500 ms, RFC 1122; 2·L/R here, because time is compressed). ACKs are halved. An out-of-order segment, one that fills a hole or a duplicate get the ACK at once instead, so duplicate ACKs and fast retransmit do not change. Since cwnd grows by 1 per ACK, with the delayed ACK it grows more slowly: RFC 3465 proposes counting acknowledged bytes.',
+  'ph.tcpconn.try1':
+    'Opening and closing without losses: states, relative numbers and TIME_WAIT in the diagram.',
+  'ph.tcpconn.try2':
+    'The SYN and the last ACK are lost: the SYN leaves again, the server’s FIN comes back and TIME_WAIT restarts.',
+  'ph.tcpconn.try3':
+    'The slow start of TCP 7 with the delayed ACK: half the ACKs and a slower cwnd.',
   'ph.tcp.ackCovers': 'cumulative ACK {ack}',
   'ph.tcp.try4':
     'Drop a segment with Ws = 6: three duplicate ACKs arrive and the segment is resent before the timeout.',
@@ -852,6 +881,7 @@ export const en: Messages = {
   'params.cc.tahoe': 'Tahoe',
   'params.cc.reno': 'Reno',
   'params.cc.newreno': 'NewReno',
+  'params.cc.withDack': '{cc} + delayed ACK',
   'params.cc.withSack': '{cc} + SACK',
   'params.cc.help':
     'None: no cwnd, Ws = rwnd. Tahoe: back to 1 at each loss. Reno: halved on 3 duplicate ACKs. NewReno: Reno for several losses per window.\ncwnd starts at 1 (today at 10, RFC 6928).',
@@ -861,6 +891,9 @@ export const en: Messages = {
     'The client opens the connection (SYN, SYN-ACK, ACK) and, once the segments are sent, closes it: FIN and ACK in each direction, then TIME_WAIT. Relative numbers as in Wireshark: SYN = 0, data from 1.',
   'params.segments': 'Segments to send',
   'params.segments.tip': 'How many data segments the client sends before closing the connection.',
+  'params.dack': 'Delayed ACK',
+  'params.dack.help':
+    'The receiver acknowledges one in-order segment out of two: the first waits for the second, at most 2·L/R, then the ACK leaves on its own. Out-of-order segments, filled holes and duplicates get the ACK at once. In real systems the wait is 40–200 ms (at most 500 ms, RFC 1122), many times L/R. cwnd grows by 1 per ACK: with half the ACKs slow start is slower.',
   'params.sack.help':
     'With SACK each ACK also lists the blocks of bytes already received past the hole (up to 3, RFC 2018): the sender retransmits one hole per duplicate ACK, instead of one per RTT.',
   'params.read': 'Application reading',
@@ -900,6 +933,14 @@ export const en: Messages = {
   'legend.r.unread': 'Received in order, not yet read by the application',
   'legend.f.overflow': 'Discarded by the full bottleneck queue',
   'legend.f.probe': 'Persist timer probe (zero window)',
+  'legend.s.synFin':
+    'SYN and FIN: slots before and after the data, because they consume a sequence number like a byte',
+  'legend.f.ctlClient': 'Client SYN, FIN and RST: header only, its own number',
+  'legend.f.ctlServer': 'Server SYN-ACK and FIN: its own number and the acknowledgement (ACK)',
+  'legend.t.server':
+    'Server timer: retransmits SYN-ACK and FIN; it sits above the receiver’s slots',
+  'legend.t.timeWait': 'Client TIME_WAIT: 2·MSL, dotted track (not a timeout)',
+  'legend.t.dack': 'Delayed ACK wait (2·L/R): small timer above the receiver’s slots',
   'legend.t.persist': 'Persist timer: with rwnd 0, a probe leaves when it expires',
   'dg.timeWait': 'TIME_WAIT',
   'dg.timeWaitRestarted': 'TIME_WAIT ↻',
@@ -942,6 +983,28 @@ export const en: Messages = {
   'ex.tcp-time-wait.title': 'TCP 13 · Lost SYN and lost last ACK: TIME_WAIT at work',
   'ex.tcp-time-wait.text':
     'New: losses while opening and closing, and what TIME_WAIT is for.\nAlready seen: TCP 12 (opening and closing), TCP 2 (timeout and backoff).\nThe first SYN is deleted: only the client’s timer notices, and when the initial RTO expires it retransmits the SYN and doubles the RTO. Because of Karn’s algorithm the first RTT sample does not come from the opening (the SYN was retransmitted) but from the first data segment. While closing, the client’s last ACK (ACK 2) is deleted: the server, in LAST_ACK, does not know whether its FIN arrived and retransmits it when its timer expires. The client is still in TIME_WAIT precisely for this: it replies again with ACK 2 and restarts the 2·MSL. Had it already closed, it would reply with an RST.',
+  'ex.tcp-ack-ritardato.title': 'TCP 14 · Delayed ACK: half the ACKs, slower cwnd',
+  'ex.tcp-ack-ritardato.text':
+    'New: the delayed ACK (RFC 1122 and 5681): the receiver acknowledges one in-order segment out of two.\nNew parameter: the Delayed ACK checkbox.\nAlready seen: TCP 7 (same parameters, one ACK per segment), TCP 4 (duplicate ACKs).\nThe first segment arrives alone (cwnd = 1): the receiver waits for a second segment, at most 2·L/R (in the Windows view, the small timer above its slots), then sends the ACK. Later, with more segments in flight, one ACK covers two segments. Out of order, instead, the ACK leaves at once: duplicate ACKs and fast retransmit stay as in TCP 7. As in the textbook, the sender grows cwnd by 1 for each new ACK, not for each acknowledged segment: with half the ACKs, slow start and congestion avoidance are slower. Look at the Congestion window view and compare with TCP 7: at the pause ACK is about half and the first loss comes much later. In real systems the wait is 40–200 ms, many times L/R; here it is 2·L/R because time is compressed.',
+  'q.tcp-ack-ritardato.1':
+    'The first segment (seq 0) reached the receiver, which has not replied yet. What will happen?',
+  'q.tcp-ack-ritardato.1.a1':
+    'The receiver waits for a second segment until it arrives: the sender will time out.',
+  'q.tcp-ack-ritardato.1.a2':
+    'The second segment does not come (cwnd = 1): after 2·L/R the receiver sends ACK 100 on its own.',
+  'q.tcp-ack-ritardato.1.a3':
+    'The sender, seeing no ACK, sends the second segment to unblock the receiver.',
+  'q.tcp-ack-ritardato.1.why':
+    'The delayed ACK waits at most a fixed time (2·L/R here, 40–200 ms in real systems), then leaves anyway. The sender cannot send anything else: with cwnd = 1 the window is full until the ACK arrives.',
+  'q.tcp-ack-ritardato.2':
+    'cwnd = 6 and the sender is in congestion avoidance: cwnd grows by 1/cwnd for each new ACK. In TCP 7 going from 6 to 7 took about 5.4 s. And here?',
+  'q.tcp-ack-ritardato.2.a1':
+    'About the same time: in congestion avoidance the delayed ACK does not matter.',
+  'q.tcp-ack-ritardato.2.a2':
+    'About twice as long: one ACK arrives every two segments and cwnd grows per ACK, not per segment.',
+  'q.tcp-ack-ritardato.2.a3': 'Half the time: each ACK acknowledges two segments.',
+  'q.tcp-ack-ritardato.2.why':
+    'cwnd grows by 1/cwnd for each new ACK, however many segments it acknowledges: with half the ACKs it takes about two RTTs instead of one. This is why RFC 3465 proposes counting acknowledged bytes instead of ACKs.',
   'q.tcp-connessione.1':
     'The server received the SYN and replied with the SYN-ACK («SYN 0 ACK 1»). When will the first data segment leave?',
   'q.tcp-connessione.1.a1': 'Right away: the client does not wait for the SYN-ACK.',

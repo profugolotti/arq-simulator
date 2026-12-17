@@ -27,10 +27,10 @@ describe('esempi pronti', () => {
     for (const id of Object.values(TRY_EXAMPLES).flat()) expect(ids).toContain(id);
   });
 
-  it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 11', () => {
-    // TCP 12–13 (F9) avranno la loro scheda "Connessione" nel passo 3
+  it('i "Prova tu" delle tre schede TCP seguono tutto il percorso, dalla tappa 1 alla 14', () => {
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp').map((e) => e.id);
-    expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp.slice(0, 11));
+    expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc, ...TRY_EXAMPLES.tcpconn]).toEqual(tcp);
+    expect(tcp).toHaveLength(14);
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
@@ -204,6 +204,7 @@ describe('esempi TCP', () => {
       'tcp-sack',
       'tcp-connessione',
       'tcp-time-wait',
+      'tcp-ack-ritardato',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
@@ -428,6 +429,20 @@ describe('esempi TCP', () => {
     expect(stats(sim)).toMatchObject({ timeouts: 2, retransmissions: 1, dropped: 2 });
     expect(traces(sim, 'sender.reset')).toEqual([]);
     expect(at(sim, 'sender.closed')[0]! - at(sim, 'sender.peerFinDuplicate')[0]!).toBe(16_000);
+  });
+
+  it('TCP 14: metà degli ACK di TCP 7, perdita più tardi, fast retransmit invariata', () => {
+    const dack = run('tcp-ack-ritardato');
+    const plain = run('tcp-slow-start');
+    const [d, p] = [stats(dack), stats(plain)];
+    expect(d.acksSent / p.acksSent).toBeGreaterThan(0.4);
+    expect(d.acksSent / p.acksSent).toBeLessThan(0.65);
+    expect(d.timeouts).toBe(0);
+    expect(traces(dack, 'sender.fastRetransmit')).toHaveLength(1);
+    const lost = (sim: Simulation) => events(sim, 'frame-lost')[0]!.t;
+    expect(lost(dack)).toBeGreaterThan(lost(plain) + 5000);
+    // il primo ACK è quello ritardato del segmento 0
+    expect(traces(dack, 'receiver.delayedAckTimeout')[0]?.params).toEqual({ ack: 100 });
   });
 
   it('finestra zero: l’aggiornamento si perde, la sonda del persist timer la riapre', () => {

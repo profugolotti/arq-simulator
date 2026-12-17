@@ -406,6 +406,8 @@ export class Stage {
       const perFrame = t.id.startsWith('sr:');
       const persist = t.kind === 'persist';
       const timeWait = t.kind === 'timeWait';
+      // F9: l'attesa dell'ACK ritardato è un timer piccolo, è breve (2·L/R)
+      const dack = t.kind === 'delayedAck';
       // il timer parte quando il frame è uscito: fino ad allora resta pieno
       const left = Math.max(0, Math.min(t.deadline - now, t.deadline - t.start));
       const frac = left / Math.max(1, t.deadline - t.start);
@@ -415,23 +417,25 @@ export class Stage {
           {
             class: perFrame
               ? 'timer timer-frame'
-              : `timer timer-window${persist ? ' timer-persist' : ''}${timeWait ? ' timer-timewait' : ''}`,
+              : `timer timer-window${persist ? ' timer-persist' : ''}${timeWait ? ' timer-timewait' : ''}${dack ? ' timer-dack' : ''}`,
           },
           this.gTimers,
         );
-        const r = perFrame ? 7 : 17;
+        const r = perFrame ? 7 : dack ? 12 : 17;
         el('circle', { r, class: 'track' }, g);
         el('circle', { r, class: 'arc', transform: 'rotate(-90)' }, g);
         if (!perFrame) el('text', { y: 4, class: 'timer-text' }, g);
         return g;
       });
-      const r = perFrame ? 7 : 17;
+      const r = perFrame ? 7 : dack ? 12 : 17;
       // F9: il timer del server sta sopra le sue caselle, una colonna più a destra: così non
       // copre il SYN-ACK e il FIN che partono dalla sua colonna, né l'ACK che li riscontra
+      // l'attesa dell'ACK ritardato resta sulla colonna del suo segmento: in quella dopo arriva
+      // proprio il segmento che la chiude
       const server = t.side === 'receiver';
       const cx = perFrame
         ? colX(t.column) + G.slotW - 1
-        : colX(t.column + (server ? 1 : 0)) + G.slotW / 2;
+        : colX(t.column + (server && !dack ? 1 : 0)) + G.slotW / 2;
       const cy = perFrame ? G.senderY + 1 : server ? G.receiverY - 30 : G.senderY - 30;
       g.setAttribute('transform', `translate(${cx} ${cy})`);
       const arc = g.childNodes[1] as SVGCircleElement;

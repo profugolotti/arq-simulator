@@ -53,6 +53,14 @@ interface DiagramSpec {
   /** Valori di cwnd accanto al sender, nell'istante in cui cambiano. */
   cwnd?: NoteSpec[];
   rounds?: RoundSpec[];
+  /** F9: SYN, FIN e ACK della connessione, linee con l'etichetta dal lato di chi li manda. */
+  ctl?: { from: 'sender' | 'receiver'; t: number; label: string }[];
+  /** F9: stati della connessione, a sinistra (client) e a destra (server). */
+  states?: { side: 'sender' | 'receiver'; t: number; text: string }[];
+  /** F9: il TIME_WAIT del client, parentesi senza scritta "timeout". */
+  wait?: { from: number; to: number };
+  /** Fine del disegno, se va oltre l'ultimo ACK. */
+  end?: number;
 }
 
 /** Arrivo dell'ultimo bit del frame inviato a t. */
@@ -150,8 +158,62 @@ function slowStartSpec(t: Tr): DiagramSpec {
   return { frames, acks, notes, cwnd, rounds };
 }
 
+/**
+ * F9: apertura in tre segmenti, un segmento di dati, chiusura in quattro e TIME_WAIT. Numeri
+ * relativi come nel simulatore; il server chiude appena il client ha chiuso (lettura immediata).
+ */
+function connSpec(t: Tr): DiagramSpec {
+  const syn = 0;
+  const synAck = syn + TP;
+  const est = synAck + TP;
+  const data = est + 6;
+  const ack101 = arrival(data);
+  const fin = ack101 + TP;
+  const ack102 = fin + TP;
+  const finServer = ack102 + 24;
+  const timeWait = finServer + TP;
+  const closed = timeWait + TP;
+  const end = timeWait + 96;
+  return {
+    frames: [{ seq: 1, t: data }],
+    acks: [
+      { seq: 101, t: ack101 },
+      { seq: 102, t: ack102 },
+    ],
+    notes: [
+      { t: ack101, text: t('ph.n.tcp.ok', { seq: 1, ack: 101 }) },
+      { t: ack102, text: t('ph.n.tcp.ok', { seq: 'FIN', ack: 102 }) },
+    ],
+    ctl: [
+      { from: 'sender', t: syn, label: 'SYN 0' },
+      { from: 'receiver', t: synAck, label: 'SYN 0 ACK 1' },
+      { from: 'sender', t: est, label: 'ACK 1' },
+      { from: 'sender', t: fin, label: 'FIN 101' },
+      { from: 'receiver', t: finServer, label: 'FIN 1 ACK 102' },
+      { from: 'sender', t: timeWait, label: 'ACK 2' },
+    ],
+    states: [
+      { side: 'sender', t: syn, text: 'SYN_SENT' },
+      { side: 'sender', t: est, text: 'ESTABLISHED' },
+      { side: 'sender', t: fin, text: 'FIN_WAIT_1' },
+      { side: 'sender', t: ack102 + TP, text: 'FIN_WAIT_2' },
+      { side: 'sender', t: timeWait, text: 'TIME_WAIT' },
+      { side: 'sender', t: end, text: 'CLOSED' },
+      { side: 'receiver', t: syn, text: 'LISTEN' },
+      { side: 'receiver', t: synAck, text: 'SYN_RCVD' },
+      { side: 'receiver', t: est + TP, text: 'ESTABLISHED' },
+      { side: 'receiver', t: ack102, text: 'CLOSE_WAIT' },
+      { side: 'receiver', t: finServer, text: 'LAST_ACK' },
+      { side: 'receiver', t: closed, text: 'CLOSED' },
+    ],
+    wait: { from: timeWait, to: end },
+    end,
+  };
+}
+
 function specFor(protocol: HelpTab, t: Tr): DiagramSpec {
   if (protocol === 'tcp') return tcpSpec(t);
+  if (protocol === 'tcpconn') return connSpec(t);
   if (protocol === 'tcpcc') return slowStartSpec(t);
   const ok = (seq: number) => t('ph.n.ok', { seq });
   if (protocol === 'saw') {
@@ -226,13 +288,13 @@ function diagram(protocol: HelpTab, t: Tr): SVGSVGElement {
   const xs = 210;
   const xr = 400;
   const top = 46;
-  const end = Math.max(...spec.acks.map((a) => a.t + TP));
+  const end = spec.end ?? Math.max(...spec.acks.map((a) => a.t + TP));
   const bottom = top + end + 22;
   const y = (time: number) => top + time;
 
   const svg = document.createElementNS(NS, 'svg');
   // TCP: le note a destra sono più lunghe (numeri in byte)
-  const width = protocol === 'tcp' || protocol === 'tcpcc' ? 660 : 600;
+  const width = protocol === 'saw' || protocol === 'gbn' || protocol === 'sr' ? 600 : 660;
   svg.setAttribute('viewBox', `0 0 ${width} ${bottom + 12}`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', t(`ph.${protocol}.figLabel`));
@@ -319,6 +381,34 @@ function diagram(protocol: HelpTab, t: Tr): SVGSVGElement {
   }
 
   for (const n of spec.notes) svgText(svg, xr + 10, y(n.t) + 4, n.text, 'dh-note', 'start');
+
+  // F9: segmenti della connessione (solo intestazione: linee con la freccia), stati e TIME_WAIT
+  for (const c of spec.ctl ?? []) {
+    const client = c.from === 'sender';
+    const [x0, x1] = client ? [xs, xr] : [xr, xs];
+    const y0 = y(c.t);
+    const y1 = y0 + TP;
+    const cls = client ? 'dh-ctl' : 'dh-ack';
+    svgEl('path', { d: `M${x0} ${y0} L${x1} ${y1}`, class: cls }, svg);
+    const len = Math.hypot(x1 - x0, TP);
+    const ux = (x1 - x0) / len;
+    const uy = TP / len;
+    const back = (k: number, side: number) =>
+      `${x1 - ux * k + uy * side * 5},${y1 - uy * k - ux * side * 5}`;
+    svgEl('path', { d: `M${back(11, 1)} L${x1},${y1} L${back(11, -1)}`, class: cls }, svg);
+    if (client) svgText(svg, xs - 8, y0 + 4, c.label, 'dh-label', 'end');
+    else svgText(svg, xr + 10, y0 + 4, c.label, 'dh-label', 'start');
+  }
+  for (const st of spec.states ?? []) {
+    const left = st.side === 'sender';
+    svgText(svg, left ? 12 : width - 12, y(st.t) + 4, st.text, 'dh-state', left ? 'start' : 'end');
+  }
+  if (spec.wait) {
+    const g = svgEl('g', { class: 'dh-timer' }, svg);
+    const x = 112;
+    svgEl('path', { d: `M${x + 6} ${y(spec.wait.from)} H${x} V${y(spec.wait.to)} H${x + 6}` }, g);
+    svgText(g, x + 10, (y(spec.wait.from) + y(spec.wait.to)) / 2 + 4, '2·MSL', '', 'start');
+  }
   return svg;
 }
 
@@ -333,19 +423,24 @@ export interface ProtocolHelpInput {
    * guida si apre sulla scheda "TCP: flusso e congestione".
    */
   variableWindow?: boolean;
+  /** F9: TCP con la connessione o l'ACK ritardato: la guida si apre sulla scheda "Connessione". */
+  connection?: boolean;
   /** Apre l'esempio di un "Prova tu". */
   onExample: (id: string) => void;
 }
 
-const ORDER: HelpTab[] = ['saw', 'gbn', 'sr', 'tcp', 'tcpcc'];
+const ORDER: HelpTab[] = ['saw', 'gbn', 'sr', 'tcp', 'tcpcc', 'tcpconn'];
 
 /** Scheda aperta all'inizio: quella del protocollo in uso. */
-export function initialTab(input: Pick<ProtocolHelpInput, 'current' | 'variableWindow'>): HelpTab {
-  return input.current === 'tcp' && input.variableWindow ? 'tcpcc' : input.current;
+export function initialTab(
+  input: Pick<ProtocolHelpInput, 'current' | 'variableWindow' | 'connection'>,
+): HelpTab {
+  if (input.current !== 'tcp') return input.current;
+  return input.connection ? 'tcpconn' : input.variableWindow ? 'tcpcc' : 'tcp';
 }
 
 const tabLabel = (p: HelpTab): MessageKey =>
-  p === 'tcp' || p === 'tcpcc' ? `ph.tab.${p}` : `protocol.${p}`;
+  p === 'tcp' || p === 'tcpcc' || p === 'tcpconn' ? `ph.tab.${p}` : `protocol.${p}`;
 
 /** "Prova tu": ogni voce ha il pulsante che apre l'esempio corrispondente. */
 function tryList(
@@ -384,6 +479,15 @@ function panel(p: HelpTab, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
     'ph.try.title',
     tryList(TRY_EXAMPLES[p], (i) => k(`try${i + 1}`), t, input.onExample),
   );
+  // TCP, terza scheda (F9): apertura, chiusura, stati, numeri relativi, ACK ritardato
+  if (p === 'tcpconn')
+    return [
+      section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
+      section(t, 'ph.open.title', html('p', t(k('open'))), html('p', t(k('seq')))),
+      section(t, 'ph.close.title', html('p', t(k('close'))), html('p', t(k('timeWait')))),
+      section(t, 'ph.dack.title', html('p', t(k('dack')))),
+      tryIt,
+    ];
   // TCP, seconda scheda: controllo di flusso e di congestione, senza le sezioni dei protocolli
   if (p === 'tcpcc')
     return [

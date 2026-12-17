@@ -3,13 +3,15 @@
 Simulatore didattico interattivo dei protocolli di ritrasmissione automatica (ARQ):
 **Stop-and-Wait, Go-Back-N, Selective Repeat** e **TCP** (numeri in byte, ACK cumulativi, fast
 retransmit, RTO adattivo, controllo di flusso con rwnd e persist timer, controllo di congestione
-Tahoe, Reno e NewReno, riscontri selettivi SACK), con una modalità lezione a domande "cosa succede adesso?".
+Tahoe, Reno e NewReno, riscontri selettivi SACK, apertura e chiusura della connessione, ACK
+ritardato), con una modalità lezione a domande "cosa succede adesso?".
 
 Mostra lo scambio di frame e ACK tra sender e receiver, la finestra scorrevole e i timer.
 Si possono cambiare i parametri, eliminare o accelerare i singoli frame e riprodurre gli scenari
 in modo deterministico, grazie a un generatore casuale con seme.
 
-> Stato: **fase F8 completata**: SACK, riscontri selettivi (RFC 2018, recupero semplificato dall'RFC 6675).
+> Stato: **fase F9 completata**: connessione TCP (SYN, FIN, TIME_WAIT, RST, numeri relativi) e
+> ACK ritardato.
 > Vedi [docs/roadmap.md](docs/roadmap.md).
 
 **Provalo online:** <https://profugolotti.github.io/arq-simulator/>
@@ -60,6 +62,11 @@ npm run build        # sito statico in dist/
     a 3 blocchi di byte già ricevuti oltre il buco ("S1700–2200 +1" sulla pastiglia), il sender
     segna quei segmenti come confermati e ritrasmette un buco a ogni ACK duplicato, così più buchi
     ripartono nello stesso RTT.
+  - **Connessione** (apertura e chiusura): SYN, SYN-ACK e ACK prima dei dati, FIN e ACK in
+    ciascuna direzione alla fine, poi TIME_WAIT; stati del client e del server, numeri relativi
+    come in Wireshark (SYN = 0, dati da 1), caselle SYN e FIN, RST a una stazione chiusa.
+  - **ACK ritardato**: il receiver riscontra un segmento in ordine ogni due, o dopo 2·L/R;
+    fuori ordine l'ACK parte subito. Con metà degli ACK cwnd cresce più lentamente.
   - **Buffer del router** (collo di bottiglia): la coda del sender tiene al più K segmenti in attesa, gli
     altri vengono scartati (contatore "Scartati dal buffer"). È ciò che fa nascere il dente di sega.
   - **Lettura dell'applicazione**: con una lettura lenta il buffer del receiver si riempie (caselle
@@ -67,11 +74,12 @@ npm run build        # sito statico in dist/
     una sonda.
   - Le variabili di sender e receiver stanno in un riquadro accanto alle code.
 - Il gruppo TCP degli Esempi è un **percorso a tappe**, da "TCP 1 · Da Selective Repeat a TCP"
-  a "TCP 11 · Due perdite con SACK": ogni tappa introduce un
-  meccanismo o un parametro e dice che cosa è già stato visto. La spiegazione delle tecniche ha due
-  schede TCP: "TCP affidabile" (tappe 1–5) e "TCP: flusso e congestione" (tappe 6–11).
-- **Modalità lezione**: in 14 esempi (frame perso in Stop-and-Wait, perdita in Go-Back-N e in
-  Selective Repeat, le 11 tappe TCP) l'interruttore **Con le domande** del riquadro "Cosa
+  a "TCP 14 · ACK ritardato": ogni tappa introduce un
+  meccanismo o un parametro e dice che cosa è già stato visto. La spiegazione delle tecniche ha tre
+  schede TCP: "TCP affidabile" (tappe 1–5), "TCP: flusso e congestione" (tappe 6–11) e
+  "TCP: connessione" (tappe 12–14).
+- **Modalità lezione**: in 17 esempi (frame perso in Stop-and-Wait, perdita in Go-Back-N e in
+  Selective Repeat, le 14 tappe TCP) l'interruttore **Con le domande** del riquadro "Cosa
   osservare" ferma la simulazione nei momenti chiave e chiede che cosa succederà, con tre risposte
   e una spiegazione; poi la simulazione mostra che cosa succede davvero. A fine esempio compare il
   numero di risposte giuste (non salvato). Il link dello scenario lo ricorda (`dom=1`).

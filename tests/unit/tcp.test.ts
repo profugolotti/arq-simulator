@@ -1208,3 +1208,128 @@ describe('TCP F9: connessione', () => {
     expect(decodeActions('xa3.1.0')[0]?.from).toBeUndefined();
   });
 });
+
+/** F9: ACK ritardato. L/R = 100 ms, quindi l'attesa vale 200 ms; ACK "puntiformi". */
+describe('TCP F9: ACK ritardato', () => {
+  const dackSim = (cfg: Partial<SimConfig> = {}) =>
+    makeSim({
+      protocol: 'tcp',
+      window: 8,
+      delayedAck: true,
+      ...cfg,
+      channel: { propagationDelay: 1000, transmissionTime: 100, ackTransmissionTime: 0 } as never,
+    });
+  const ackSeqs = (sim: ReturnType<typeof makeSim>) =>
+    events(sim, 'frame-sent')
+      .filter((e) => e.flight.frame.kind === 'ack')
+      .map((e) => e.flight.frame.seq);
+
+  it('un ACK ogni due segmenti in ordine; il secondo ferma l’attesa del primo', () => {
+    const sim = dackSim();
+    sim.offer(4);
+    sim.runUntilIdle();
+    expect(ackSeqs(sim)).toEqual([200, 400]);
+    expect(traces(sim, 'receiver.delayAck')).toEqual([
+      { seq: 0, abs: 0 },
+      { seq: 200, abs: 2 },
+    ]);
+    const started = events(sim, 'timer-started').filter((e) => e.timer.kind === 'delayedAck');
+    expect(started.map((e) => [e.timer.side, e.timer.deadline - e.timer.start])).toEqual([
+      ['receiver', 200],
+      ['receiver', 200],
+    ]);
+    expect(events(sim, 'timeout')).toEqual([]);
+    expect(delivered(sim)).toEqual(range(4));
+  });
+
+  it('segmento isolato: scade l’attesa di 2·L/R e parte l’ACK, che non conta fra i Timeout', () => {
+    const sim = dackSim();
+    sim.offer(3);
+    sim.runUntilIdle();
+    expect(ackSeqs(sim)).toEqual([200, 300]);
+    const wait = events(sim, 'timeout');
+    expect(wait.map((e) => [e.kind, e.side])).toEqual([['delayedAck', 'receiver']]);
+    // il segmento 2 arriva a 3·L/R + T_p = 1300 ms; l'ACK parte 200 ms dopo
+    const last = events(sim, 'frame-sent').filter((e) => e.flight.frame.kind === 'ack')[1]!;
+    expect(last.t).toBe(1500);
+    expect(traces(sim, 'receiver.delayedAckTimeout')).toEqual([{ ack: 300 }]);
+    expect(sim.snapshot().stats.timeouts).toBe(0);
+  });
+
+  it('fuori ordine e buco riempito hanno l’ACK subito: la fast retransmit non cambia', () => {
+    const sim = dackSim();
+    sim.addFault(dropData(2));
+    sim.offer(8);
+    sim.runUntilIdle();
+    // 0 e 1: un ACK; 3…7: cinque duplicati subito; la ritrasmissione del 2 riempie il buco
+    expect(ackSeqs(sim)).toEqual([200, 200, 200, 200, 200, 200, 800]);
+    expect(traces(sim, 'sender.fastRetransmit')).toEqual([{ seq: 200, abs: 2 }]);
+    expect(traces(sim, 'receiver.delayAck')).toEqual([{ seq: 0, abs: 0 }]);
+    expect(sim.snapshot().stats.timeouts).toBe(0);
+  });
+
+  it('un segmento duplicato ha l’ACK subito', () => {
+    const sim = dackSim({ window: 2 });
+    sim.addFault(dropAck(1));
+    sim.offer(2);
+    sim.runUntilIdle();
+    // l'unico ACK (200) si perde: torna lo 0 per timeout, duplicato, riscontrato subito
+    expect(retransmitted(sim)).toEqual([0]);
+    expect(traces(sim, 'receiver.tcpDuplicate')).toHaveLength(1);
+    expect(ackSeqs(sim)).toEqual([200, 200]);
+    expect(traces(sim, 'receiver.delayAck')).toHaveLength(1);
+  });
+
+  it('slow start: cwnd cresce di 1 per ACK, non per segmento riscontrato', () => {
+    const run = (delayedAck: boolean) => {
+      const sim = dackSim({ congestion: 'tahoe', window: 64, delayedAck });
+      sim.offer(20);
+      sim.runUntilIdle();
+      const acks = events(sim, 'frame-sent').filter((e) => e.flight.frame.kind === 'ack').length;
+      return { acks, cwnd: sim.snapshot().sender.flow!.cwnd! };
+    };
+    const plain = run(false);
+    const dack = run(true);
+    expect(plain).toEqual({ acks: 20, cwnd: 21 });
+    expect(dack.cwnd).toBe(1 + dack.acks);
+    expect(dack.acks).toBeLessThan(15);
+  });
+
+  it('con la connessione: il FIN ha l’ACK subito e tutto si chiude senza timer residui', () => {
+    const sim = dackSim({ connection: true, totalMessages: 3 });
+    sim.offer(3);
+    sim.runUntilIdle();
+    const s = sim.snapshot();
+    expect([s.sender.conn?.state, s.receiver.conn?.state]).toEqual(['CLOSED', 'CLOSED']);
+    expect(s.timers).toEqual([]);
+    expect(delivered(sim)).toEqual(range(3));
+  });
+
+  it('la sonda del persist timer ha l’ACK subito, anche se trova la finestra riaperta', () => {
+    const s = makeSim({
+      protocol: 'tcp',
+      window: 4,
+      readRate: 1,
+      delayedAck: true,
+      channel: { propagationDelay: 1000, transmissionTime: 100, ackTransmissionTime: 0 } as never,
+    });
+    s.addFault({ match: (f) => !!f.frame.windowUpdate, action: 'drop', once: true });
+    s.offer(8);
+    s.runUntilIdle();
+    const probe = events(s, 'frame-arrived').find((e) => e.flight.frame.probe);
+    expect(probe).toBeDefined();
+    expect(traces(s, 'receiver.full')).toEqual([]);
+    const reply = events(s, 'frame-sent').find(
+      (e) => e.flight.frame.kind === 'ack' && e.t >= probe!.t,
+    );
+    expect(reply?.t).toBe(probe!.t);
+    expect(delivered(s)).toEqual(range(8));
+  });
+
+  it('con L/R = 0 non c’è attesa: un ACK per segmento', () => {
+    const sim = makeSim({ protocol: 'tcp', window: 4, delayedAck: true });
+    sim.offer(4);
+    sim.runUntilIdle();
+    expect(sentSeqs(sim, 'ack')).toEqual([100, 200, 300, 400]);
+  });
+});

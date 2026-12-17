@@ -10,7 +10,7 @@
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
 | **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
 | **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata |
-| **F9** | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | approvata     |
+| **F9** | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -821,9 +821,46 @@ rinviato in F5.
 - e2e: casella e link, caselle SYN/FIN, pastiglie, riquadri; TCP 13 nel registro e nel
   diagramma. Suite completa verde (38).
 
-**Passo 3 (da fare):** ACK ritardato (protocollo, test, TCP 14); guida con la scheda
-"Connessione" (TCP 12–14 nei "Prova tu"), documentazione, e2e, giro completo (4 palette, EN).
-Pausa per la revisione.
+**Passo 3: decisioni (17/12/2026).**
+
+- **Attesa dell'ACK ritardato = 2·L/R, fissa** (al posto dei 200 ms simulati della proposta):
+  con il tempo compresso del simulatore un segmento dura 273 ms (distanza 5,5) o 600 ms (TCP 7),
+  e con 200 ms il secondo segmento non arriverebbe mai in tempo. Con 2·L/R due segmenti di
+  seguito hanno un solo ACK; uno isolato aspetta 2·L/R. Il suggerimento dice che nei sistemi
+  veri il timer è di 40–200 ms (al più 500 ms, RFC 1122), molte volte L/R. Nessun cursore.
+- ACK subito per i segmenti fuori ordine, per quelli che riempiono un buco, per i duplicati, per
+  la sonda del persist timer e per il FIN; SYN-ACK e aggiornamento della finestra come prima.
+  Il timer del receiver (tipo `delayedAck`) non conta fra i Timeout.
+- **Legenda "?"**: si aggiungono le voci della connessione (caselle SYN e FIN, pastiglie
+  SYN/FIN/RST, timer del server, TIME_WAIT, timer dell'ACK ritardato), mancanti nel passo 2.
+- **Diagramma più largo per le etichette**, per tutti i protocolli (stessa impaginazione
+  ovunque): lo spazio fra gli assi si riduce del 15% (40% del guadagno alle etichette dei frame
+  del sender, 60% a quelle del receiver), le etichette di finestra e di stato passano a 10 px, la
+  colonna delle finestre del receiver con la connessione è più larga (stati come CLOSE_WAIT non
+  coprono più "FIN 1 ACK 402").
+
+**Passo 3 (17/12/2026): fatto, in attesa di revisione.**
+
+- Protocollo: `delayedAck` nel receiver TCP, timer `tcp-dack` di tipo `delayedAck`; scenari in
+  `tcp.test.ts` (coppie, attesa scaduta, fuori ordine e buco riempito, duplicato, cwnd per ACK,
+  connessione, sonda, L/R = 0); proprietà F5b e F9 con `dack`; mutation check (5 mutanti, tutti
+  presi).
+- TCP 14 · ACK ritardato (stesso link di TCP 7 con `dack=1`, pausa a 60 s): 62 ACK contro 114,
+  prima perdita a 22,8 s invece di 12,6 s, congestion avoidance da 6 a 7 in 9,6 s invece di
+  5,4 s. Due domande.
+- Vista Finestre: timer piccolo sopra la casella del segmento che aspetta (non una colonna a
+  destra come quello del server: lì arriva il segmento che chiude l'attesa).
+- Guida: terza scheda "TCP: connessione" con la figura di apertura, dati, chiusura e TIME_WAIT;
+  "Prova tu" TCP 12–14 (il percorso nei "Prova tu" è di nuovo completo). La guida si apre su
+  questa scheda con la connessione o l'ACK ritardato.
+- Legenda: caselle SYN e FIN, pastiglie del client e del server, timer del server, TIME_WAIT,
+  attesa dell'ACK ritardato. Intestazione degli SVG: "+ ACK ritardato".
+- Documentazione: sezione F9 in `docs/architecture.md`, README.
+- e2e: casella `dack=1`, timer piccolo, registro, legenda, guida e "Prova tu" di TCP 14;
+  legenda della connessione. Suite completa verde (40). Giro completo: 4 palette in italiano,
+  rame e notte in inglese.
+
+**Revisione del passo 3 (17/12):** approvato così com'è. F9 completata.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

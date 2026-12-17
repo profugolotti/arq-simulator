@@ -322,6 +322,7 @@ describe('proprietà TCP F5b', () => {
           messages: fc.integer({ min: 1, max: 40 }),
           advanced: fc.constantFrom(0, 0.3),
           sack: fc.boolean(),
+          dack: fc.boolean(),
         }),
         (p) => {
           const propagationDelay = 1500;
@@ -332,6 +333,7 @@ describe('proprietà TCP F5b', () => {
             window: p.window,
             congestion: p.congestion,
             sack: p.sack,
+            delayedAck: p.dack,
             ...(p.readRate !== undefined ? { readRate: p.readRate } : {}),
             timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
             ratePerMinute: Infinity,
@@ -388,8 +390,8 @@ describe('proprietà TCP F5b', () => {
 
 /**
  * F9: con la connessione, qualunque siano perdite casuali (anche di SYN, SYN-ACK, FIN e ultimi
- * ACK), canale avanzato, collo di bottiglia, lettura dell'applicazione, controllo di congestione e
- * SACK: consegna completa e ordinata, entrambe le stazioni in CLOSED, nessun timer residuo; il
+ * ACK), canale avanzato, collo di bottiglia, lettura dell'applicazione, controllo di congestione,
+ * SACK e ACK ritardato: consegna completa e ordinata, entrambe le stazioni in CLOSED, nessun timer residuo; il
  * client non invia dati prima dell'apertura né dopo il suo FIN.
  */
 describe('proprietà TCP F9: connessione', () => {
@@ -413,6 +415,7 @@ describe('proprietà TCP F9: connessione', () => {
           messages: fc.integer({ min: 1, max: 30 }),
           advanced: fc.constantFrom(0, 0.3),
           sack: fc.boolean(),
+          dack: fc.boolean(),
           saturated: fc.boolean(),
         }),
         (p) => {
@@ -424,6 +427,7 @@ describe('proprietà TCP F9: connessione', () => {
             window: p.window,
             congestion: p.congestion,
             sack: p.sack,
+            delayedAck: p.dack,
             connection: true,
             ...(p.readRate !== undefined ? { readRate: p.readRate } : {}),
             timeout: 1.1 * (transmissionTime + 2 * propagationDelay),
