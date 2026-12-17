@@ -86,7 +86,7 @@ F5a: i link e i file di riferimento di `replay.test.ts` si ripetono identici.
   slow start. Reno: al terzo duplicato cwnd = ssthresh + 3 e fast recovery (+1 per duplicato, a
   ssthresh al primo ACK nuovo); al timeout come Tahoe. Al timeout si ritrasmette solo snd_una:
   con il collo di bottiglia lo slow start può perdere più segmenti di fila, e ogni buco dopo il
-  primo costa un timeout con Reno (SACK rinviato).
+  primo costa un timeout con Reno (senza SACK, vedi sotto).
 - **NewReno** (F7, RFC 6582): alla fast retransmit `recover` = snd_nxt (indice esclusivo). In
   fast recovery un ACK nuovo che non arriva a `recover` è parziale (`sender.partialAck`): cwnd scende di quanto
   riscontrato e sale di 1, il nuovo snd_una si ritrasmette subito, il timer riparte
@@ -117,6 +117,33 @@ F5a: i link e i file di riferimento di `replay.test.ts` si ripetono identici.
   sostituiscono "U teorico" con la media nel tempo di cwnd (Tahoe, Reno, NewReno) o di rwnd
   (lettura lenta). Nella vista Finestre gli ACK di TCP sono pastiglie verticali (`ackLayoutOf`,
   `markerHeight`) e le variabili delle stazioni stanno in un riquadro (`TCP_GUTTER`).
+
+## TCP: SACK (F8)
+
+Opzione `sack` di `SimConfig` e `ProtocolConfig` (casella "SACK", chiave del link `sack=1`),
+indipendente dal controllo di congestione: c'è anche con "Nessuno", perché la fast retransmit c'è
+sempre. Senza l'opzione i link e i file di riferimento restano identici.
+
+- **Receiver** (RFC 2018): se ci sono segmenti fuori ordine ogni ACK porta `Frame.sack`, fino a
+  `SACK_MAX_BLOCKS` = 3 blocchi `[inizio, fine)` in byte di segmenti contigui. Il primo è quello che
+  contiene il segmento arrivato per ultimo, anche se duplicato; senza buchi l'opzione manca. La
+  traccia `receiver.sendAck` porta gli stessi blocchi in `TraceParams.sack`.
+- **Sender** (RFC 6675 semplificato, senza "pipe"): la tabella `sacked` raccoglie i segmenti oltre
+  snd_una riscontrati dai blocchi; i blocchi non allineati alla MSS, sotto snd_una od oltre snd_nxt
+  si scartano. Il recupero SACK va dalla fast retransmit finché snd_una non arriva a `recover`, con
+  qualunque controllo di congestione: a ogni ACK duplicato dopo il terzo, e a ogni ACK nuovo che
+  non arriva a `recover`, si ritrasmette il primo buco non ancora ritrasmesso sotto il segmento più
+  alto riscontrato (`sender.sackRetransmit`). Queste ritrasmissioni, come la fast retransmit, non
+  occupano la finestra; cwnd segue il controllo scelto.
+- Un ACK parziale di NewReno con il buco già ritrasmesso non lo ritrasmette di nuovo
+  (`sender.partialAckResent`, nessun segno nel grafico di cwnd).
+- Al timeout la tabella si azzera: i blocchi non sono una garanzia, il receiver può scartare quei
+  dati.
+- **Interfaccia**: i segmenti della tabella sono nello stato "Confermato" della vista Finestre
+  (`SenderView.acked`, come i frame confermati di Selective Repeat). La pastiglia dell'ACK aggiunge
+  dopo numero e "dup n" il primo blocco e quanti altri ("S1700–2200 +1", `sackLabel`); tutti i
+  blocchi (`sackBlocks`) sono nel registro e nel suggerimento del diagramma, non nell'etichetta,
+  che sarebbe tagliata. Le intestazioni degli SVG esportati scrivono "NewReno + SACK".
 
 ## Canale
 
@@ -178,10 +205,10 @@ del canale avanzato (gruppo a parte nel menu) usano invece un seme scelto perch�
 compaia presto; i test controllano che avvenga.
 `tests/unit/examples.test.ts` verifica che ogni esempio mostri ciò che promette.
 
-Il gruppo TCP è un percorso a tappe (F6): titoli "TCP 1 · …" … "TCP 10 · …" nell'ordine del menu,
+Il gruppo TCP è un percorso a tappe (F6): titoli "TCP 1 · …" … "TCP 11 · …" nell'ordine del menu,
 testi che si aprono con "Novità", "Parametro nuovo" e "Già visto" (solo tappe precedenti; un test
 lo controlla). `TRY_EXAMPLES` dà i "Prova tu" di ogni scheda della spiegazione (`HelpTab`): TCP
-ha due schede, `tcp` con le tappe 1–5 e `tcpcc` con le 6–10; la guida si apre sulla seconda se
+ha due schede, `tcp` con le tappe 1–5 e `tcpcc` con le 6–11; la guida si apre sulla seconda se
 sono attivi il controllo di congestione o la lettura lenta (`initialTab`).
 
 **Modalità lezione (F7).** Un esempio può avere `questions`: per ciascuna l'istante virtuale, il

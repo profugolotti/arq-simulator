@@ -734,6 +734,31 @@ test('modalità lezione: TCP 10 si ferma sulle domande, poi il riepilogo; con Ne
   await expect(page.locator('#example-body')).toContainText('Novità: NewReno');
 });
 
+test('SACK: il link spunta la casella, la pastiglia mostra i blocchi, togliere la spunta toglie la chiave', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const ex = EXAMPLES.find((e) => e.id === 'tcp-sack')!;
+  // la prima domanda (19,3 s) ferma il tempo con gli ACK duplicati e i loro blocchi in volo
+  await page.goto(`/#${ex.hash}&es=${ex.id}&dom=1&v=16`);
+  await page.reload();
+  const sack = page.getByRole('checkbox', { name: 'SACK (riscontri selettivi)' });
+  await expect(sack).toBeChecked();
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 2', { timeout: 20_000 });
+  await expect(page.locator('tspan.sack').first()).toHaveText(/^S\d+–\d+( \+\d)?$/);
+  await expect(page.locator('#log')).toContainText('SACK 1700–2100, 1400–1600');
+  await sack.uncheck();
+  await expect(page).not.toHaveURL(/sack=/);
+  await expect(page).toHaveURL(/cc=n/);
+  // la guida, scheda "TCP: flusso e congestione": il paragrafo su SACK e il suo "Prova tu"
+  await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
+  await expect(page.getByText(/Con SACK \(riscontri selettivi, RFC 2018\)/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Guarda l’esempio: TCP 11 · Due perdite con SACK/ }),
+  ).toBeVisible();
+});
+
 test('modalità lezione: il link con dom=1 apre ogni esempio con le domande e si ferma sulla prima', async ({
   page,
 }) => {

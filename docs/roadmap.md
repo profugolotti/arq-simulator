@@ -9,7 +9,7 @@
 | **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata |
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
 | **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
-| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | approvata     |
+| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | in verifica   |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -676,6 +676,26 @@ ridisegna quando si apre la scheda; la scheda "cwnd" si chiama "Finestra di cong
 5. Problema già presente, non di F8: la proprietà "jitter senza perdite" di Go-Back-N fallisce
    circa una volta su 3000 corse (seme 950258135, controesempio seed 33877, a ≈ 10,39, k = 2,
    jitter ≈ 0,42). Da proporre a parte.
+
+**Passo 3 fatto (16/12).** Guida: paragrafo su SACK in "Più perdite in una finestra" (scheda TCP:
+flusso e congestione); il "Prova tu" n. 6 compare. Nella scheda "TCP affidabile", sezione "Numeri
+di sequenza e finestra", una nota su MSS, MTU e frammentazione IP (richiesta durante il passo).
+Documentazione: sezione "TCP: SACK (F8)" in `docs/architecture.md`, README, F8 "in verifica".
+E2e: il link con `sack=1` spunta la casella, alla prima domanda di TCP 11 la pastiglia mostra
+"S…" e il registro i blocchi, togliere la spunta toglie la chiave, la guida mostra il paragrafo e
+il "Prova tu". Giro completo: `npm run check` e 36 e2e verdi; TCP 11 nelle 4 palette e in inglese,
+grafico di cwnd senza sovrapposizioni in italiano e in inglese. Correzioni emerse dal giro:
+
+- la domanda 1 di TCP 11 citava i blocchi 1700–2200 e 1400–1600, ma il quarto duplicato porta
+  1700–1900 e 1400–1600 (pastiglia "S1700–1900 +1"): testo e spiegazione corretti;
+- in inglese "SACK (selective acknowledgements)" usciva dal pannello Parametri: ora "SACK
+  (selective ACKs)".
+
+Da valutare in revisione: la pastiglia più lunga (quarto duplicato) passa sotto la scritta
+"3 ACK duplicati → fast retransmit" sopra il canale. Resta il punto 5 (flake di GBN), da proporre a
+parte.
+
+**Revisione del passo 3 (17/12):** approvato così com'è, sovrapposizione della pastiglia compresa.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

@@ -695,6 +695,8 @@ export const en: Messages = {
     'Cumulative ACK: ACK n means “I have everything up to byte n − 1, I am waiting for byte n”. The receiver replies at once to every segment: if rcv_nxt does not advance, the ACK equals the previous one (duplicate).',
   'ph.tcp.seq':
     '32-bit numbers that count bytes: they wrap around only after 4 GB, so the window limit of the other protocols does not matter here. The RTO comes from RTT samples: SRTT (average), RTTVAR (variation) and RTO = SRTT + 4·RTTVAR. Karn’s algorithm: ACKs of retransmitted segments give no samples.',
+  'ph.tcp.mss':
+    'Each segment carries at most MSS bytes of data (here 100). On the Internet the MSS is usually 1460: Ethernet’s 1500-byte MTU minus 40 bytes of IP and TCP headers. A segment thus fits whole in one IP packet and one frame, and IP need not fragment it: losing a single fragment would force TCP to resend the whole segment.',
   'ph.tcp.eff':
     'Without losses it is like Go-Back-N and Selective Repeat: U = Ws / (1 + 2a), at most 100 %.',
   'ph.tcp.loss':
@@ -736,6 +738,8 @@ export const en: Messages = {
     'At every loss ssthresh = cwnd/2. Tahoe always restarts from cwnd = 1. Reno, with 3 duplicate ACKs, retransmits and does fast recovery (cwnd = ssthresh + 3), then resumes from ssthresh: this gives the sawtooth. On a timeout Reno too goes back to 1.',
   'ph.tcpcc.multi':
     'Reno copes with one loss per window. If two segments are lost in the same window, the first new ACK after the fast retransmit is “partial”: it acknowledges the first hole but stops at the second. Reno takes it as the end of fast recovery; too few duplicate ACKs arrive for the second hole, so a timeout is needed and cwnd goes back to 1. NewReno understands from the partial ACK where the next hole is: it retransmits it at once and stays in fast recovery until everything that was in flight at the loss has been acknowledged. Each hole costs one RTT instead of a timeout. In the cwnd chart the partial ACK is the hollow triangle.',
+  'ph.tcpcc.sack':
+    'With SACK (selective acknowledgements, RFC 2018) the ACK also lists up to 3 blocks of bytes already received beyond the hole, the most recent first. The sender marks those segments as acknowledged, like the confirmed frames of Selective Repeat, and sees where all the holes are: at each duplicate ACK after the fast retransmit it resends the next hole not yet resent (RFC 6675, simplified). So several holes are resent in the same RTT. The blocks are not a guarantee, because the receiver might discard that data: at a timeout the sender forgets them.',
   'ph.tcpcc.eff':
     'The window Ws changes over time, so U = Ws / (1 + 2a) no longer holds: the simulator shows the average cwnd (or the Average window, with a slow application) and the Measured utilization. Reno, which halves after 3 duplicate ACKs instead of going back to 1, stays closer to the maximum than Tahoe.',
   'ph.tcpcc.try1':
@@ -749,14 +753,14 @@ export const en: Messages = {
   'ph.tcpcc.try6':
     'The same two losses with NewReno and SACK: both holes are resent in the same RTT.',
   'q.tcp-sack.1':
-    '1300 has just been fast retransmitted. Another duplicate ACK 1300 is arriving, with SACK blocks 1700–2200 and 1400–1600. What does the sender do?',
+    '1300 has just been fast retransmitted. Another duplicate ACK 1300 is arriving, with SACK blocks 1700–1900 and 1400–1600. What does the sender do?',
   'q.tcp-sack.1.a1':
     'Nothing new: it waits for the ACK of the retransmission, as NewReno without SACK.',
   'q.tcp-sack.1.a2':
     'It resends 1600 at once: the blocks say it is the only one missing after 1300.',
   'q.tcp-sack.1.a3': 'It resends every segment from 1400 on.',
   'q.tcp-sack.1.why':
-    'Between blocks 1400–1600 and 1700–2200 there is a hole: 1600 has not arrived. With SACK the sender resends it at the first duplicate after the fast retransmit, instead of finding out one RTT later with the partial ACK. Segments inside the blocks are not resent.',
+    'Between blocks 1400–1600 and 1700–1900 there is a hole: 1600 has not arrived. With SACK the sender resends it at the first duplicate after the fast retransmit, instead of finding out one RTT later with the partial ACK. Segments inside the blocks are not resent.',
   'q.tcp-sack.2':
     'ACK 1600 is arriving: it acknowledges 1300, 1400 and 1500, not everything that was in flight. What does NewReno with SACK do?',
   'q.tcp-sack.2.a1': 'It resends 1600 at once, as NewReno without SACK.',
@@ -792,7 +796,7 @@ export const en: Messages = {
   'params.cc.withSack': '{cc} + SACK',
   'params.cc.help':
     'None: no cwnd, Ws = rwnd. Tahoe: back to 1 at each loss. Reno: halved on 3 duplicate ACKs. NewReno: Reno for several losses per window.\ncwnd starts at 1 (today at 10, RFC 6928).',
-  'params.sack': 'SACK (selective acknowledgements)',
+  'params.sack': 'SACK (selective ACKs)',
   'params.sack.help':
     'With SACK each ACK also lists the blocks of bytes already received past the hole (up to 3, RFC 2018): the sender retransmits one hole per duplicate ACK, instead of one per RTT.',
   'params.read': 'Application reading',

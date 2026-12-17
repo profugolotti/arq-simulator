@@ -390,17 +390,20 @@ function panel(p: HelpTab, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
       section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
       section(t, 'ph.flow.title', html('p', t(k('flow')))),
       section(t, 'ph.cwnd.title', html('p', t(k('cwnd'))), html('p', t(k('tahoeReno')))),
-      section(t, 'ph.multi.title', html('p', t(k('multi')))),
+      section(t, 'ph.multi.title', html('p', t(k('multi'))), html('p', t(k('sack')))),
       section(t, 'ph.eff.title', html('p', t(k('eff')))),
       tryIt,
     ];
+  const seq = [html('p', t(k('seq')))];
+  // solo TCP: la dimensione del segmento e il legame con MTU e frammentazione IP
+  if (p === 'tcp') seq.push(html('p', t('ph.tcp.mss')));
   const eff = [html('p', t(k('eff'))), html('p', t(k('loss')))];
   if (p === input.current && !input.variableWindow)
     eff.push(html('p', t('ph.now', { a: input.a, n: input.n, u: input.u })));
   return [
     section(t, null, html('p', t(k('idea'))), figureOf(p, t)),
     section(t, 'ph.how.title', list(t, [k('s'), k('r'), k('ack')])),
-    section(t, 'ph.seq.title', html('p', t(k('seq')))),
+    section(t, 'ph.seq.title', ...seq),
     section(t, 'ph.eff.title', ...eff),
     section(t, 'ph.pro.title', list(t, [k('pro'), k('con')])),
     tryIt,

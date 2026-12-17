@@ -249,7 +249,7 @@ export const EXAMPLES: Example[] = [
     // fast recovery a 24,5 s (27,5 s senza SACK). Alla pausa 46 consegnati (42 senza SACK)
     stopAt: 34_000,
     questions: [
-      // quarto duplicato a 19,5 s, con i blocchi 1700–2200 e 1400–1600
+      // quarto duplicato a 19,5 s, con i blocchi 1700–1900 e 1400–1600
       { at: 19_300, answers: 3, correct: 2 },
       // l'ACK 1600 arriva a 24 s: il 1600 è già ripartito
       { at: 23_800, answers: 3, correct: 2 },

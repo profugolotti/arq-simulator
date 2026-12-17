@@ -630,14 +630,14 @@ export const it = {
   'q.tcp-newreno.3.why':
     'Un ACK che copre solo una parte di ciò che era in volo rivela il buco successivo: NewReno ritrasmette subito il 1600 e resta in fast recovery finché non è riscontrato tutto. Nessun timeout.',
   'q.tcp-sack.1':
-    'Il 1300 è appena ripartito con la fast retransmit. Sta arrivando un altro ACK 1300 duplicato, con i blocchi SACK 1700–2200 e 1400–1600. Che cosa fa il sender?',
+    'Il 1300 è appena ripartito con la fast retransmit. Sta arrivando un altro ACK 1300 duplicato, con i blocchi SACK 1700–1900 e 1400–1600. Che cosa fa il sender?',
   'q.tcp-sack.1.a1':
     'Niente di nuovo: aspetta l’ACK della ritrasmissione, come NewReno senza SACK.',
   'q.tcp-sack.1.a2':
     'Ritrasmette subito il 1600: i blocchi dicono che dopo il 1300 manca solo lui.',
   'q.tcp-sack.1.a3': 'Ritrasmette tutti i segmenti dal 1400 in poi.',
   'q.tcp-sack.1.why':
-    'Fra i blocchi 1400–1600 e 1700–2200 c’è un buco: il 1600 non è arrivato. Con SACK il sender lo ritrasmette al primo duplicato dopo la fast retransmit, invece di scoprirlo un RTT dopo con l’ACK parziale. I segmenti nei blocchi non si ritrasmettono.',
+    'Fra i blocchi 1400–1600 e 1700–1900 c’è un buco: il 1600 non è arrivato. Con SACK il sender lo ritrasmette al primo duplicato dopo la fast retransmit, invece di scoprirlo un RTT dopo con l’ACK parziale. I segmenti nei blocchi non si ritrasmettono.',
   'q.tcp-sack.2':
     'Sta arrivando l’ACK 1600: riscontra 1300, 1400 e 1500, non tutto ciò che era in volo. Che cosa fa NewReno con SACK?',
   'q.tcp-sack.2.a1': 'Ritrasmette subito il 1600, come NewReno senza SACK.',
@@ -705,6 +705,8 @@ export const it = {
     'ACK cumulativo: ACK n significa “ho tutto fino al byte n − 1, aspetto il byte n”. Il receiver risponde subito a ogni segmento: se rcv_nxt non avanza, l’ACK è uguale al precedente (duplicato).',
   'ph.tcp.seq':
     'Numeri a 32 bit che contano i byte: fanno il giro solo dopo 4 GB, quindi il limite della finestra degli altri protocolli qui non conta. L’RTO si calcola dalle misure dell’RTT: SRTT (media), RTTVAR (variazione) e RTO = SRTT + 4·RTTVAR. Algoritmo di Karn: gli ACK dei segmenti ritrasmessi non danno misure.',
+  'ph.tcp.mss':
+    'Ogni segmento porta al più MSS byte di dati (qui 100). In Internet la MSS è di solito 1460: la MTU di Ethernet, 1500 byte, meno 40 di header IP e TCP. Così un segmento entra intero in un pacchetto IP e in un frame, e IP non deve frammentarlo: se si perdesse un solo frammento, TCP dovrebbe ritrasmettere l’intero segmento.',
   'ph.tcp.eff':
     'Senza perdite è come Go-Back-N e Selective Repeat: U = Ws / (1 + 2a), al massimo 100 %.',
   'ph.tcp.loss':
@@ -746,6 +748,8 @@ export const it = {
     'A ogni perdita ssthresh = cwnd/2. Tahoe riparte sempre da cwnd = 1. Reno, con 3 ACK duplicati, ritrasmette e fa fast recovery (cwnd = ssthresh + 3), poi riprende da ssthresh: ne nasce il dente di sega. Al timeout anche Reno torna a 1.',
   'ph.tcpcc.multi':
     'Reno se la cava con una perdita per finestra. Se nella stessa finestra se ne perdono due, il primo ACK nuovo dopo la fast retransmit è “parziale”: riscontra il primo buco ma si ferma al secondo. Reno lo prende per la fine della fast recovery; per il secondo buco arrivano troppo pochi ACK duplicati, serve un timeout e cwnd torna a 1. NewReno capisce dall’ACK parziale dove sta il buco successivo: lo ritrasmette subito e resta in fast recovery finché non è riscontrato tutto ciò che era in volo alla perdita. Ogni buco costa un RTT invece di un timeout. Nel grafico di cwnd l’ACK parziale è il triangolo vuoto.',
+  'ph.tcpcc.sack':
+    'Con SACK (riscontri selettivi, RFC 2018) l’ACK elenca anche fino a 3 blocchi di byte già ricevuti oltre il buco, il più recente per primo. Il sender segna quei segmenti come riscontrati, come i frame confermati di Selective Repeat, e vede dove sono tutti i buchi: a ogni ACK duplicato dopo la fast retransmit ritrasmette il buco successivo non ancora ritrasmesso (RFC 6675, semplificato). Così più buchi ripartono nello stesso RTT. I blocchi non sono una garanzia, perché il receiver potrebbe scartare quei dati: al timeout il sender li dimentica.',
   'ph.tcpcc.eff':
     'La finestra Ws cambia nel tempo, quindi U = Ws / (1 + 2a) non vale più: il simulatore mostra la cwnd media (o la Finestra media, con l’applicazione lenta) e l’Utilizzo misurato. Reno, che dopo 3 ACK duplicati dimezza invece di tornare a 1, resta più vicino al massimo di Tahoe.',
   'ph.tcpcc.try1':
