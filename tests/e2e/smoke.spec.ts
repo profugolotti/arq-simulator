@@ -9,7 +9,13 @@ test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
+    // Firefox: un font il cui scaricamento è interrotto da un ricaricamento della pagina
+    // (NS_BINDING_ABORTED) compare come errore, ma non è un difetto della pagina
+    if (
+      m.type() === 'error' &&
+      !/downloadable font: download failed.*status=2152398850/.test(m.text())
+    )
+      errors.push(m.text());
   });
   (page as Page & { errors: string[] }).errors = errors;
 });
@@ -406,7 +412,7 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   // cambiare vista non fa ripartire: il tempo continua da dov'era
   await expect(page.locator('#time')).not.toHaveText(before ?? '');
   await expect(svg.locator('polygon').first()).toBeVisible();
-  await expect(svg).toContainText('seq 0');
+  await expect(svg).toContainText('DATA 0');
   // finestra del sender scritta in numeri di sequenza
   await expect(svg).toContainText('[0 1 2 3]');
   // spiegazioni al passaggio del mouse, anche nell'intestazione
@@ -421,7 +427,7 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   // il disegno si rifà a ogni fotogramma: la posizione si legge in un colpo solo nella pagina
   const box = await svg.evaluate((el) => {
     const label = [...el.querySelectorAll('[data-frame] > text')].find(
-      (x) => x.textContent === 'seq 0',
+      (x) => x.textContent === 'DATA 0',
     );
     const r = label!.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -430,11 +436,11 @@ test('vista Diagramma: la simulazione continua, finestre, scorrimento ed esporta
   await expect(svg.locator('.dg-hover')).toHaveCount(1);
   // il suggerimento del frame riporta anche l'esito al receiver
   await expect(page.locator('#tip')).toBeVisible();
-  await expect(page.locator('#tip')).toContainText('Frame dati #0');
+  await expect(page.locator('#tip')).toContainText('DATA 0 (#0)');
   const tips = await svg.evaluate((el) =>
     [...el.querySelectorAll<SVGElement>('[data-tip]')].map((x) => x.dataset.tip ?? ''),
   );
-  expect(tips.some((x) => /Frame dati #0, seq 0 .*0 ✓/.test(x))).toBe(true);
+  expect(tips.some((x) => /DATA 0 \(#0\) .*0 ✓/.test(x))).toBe(true);
   expect((await new AxeBuilder({ page }).include('#view-diagram').analyze()).violations).toEqual(
     [],
   );
@@ -528,10 +534,10 @@ test('diagramma: la copia del canale è a puntini e non ripete l’etichetta di 
     );
   await expect.poll(dotted, { timeout: 15_000 }).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Pausa' }).click();
-  // un'etichetta "seq" per ogni frame dati trasmesso dal sender, copie escluse
+  // un'etichetta "DATA" per ogni frame dati trasmesso dal sender, copie escluse
   const labels = await svg.evaluate(
     (el) =>
-      [...el.querySelectorAll('text')].filter((x) => /^seq \d+$/.test(x.textContent ?? '')).length,
+      [...el.querySelectorAll('text')].filter((x) => /^DATA \d+$/.test(x.textContent ?? '')).length,
   );
   const sent = Number(await stat(page, 'Inviati').textContent());
   expect(labels).toBe(sent);
@@ -779,7 +785,7 @@ test('connessione: la casella mette conn=1, SYN e FIN nelle caselle e nelle past
   // pastiglia con la scritta e il numero; il suggerimento con l'ISN vero
   const ctl = page.locator('.flight.f-ctl');
   await expect(ctl.locator('.seq')).toHaveText('SYN 0');
-  await expect(ctl).toHaveAttribute('aria-label', /^SYN, seq 0 \(ISN vero \d+\)$/);
+  await expect(ctl).toHaveAttribute('aria-label', /^SYN 0 \(ISN vero \d+\)$/);
   // un passo: il SYN arriva e parte il SYN-ACK
   await page.locator('#step').click();
   await expect(page.locator('#receiver-info')).toContainText('stato SYN_RCVD');
@@ -807,7 +813,7 @@ test('TCP 13: il registro chiama per nome SYN e FIN e il diagramma mostra stati 
   for (const line of [
     'SYN 0 eliminato dall’utente',
     'TIMEOUT sul SYN',
-    'ACK seq 2 eliminato dall’utente',
+    'ACK 2 eliminato dall’utente',
     'timeout: ritrasmette FIN, ACK 402',
     'fine del TIME_WAIT: connessione chiusa (CLOSED)',
   ])

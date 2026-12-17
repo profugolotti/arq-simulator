@@ -127,6 +127,8 @@ const rWinWidth = (ctx: DiagramContext) =>
 const SPAN_CUT = 0.15;
 /** Carattere delle etichette di finestra e di stato, un po' più piccolo delle altre. */
 const WIN_FONT = 10;
+/** Passo fra le righe di finestre e stati: con il carattere a 10 px, 13 era stretto. */
+const WIN_LINE = 14;
 
 function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
   const ruler = 40;
@@ -663,7 +665,7 @@ function drawRange(
   const sideTips = { sender: sTip, receiver: rTip };
   for (const side of ['sender', 'receiver'] as const) {
     const right = side === 'receiver';
-    for (const m of layoutLabels(withStates(side), LINE, LINE * 2)) {
+    for (const m of layoutLabels(withStates(side), WIN_LINE, WIN_LINE * 2)) {
       const gm = d.el('g', g, {});
       d.text(gm, right ? col.rWin : col.sWin, m.at, m.text, right ? 'end' : 'start', {
         fill: d.c('muted'),

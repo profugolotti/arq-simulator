@@ -49,7 +49,7 @@ import {
   TCP_MAX_DISTANCE,
   type Anchor,
 } from './geometry';
-import { translate, type Lang, type MessageKey } from './i18n';
+import { TCP_TEXTS, translate, variantKey, type Lang, type MessageKey } from './i18n';
 import { cssVariables, palettes } from './palettes';
 import { PalettePicker } from './palette-picker';
 import { buildLegend } from './legend';
@@ -494,7 +494,8 @@ export class App {
   }
 
   private t(key: MessageKey, params: Record<string, string | number | undefined> = {}): string {
-    return translate(this.ui.lang, key, params);
+    // con TCP i testi comuni parlano di segmenti (docs/glossario.md)
+    return translate(this.ui.lang, variantKey(key, isTcp(this.ui.config)), params);
   }
 
   // ---- simulazione ---------------------------------------------------------------
@@ -739,6 +740,8 @@ export class App {
     if (protocols[c.protocol].fixedWindow === undefined)
       c.window = Math.min(c.window, 2 ** bitsOf(c));
     this.sim = new Simulation(simConfigOf(c));
+    // frame o segmento: solo i testi che cambiano con TCP, gli altri possono essere dinamici
+    this.applyTexts(TCP_TEXTS);
     this.meter = new MetricsMeter(this.sim.config.channel.transmissionTime);
     this.diagram = new DiagramModel(this.sim.config.channel.propagationDelay);
     this.diagramView.reset();
@@ -2005,21 +2008,34 @@ export class App {
   private applyLang(): void {
     document.documentElement.lang = this.ui.lang;
     document.title = this.t('app.title');
-    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((e) => {
-      e.textContent = this.t(e.dataset.i18n as MessageKey);
-    });
-    document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((e) => {
-      e.setAttribute('aria-label', this.t(e.dataset.i18nAria as MessageKey));
-    });
-    document.querySelectorAll<HTMLElement>('[data-i18n-tip]').forEach((e) => {
-      setTip(e, this.t(e.dataset.i18nTip as MessageKey));
-    });
-    document.querySelectorAll<HTMLOptGroupElement>('[data-i18n-label]').forEach((e) => {
-      e.label = this.t(e.dataset.i18nLabel as MessageKey);
-    });
+    this.applyTexts();
     this.setPlaying(this.playing);
     this.palettePicker.update(this.ui.palette, (k) => this.t(k));
     this.renderLesson();
+  }
+
+  /**
+   * Testi fissi della pagina: dipendono dalla lingua e, per frame o segmento, dal protocollo.
+   * `only`: solo gli elementi con queste chiavi.
+   */
+  private applyTexts(only?: ReadonlySet<MessageKey>): void {
+    const keep = (key: string | undefined) => !only || only.has(key as MessageKey);
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((e) => {
+      if (!keep(e.dataset.i18n)) return;
+      e.textContent = this.t(e.dataset.i18n as MessageKey);
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((e) => {
+      if (!keep(e.dataset.i18nAria)) return;
+      e.setAttribute('aria-label', this.t(e.dataset.i18nAria as MessageKey));
+    });
+    document.querySelectorAll<HTMLElement>('[data-i18n-tip]').forEach((e) => {
+      if (!keep(e.dataset.i18nTip)) return;
+      setTip(e, this.t(e.dataset.i18nTip as MessageKey));
+    });
+    document.querySelectorAll<HTMLOptGroupElement>('[data-i18n-label]').forEach((e) => {
+      if (!keep(e.dataset.i18nLabel)) return;
+      e.label = this.t(e.dataset.i18nLabel as MessageKey);
+    });
   }
 
   private openLegend(): void {

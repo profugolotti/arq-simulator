@@ -1,7 +1,7 @@
 import type { Frame, SimEvent, TraceCode, TraceParams } from '../core';
 import { connByte, SYN_COLUMN } from './connection';
 import { controlLabel, sackBlocks } from './geometry';
-import { translate, type Lang, type MessageKey } from './i18n';
+import { translate, variantKey, type Lang, type MessageKey } from './i18n';
 
 export type LogSource = 'sender' | 'receiver' | 'channel';
 
@@ -25,9 +25,9 @@ export interface ConnInfo {
   segments: number;
 }
 
-/** Il segmento nel registro: "DATA seq 3", "ACK seq 4"; F9: come la pastiglia, "SYN 0 ACK 1". */
+/** Il frame nel registro: "DATA 3", "ACK 4" (docs/glossario.md); F9: come la pastiglia, "SYN 0 ACK 1". */
 export const frameName = (frame: Frame, from: 'sender' | 'receiver'): string =>
-  controlLabel(frame, from) ?? `${frame.kind === 'data' ? 'DATA' : 'ACK'} seq ${frame.seq}`;
+  controlLabel(frame, from) ?? `${frame.kind === 'data' ? 'DATA' : 'ACK'} ${frame.seq}`;
 
 /**
  * Codici che citano una colonna (#n): con la connessione, la colonna −1 è il SYN e quella dopo
@@ -51,7 +51,8 @@ export function formatEvent(
   conn?: ConnInfo,
 ): LogEntry | null {
   const tr = (key: MessageKey, params: Record<string, string | number | undefined> = {}) =>
-    translate(lang, key, params);
+    // con TCP (mss definito) i testi comuni parlano di segmenti
+    translate(lang, variantKey(key, mss !== undefined), params);
   switch (e.type) {
     case 'trace': {
       const p = textParams(e.params);

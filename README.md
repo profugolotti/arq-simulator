@@ -60,7 +60,7 @@ npm run build        # sito statico in dist/
     con più perdite nella stessa finestra evita i timeout di Reno.
   - **SACK** (riscontri selettivi), indipendente dal controllo di congestione: l'ACK elenca fino
     a 3 blocchi di byte già ricevuti oltre il buco ("S1700–2200 +1" sulla pastiglia), il sender
-    segna quei segmenti come confermati e ritrasmette un buco a ogni ACK duplicato, così più buchi
+    segna quei segmenti come riscontrati e ritrasmette un buco a ogni ACK duplicato, così più buchi
     ripartono nello stesso RTT.
   - **Connessione** (apertura e chiusura): SYN, SYN-ACK e ACK prima dei dati, FIN e ACK in
     ciascuna direzione alla fine, poi TIME_WAIT; stati del client e del server, numeri relativi
@@ -68,7 +68,7 @@ npm run build        # sito statico in dist/
   - **ACK ritardato**: il receiver riscontra un segmento in ordine ogni due, o dopo 2·L/R;
     fuori ordine l'ACK parte subito. Con metà degli ACK cwnd cresce più lentamente.
   - **Buffer del router** (collo di bottiglia): la coda del sender tiene al più K segmenti in attesa, gli
-    altri vengono scartati (contatore "Scartati dal buffer"). È ciò che fa nascere il dente di sega.
+    altri vengono scartati (contatore "Scartati dal router"). È ciò che fa nascere il dente di sega.
   - **Lettura dell'applicazione**: con una lettura lenta il buffer del receiver si riempie (caselle
     "ricevuto, non letto"), rwnd scende fino a zero e il sender si ferma; il persist timer invia
     una sonda.

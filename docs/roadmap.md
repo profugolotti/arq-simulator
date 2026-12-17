@@ -1,16 +1,17 @@
 # Roadmap
 
-| Fase   | Contenuto                                                                                                                                                                                                                                                                            | Stato         |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| **F1** | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
-| **F2** | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
-| **F3** | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | ✅ completata |
-| **F4** | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | ✅ completata |
-| **F5** | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata |
-| **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
-| **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
-| **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata |
-| **F9** | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata |
+| Fase    | Contenuto                                                                                                                                                                                                                                                                            | Stato           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| **F1**  | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata   |
+| **F2**  | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata   |
+| **F3**  | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | ✅ completata   |
+| **F4**  | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | ✅ completata   |
+| **F5**  | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata   |
+| **F6**  | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata   |
+| **F7**  | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata   |
+| **F8**  | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata   |
+| **F9**  | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata   |
+| **F10** | Rifinitura: glossario e coerenza dei nomi (IT/EN), prova in Firefox, apparato didattico                                                                                                                                                                                              | passi 1–2 fatti |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -861,6 +862,72 @@ rinviato in F5.
   rame e notte in inglese.
 
 **Revisione del passo 3 (17/12):** approvato così com'è. F9 completata.
+
+**Dopo il push (17/12).** Nella pagina il diagramma e il grafico della cwnd scrivevano
+`font-size: 10` senza unità: Chrome lo accetta, Firefox no (testo a 16 px, etichette
+accavallate). Ora `Draw` aggiunge `px` (c1e8892). Gli e2e girano solo in Chrome, quindi l'errore
+non era coperto.
+
+## F10: proposta (da discutere, 17/12/2026)
+
+Niente protocolli nuovi: rifinitura, coerenza dei nomi e, se serve, più apparato didattico.
+Come sempre si discute ogni passo prima di implementarlo.
+
+**Passo 1: glossario e revisione dei nomi (solo analisi, poi pausa).** Un file
+`docs/glossario.md` (IT ed EN) con il termine scelto per ogni concetto, le varianti da eliminare
+e dove compare (registro, pastiglie, diagramma, legenda, guide, esempi, domande, suggerimenti,
+SVG esportato, README e docs). L'utente decide caso per caso prima di toccare i testi. Discordanze
+già viste il 17/12, da completare con il controllo sistematico di `it.ts`, `en.ts`, `format.ts`,
+`geometry.ts`, `diagram.ts`, `protocol-help.ts`, `distance-help.ts`:
+
+- **Frame dati:** "DATA seq 3" nel registro, "DATA {seq}" nelle figure della guida e "DATA"
+  nella figura della distanza, "seq 3" nel diagramma, solo "3" nella pastiglia.
+- **ACK:** "ACK seq 4" nel registro (`format.ts`: il numero dell'ACK non è un numero di sequenza)
+  contro "ACK 4" nel diagramma e nella legenda.
+- **Frame o segmento:** "frame" per Stop-and-Wait, Go-Back-N e Selective Repeat, "segmento"
+  per TCP; verificare i testi comuni (per esempio "Perdita frame dati" anche con TCP).
+- **Perso, eliminato, scartato, ignorato:** definirli (canale, clic dell'utente, receiver che
+  butta via, stazione che non ne tiene conto) e controllare che ogni testo usi quello giusto.
+- **Riscontro e ACK, riscontrato e confermato** nella legenda e nelle guide.
+- **Variabili:** "base / prossimo / atteso" per i protocolli base, `snd_una / snd_nxt / rcv_nxt`
+  per TCP: stesso nome nel riquadro, nel diagramma ("atteso 402"), nei suggerimenti e nella guida.
+- **Contatori e maiuscole:** "Timeout" (contatore) e "timeout" (evento), "Inviati",
+  "Ritrasmessi"; nomi dei protocolli per intero o sigle (GBN, SR) secondo il contesto.
+- **Finestre:** sempre Ws e Wr, mai N (controllo di conferma).
+- **Inglese:** stessa revisione (frame/segment, lost/dropped/discarded, ACK/acknowledgment).
+
+Proposta da valutare: un test che cerca in `it.ts` ed `en.ts` le varianti vietate dal glossario,
+perché le discordanze non tornino.
+
+**Passo 2: applicazione e rifinitura.** Applicare il glossario a testi, disegno, registro,
+diagramma, legenda, guide, esempi e domande, docs e README. Rifiniture già note:
+
+- Firefox: aggiungere un progetto Firefox a Playwright (almeno per un sottoinsieme di e2e)
+  oppure una prova manuale a ogni fine fase; Firefox per Playwright è già installato.
+- Diagramma: due stati in righe vicine distano 13 px con carattere a 10 px (si leggono ma sono
+  stretti); in cima allo scorrimento "atteso 1" sotto "SYN_RCVD" esce tagliato.
+- Giro completo alla fine (4 palette, IT ed EN, Chrome e Firefox).
+
+**Passi 1 e 2: fatti (17/12/2026).** Decisioni e definizioni in `docs/glossario.md`. In sintesi:
+`DATA 3`, `ACK 4`, `SYN 0`, `FIN 401` in registro, diagramma e guida; con TCP i testi comuni
+hanno una versione `.tcp` con "segmento" (`TCP_TEXTS`); "scartato" per receiver e router
+("Scartati dal router"), "deleted" in inglese per l'utente; `rcv_nxt` nel diagramma TCP; test
+`tests/unit/glossary.test.ts`. Playwright gira anche in Firefox (80 prove, 40 per browser): i
+fallimenti in Firefox erano solo testi cambiati, più un font interrotto dal ricaricamento della
+pagina (NS_BINDING_ABORTED) che ora il controllo degli errori ignora. Diagramma: righe di
+finestre e stati a 14 px; il taglio di "atteso 1" sotto SYN_RCVD (ora "rcv_nxt 1") non si è visto negli screenshot,
+ma non è stato riprodotto nella condizione originale (etichetta sul bordo alto dopo lo
+scorrimento). Il giro completo (4 palette × IT/EN × Chrome/Firefox) resta per la fine di F10;
+fatti solo alcuni controlli a campione. La CI ora installa anche Firefox.
+
+**Passo 3: apparato didattico (scelta dell'utente fra le opzioni).** Oggi ci sono 28 esempi,
+17 con domande della modalità lezione.
+
+- Domande anche negli 11 esempi che non le hanno.
+- Glossario consultabile nell'app (scheda della guida), generato dagli stessi testi del passo 1.
+- Schede di lavoro stampabili per gli studenti, collegate agli esempi (consegna, cosa osservare,
+  domande), oppure un percorso guidato che concatena gli esempi.
+- Altro su indicazione dell'utente (per esempio esercizi con soluzione numerica su U = 1/(1+2a)).
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

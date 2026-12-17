@@ -22,10 +22,14 @@ export const en: Messages = {
   'tip.step': 'Runs a single event (a send, an arrival, a timeout) and stops.\nKey: right arrow.',
   'tip.reset':
     'Starts again with the same parameters. Random losses change; the actions recorded on frames are repeated exactly.',
+  'tip.reset.tcp':
+    'Starts again with the same parameters. Random losses change; the actions recorded on segments are repeated exactly.',
   'scenario.one': 'Scenario: 1 recorded action',
   'scenario.count': 'Scenario: {n} recorded actions',
   'scenario.tip':
-    'Your actions on frames (drop, speed up, slow down) are recorded: Restart repeats them on the same frames, even with another protocol, and the link contains them.',
+    'Your actions on frames (delete, speed up, slow down) are recorded: Restart repeats them on the same frames, even with another protocol, and the link contains them.',
+  'scenario.tip.tcp':
+    'Your actions on segments (delete, speed up, slow down) are recorded: Restart repeats them on the same segments, even with another protocol, and the link contains them.',
   'scenario.clear': 'Clear the recorded actions',
   'tip.speed':
     'Animation speed: it does not change the simulated times, only how fast you watch them go by.',
@@ -36,6 +40,7 @@ export const en: Messages = {
   'legend.sender': 'Sender slots',
   'legend.receiver': 'Receiver slots',
   'legend.frames': 'Frames in flight',
+  'legend.frames.tcp': 'Segments in flight',
   'legend.timers': 'Timers and windows',
   'legend.interaction': 'Commands',
   'legend.s.blocked': 'Outside the window: not sendable yet',
@@ -53,18 +58,26 @@ export const en: Messages = {
   'legend.r.buffered': 'Arrived out of order, kept in the buffer',
   'legend.r.delivered': 'Delivered to the upper layer',
   'legend.r.error': 'Wrong delivery: an old frame mistaken for a new one',
+  'legend.r.error.tcp': 'Wrong delivery: an old segment mistaken for a new one',
   'legend.f.data': 'Data frame: the number is the sequence number',
+  'legend.f.data.tcp': 'Data segment: the number is that of its first byte',
   'legend.f.ack': 'ACK: the number is the acknowledged sequence',
   'legend.f.retx': 'Retransmission',
   'legend.f.lost': 'Lost by the channel (✕) or deleted',
   'legend.t.window': 'Single window timer: seconds left',
   'legend.t.frame': 'One timer per frame waiting for an ACK',
-  'legend.w': 'Frame: send window (top) and receive window (bottom)',
+  'legend.w': 'Outline: send window (top) and receive window (bottom)',
   'legend.i.mouse': 'Mouse on a frame: left deletes · right speeds up ×2 · middle slows down ÷2',
+  'legend.i.mouse.tcp':
+    'Mouse on a segment: left deletes · right speeds up ×2 · middle slows down ÷2',
   'legend.i.touch': 'Whiteboard and tablet: tapping a frame deletes it',
+  'legend.i.touch.tcp': 'Whiteboard and tablet: tapping a segment deletes it',
   'legend.i.keys':
     'Keyboard: Tab to pick a frame, then Del, + or −. Space starts/stops, → one step, ? legend',
+  'legend.i.keys.tcp':
+    'Keyboard: Tab to pick a segment, then Del, + or −. Space starts/stops, → one step, ? legend',
   'stage.label': 'Animation of the frame exchange',
+  'stage.label.tcp': 'Animation of the segment exchange',
   'stage.sender': 'SENDER',
   'stage.receiver': 'RECEIVER',
   'stage.senderInfo': 'base {base}\nnext {next}',
@@ -75,8 +88,10 @@ export const en: Messages = {
   'stage.window': 'Ws = {n} · Wr = {wr} · k = {k} (seq 0…{max})',
   'stage.hint':
     'Mouse: left deletes · right speeds up ×2 · middle slows down ÷2. Whiteboard: a tap deletes. Keyboard: Tab to frames, Del / + / −.',
+  'stage.hint.tcp':
+    'Mouse: left deletes · right speeds up ×2 · middle slows down ÷2. Whiteboard: a tap deletes. Keyboard: Tab to segments, Del / + / −.',
   'stage.time': 't = {t} s',
-  'frame.data': 'Data frame #{abs}, seq {seq}',
+  'frame.data': 'DATA {seq} (#{abs})',
   'frame.ack': 'ACK {seq}',
   'frame.retx': ', retransmission',
   'stats.theory': 'Theoretical U',
@@ -85,11 +100,17 @@ export const en: Messages = {
   'stats.util': 'Measured utilization',
   'stats.util.tip':
     'Fraction of time the sender spends transmitting data frames, retransmissions included: total transmission time / elapsed time.',
+  'stats.util.tip.tcp':
+    'Fraction of time the sender spends transmitting data segments, retransmissions included: total transmission time / elapsed time.',
   'stats.eff': 'Useful efficiency',
   'stats.eff.tip':
     'Like utilization, but it counts only frames delivered to the upper layer: retransmissions occupy the channel without carrying new data.',
+  'stats.eff.tip.tcp':
+    'Like utilization, but it counts only segments delivered to the upper layer: retransmissions occupy the channel without carrying new data.',
   'stats.retx.tip':
     'Data frames transmitted again, after a timeout or a fast retransmit; the percentage is of all frames sent.',
+  'stats.retx.tip.tcp':
+    'Data segments transmitted again, after a timeout or a fast retransmit; the percentage is of all segments sent.',
   'stats.sent': 'Sent',
   'stats.retx': 'Retrans\u00ADmitted',
   'stats.acks': 'ACKs',
@@ -118,6 +139,7 @@ export const en: Messages = {
   'params.timeout': 'Timeout',
   'params.timeout.help': 'Shown by the ring on the sender',
   'params.distance': 'Distance (in frames)',
+  'params.distance.tcp': 'Distance (in segments)',
   'params.distance.help': 'L/R = {ttx} s · the timeout adapts',
   'params.distance.tcp.help': 'L/R = {ttx} s · the timeout adapts · with TCP at most {max}',
   'params.distance.info': 'Distance, times and utilization: explanation',
@@ -170,6 +192,7 @@ export const en: Messages = {
   'dh.cases.note':
     'The simulator shows a between 1 and 12: city fibre fits, the other cases are off the scale. On a LAN even Stop-and-Wait uses almost all of the channel; on a backbone or via satellite you need huge windows, and therefore many sequence-number bits.',
   'params.lossData': 'Data frame loss',
+  'params.lossData.tcp': 'Data segment loss',
   'params.lossAck': 'ACK loss',
   'params.fixed': 'Fixed by the protocol',
   'params.resetNote': 'Protocol, k, Ws, Wr and distance restart the simulation.',
@@ -184,23 +207,23 @@ export const en: Messages = {
     'With k = {k} bits the numbers are 0…{max}, then they repeat. If ACKs are lost the receiver moves on while the sender retransmits old frames: with Ws ≤ {safe} the windows share no number.',
   'warn.unsafe':
     'Unsafe window: with k = {k} the limit is Ws = {safe}. The receiver may mistake old frames for new ones.',
-  'trace.sender.send': 'sends DATA #{abs} (seq {seq})',
-  'trace.sender.retransmit': 'retransmits DATA #{abs} (seq {seq})',
+  'trace.sender.send': 'sends DATA {seq} (#{abs})',
+  'trace.sender.retransmit': 'retransmits DATA {seq} (#{abs})',
   'trace.sender.ackAccepted': 'ACK {seq} accepted (acknowledges #{abs})',
   'trace.sender.ackCumulative': 'ACK {seq} cumulative: acknowledges #{from}…#{abs}',
   'trace.sender.ackIgnored': 'ACK {seq} duplicate: ignored',
   'trace.sender.windowSlide.tcp': 'snd_una advances: {from} → {to}',
   'trace.sender.windowSlide': 'window slides: base {from} → {to}',
   'trace.sender.timeout': 'TIMEOUT on frame #{abs}',
-  'trace.receiver.accept': 'DATA seq {seq} accepted as #{abs}',
-  'trace.receiver.buffer': 'DATA seq {seq} out of order: buffered as #{abs}',
-  'trace.receiver.duplicate':
-    'DATA seq {seq} already received (#{abs}): discarded, repeats ACK {seq}',
+  'trace.sender.timeout.tcp': 'TIMEOUT on segment #{abs}',
+  'trace.receiver.accept': 'DATA {seq} accepted as #{abs}',
+  'trace.receiver.buffer': 'DATA {seq} out of order: buffered as #{abs}',
+  'trace.receiver.duplicate': 'DATA {seq} already received (#{abs}): discarded, repeats ACK {seq}',
   'stage.outOfOrder': 'out of order: discarded → ACK {ack}',
   'stage.ackOld': 'old ACK {seq}: ignored',
   'stage.fastRetransmit': '3 duplicate ACKs → fast retransmit',
   'stage.tcpDuplicate': 'already received → ACK {ack}',
-  'stage.ackIgnored': 'ACK {seq} already received: ignored',
+  'stage.ackIgnored': 'ACK {seq} duplicate: ignored',
   'frame.dup': ', duplicate',
   'legend.f.ack.tcp':
     'ACK: the number is the next expected byte (it acknowledges all the bytes before)',
@@ -209,19 +232,19 @@ export const en: Messages = {
   'legend.f.dup': 'Duplicate ACK: repeats an acknowledgement already sent',
   'stage.duplicate': 'already received → ACK {seq}',
   'trace.receiver.outOfOrder':
-    'DATA seq {seq} out of order (expected #{abs}): discarded, repeats ACK {ack}',
-  'trace.receiver.outOfWindow': 'DATA seq {seq} outside the window: ignored',
+    'DATA {seq} out of order (expected #{abs}): discarded, repeats ACK {ack}',
+  'trace.receiver.outOfWindow': 'DATA {seq} outside the window: discarded',
   'trace.receiver.deliver': 'delivers to the upper layer #{from}…#{last}',
   'trace.sender.ackOld': 'ACK {seq} is old, already superseded: ignored',
   'trace.sender.dupAck': 'ACK {seq} duplicate no. {count}',
-  'trace.sender.fastRetransmit': '3 duplicate ACKs: fast retransmit of segment #{abs} (seq {seq})',
+  'trace.sender.fastRetransmit': '3 duplicate ACKs: fast retransmit of DATA {seq} (#{abs})',
   'trace.sender.fastRetransmitSkipped':
     '3 duplicate ACKs, but segment #{abs} has already been retransmitted: no fast retransmit',
   'trace.sender.rttSample':
     'RTT sample on segment #{abs}: {rtt} ms → SRTT {srtt} ms, RTTVAR {rttvar} ms, RTO {rto} ms',
   'trace.sender.rttKarn': 'no RTT sample: the ACK covers retransmitted segment #{abs} (Karn)',
   'trace.sender.rtoBackoff': 'backoff: RTO doubles to {rto} ms',
-  'trace.receiver.tcpDuplicate': 'DATA seq {seq} already received (#{abs}): discarded',
+  'trace.receiver.tcpDuplicate': 'DATA {seq} already received (#{abs}): discarded',
   'trace.receiver.sendAck': 'sends ACK {ack} (next expected byte) with window {win} bytes',
   'trace.receiver.sendAck.sack':
     'sends ACK {ack} (next expected byte) with window {win} bytes and SACK {blocks} (bytes already received past the hole)',
@@ -234,18 +257,18 @@ export const en: Messages = {
   'trace.sender.partialAckResent':
     'partial ACK {seq}: segment #{abs} already retransmitted (SACK), cwnd = {cwnd}, still in fast recovery',
   'trace.sender.sackRetransmit':
-    'SACK: segment #{abs} (seq {seq}) is missing below the SACKed ones, retransmitted',
+    'SACK: DATA {seq} (#{abs}) is missing below the SACKed segments, retransmitted',
   'trace.sender.windowUpdate': 'ACK {seq} updates the window: rwnd = {rwnd} segments',
   'trace.sender.zeroWindow': 'rwnd = 0: the sender stops and starts the persist timer ({rto} ms)',
-  'trace.sender.persistProbe': 'persist timer: probe DATA seq {seq} (#{abs})',
+  'trace.sender.persistProbe': 'persist timer: probe DATA {seq} (#{abs})',
   'trace.sender.windowOpen': 'the window reopens: rwnd = {rwnd} segments',
   'trace.sender.probeAck': 'ACK {seq} with rwnd = 0: the window is still closed',
-  'trace.sender.syn': 'opens the connection: sends SYN seq 0 (real ISN {isn})',
-  'trace.sender.synRetransmit': 'retransmits SYN seq 0',
+  'trace.sender.syn': 'opens the connection: sends SYN 0 (real ISN {isn})',
+  'trace.sender.synRetransmit': 'retransmits SYN 0',
   'trace.sender.established': 'SYN-ACK received: sends ACK {ack}, connection open (ESTABLISHED)',
   'trace.sender.synAckDuplicate': 'repeated SYN-ACK: ACK {ack} was lost, sends it again',
-  'trace.sender.fin': 'no more data: sends FIN seq {seq} (FIN_WAIT_1)',
-  'trace.sender.finRetransmit': 'retransmits FIN seq {seq}',
+  'trace.sender.fin': 'no more data: sends FIN {seq} (FIN_WAIT_1)',
+  'trace.sender.finRetransmit': 'retransmits FIN {seq}',
   'trace.sender.finAcked':
     'ACK {ack} acknowledges the FIN: waits for the server’s FIN (FIN_WAIT_2)',
   'trace.sender.peerFin': 'server FIN: sends ACK {ack} and waits in TIME_WAIT for {duration} ms',
@@ -257,10 +280,10 @@ export const en: Messages = {
   'trace.receiver.synDuplicate': 'repeated SYN: the server’s timer retransmits the SYN-ACK',
   'trace.receiver.synAckRetransmit': 'timeout: retransmits SYN-ACK',
   'trace.receiver.established': 'ACK {ack} received: connection open (ESTABLISHED)',
-  'trace.receiver.fin': 'FIN seq {seq} received: the client is done (CLOSE_WAIT)',
+  'trace.receiver.fin': 'FIN {seq} received: the client is done (CLOSE_WAIT)',
   'trace.receiver.finOutOfOrder':
-    'FIN seq {seq} before the missing data: remembered, repeats ACK {ack}',
-  'trace.receiver.finDuplicate': 'FIN seq {seq} already received: repeats ACK {ack}',
+    'FIN {seq} before the missing data: remembered, repeats ACK {ack}',
+  'trace.receiver.finDuplicate': 'FIN {seq} already received: repeats ACK {ack}',
   'trace.receiver.close': 'the application has read everything: sends FIN, ACK {ack} (LAST_ACK)',
   'trace.receiver.finRetransmit': 'timeout: retransmits FIN, ACK {ack}',
   'trace.receiver.closed': 'last ACK received: connection closed (CLOSED)',
@@ -272,9 +295,9 @@ export const en: Messages = {
   'trace.sender.rttKarn.syn': 'no RTT sample: the SYN was retransmitted (Karn)',
   'trace.receiver.sendSynAck':
     'sends SYN-ACK: seq 0 (real ISN {isn}), ACK {ack}, window {win} bytes',
-  'frame.syn': 'SYN, seq {seq} (real ISN {isn})',
+  'frame.syn': 'SYN {seq} (real ISN {isn})',
   'frame.synAck': 'SYN-ACK, seq {own} and ACK {seq} (server’s real ISN {isn})',
-  'frame.fin': 'client FIN, seq {seq}',
+  'frame.fin': 'client FIN {seq}',
   'frame.finServer': 'server FIN, seq {own} and ACK {seq}',
   'frame.rst': 'RST: the connection is already closed',
   'stage.connState': 'state {state}',
@@ -289,9 +312,9 @@ export const en: Messages = {
     'Acknowledgement and control segments: the ACKs (the client’s too), the SYN-ACK, the server FIN and the RST, retransmissions included.',
   'stats.timeouts.tip.conn':
     'Expiries of the retransmission timers, of both the client and the server (SYN-ACK and FIN). The end of TIME_WAIT does not count.',
-  'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer full, discarded',
+  'trace.receiver.full': 'DATA {seq} (#{abs}): buffer full, discarded',
   'trace.receiver.delayAck':
-    'segment seq {seq} in order: delayed ACK, waits for the next one (at most 2·L/R)',
+    'DATA {seq} in order: delayed ACK, waits for the next segment (at most 2·L/R)',
   'trace.receiver.delayedAckTimeout': 'no other segment within 2·L/R: sends ACK {ack}',
   'trace.receiver.windowUpdate':
     'the application has read: sends ACK {ack} with window {win} bytes',
@@ -302,17 +325,22 @@ export const en: Messages = {
   'event.slower': '{frame} slowed down',
   'event.wrongDelivery': 'WRONG DELIVERY: message {payload} instead of {expected}',
   'event.reordered': '{frame} delayed by the channel: it can arrive after frames sent later',
+  'event.reordered.tcp': '{frame} delayed by the channel: it can arrive after segments sent later',
   'event.copy': 'The channel duplicates {frame}: a copy will arrive',
   'frame.copy': ', channel copy',
   'legend.f.copy': 'Copy created by the channel (duplication)',
   'params.advanced': 'Advanced channel',
   'params.advanced.on': 'on',
   'params.advanced.what': 'Variable delays, reordering and copies of frames and ACKs',
+  'params.advanced.what.tcp': 'Variable delays, reordering and copies of segments and ACKs',
   'params.jitter': 'Jitter',
   'params.jitter.help': '{min} to {max} s per trip',
   'params.jitter.off': 'Off: every frame takes {min} s',
+  'params.jitter.off.tcp': 'Off: every segment takes {min} s',
   'params.reorder': 'Reordering',
   'params.reorder.help': 'Frame or ACK delayed by 2–4 L/R: it can arrive after frames sent later',
+  'params.reorder.help.tcp':
+    'Segment or ACK delayed by 2–4 L/R: it can arrive after segments sent later',
   'params.duplicate': 'Duplication',
   'warn.timeoutEarly':
     'With variable delays a round trip can take up to {rtt} s: the timeout ({timeout} s) may expire too early and cause needless retransmissions.',
@@ -327,9 +355,13 @@ export const en: Messages = {
   'stats.retxArrived': 'Resent, already arrived',
   'stats.retxArrived.tip':
     'Retransmissions of frames the receiver had already received (or that were on their way). In Go-Back-N they include frames that arrived out of order and were discarded.',
+  'stats.retxArrived.tip.tcp':
+    'Retransmissions of segments the receiver had already received (or that were on their way).',
   'stats.multiArrived': 'Arrived more than once',
   'stats.multiArrived.tip':
     'Data frames that reached the receiver more than once: retransmissions or channel copies.',
+  'stats.multiArrived.tip.tcp':
+    'Data segments that reached the receiver more than once: retransmissions or channel copies.',
   'lang.it': 'Italiano',
   'lang.en': 'English',
   'ph.open': 'ARQ techniques: explanation',
@@ -437,7 +469,7 @@ export const en: Messages = {
   'dg.toEnd': 'Go to the end: the diagram follows the simulation again',
   'dg.export': 'Export SVG',
   'dg.export.tip': 'Save the whole diagram, from t = 0 to now, as an SVG image',
-  'dg.data': 'seq {seq}',
+  'dg.data': 'DATA {seq}',
   'dg.ack': 'ACK {seq}',
   'dg.ackDupN': 'ACK {seq} dup {n}',
   'dg.ackDup': 'ACK {seq} dup',
@@ -469,10 +501,12 @@ export const en: Messages = {
   'dg.tip.lost': 'lost at t = {t} s',
   'dg.tip.dropped': 'deleted at t = {t} s',
   'dg.tip.timer': 'Timer of frame #{abs}',
+  'dg.tip.timer.tcp': 'Timer of segment #{abs}',
   'dg.tip.timerRunning': 'Timer: started at t = {start} s, still running',
   'dg.tip.timerStopped': 'Timer: started at t = {start} s, stopped at t = {stop} s by the ACK',
   'dg.tip.timerRestarted': 'Timer: started at t = {start} s, restarted at t = {stop} s',
   'dg.win.expected': 'expected {seq}',
+  'dg.win.expected.tcp': 'rcv_nxt {seq}',
   'dg.win.zero': '[ ] zero window',
   'dg.head.sWin': 'Window',
   'dg.head.rWin': 'Window',
@@ -702,31 +736,31 @@ export const en: Messages = {
     'With a = 1 the sender transmits for a third of the cycle: theoretical U 33 %. Set Distance (in frames) to 12 in the Parameters panel: the frame takes an ever smaller part of the cycle and U drops to 4 %.',
   'ex.saw-frame-perso.title': 'Stop-and-Wait: a lost frame',
   'ex.saw-frame-perso.text':
-    'Data frame 1 is dropped halfway. The receiver gets nothing and does not answer: the sender’s timer expires and frame 1 is sent again (dashed border in the diagram).',
+    'Data frame 1 is deleted halfway. The receiver gets nothing and does not answer: the sender’s timer expires and frame 1 is sent again (dashed border in the diagram).',
   'ex.saw-ack-perso.title': 'Stop-and-Wait: a lost ACK',
   'ex.saw-ack-perso.text':
-    'Frame 1 arrives, but its ACK is dropped. At the timeout the sender retransmits frame 1: the receiver recognises it as a duplicate, discards it and repeats the ACK.',
+    'Frame 1 arrives, but its ACK is deleted. At the timeout the sender retransmits frame 1: the receiver recognises it as a duplicate, discards it and repeats the ACK.',
   'ex.gbn-finestra.title': 'Go-Back-N: how much the window matters',
   'ex.gbn-finestra.text':
     'With Ws = 1 Go-Back-N behaves like Stop-and-Wait: theoretical U about 8 %. Raise Sender window Ws up to 7 and watch theoretical U and Measured utilisation grow.',
   'ex.gbn-perdita.title': 'Go-Back-N: a frame lost in the middle of the window',
   'ex.gbn-perdita.text':
-    'Frame 2 is dropped. Frames 3, 4 and 5 arrive out of order: the receiver discards them and repeats ACK 1 (dup). At the timeout the sender retransmits 2 and every frame after it.',
+    'Frame 2 is deleted. Frames 3, 4 and 5 arrive out of order: the receiver discards them and repeats ACK 1 (dup). At the timeout the sender retransmits 2 and every frame after it.',
   'ex.gbn-finestra-errata.title': 'Go-Back-N: window too large',
   'ex.gbn-finestra-errata.text':
-    'k = 2 (seq 0…3) and Ws = 4, one above the safe maximum. The receiver accepts frames 0…3, but their ACKs are dropped. The sender retransmits the old 0…3: the receiver now expects seq 0 of the new frame and accepts the old 0 in its place. Wrong delivery (red box).',
+    'k = 2 (seq 0…3) and Ws = 4, one above the safe maximum. The receiver accepts frames 0…3, but their ACKs are deleted. The sender retransmits the old 0…3: the receiver now expects seq 0 of the new frame and accepts the old 0 in its place. Wrong delivery (red box).',
   'ex.sr-perdita.title': 'Selective Repeat: a lost frame',
   'ex.sr-perdita.text':
-    'The same fault as in the Go-Back-N example: frame 2 is dropped. Frames 3, 4 and 5 are buffered and get their own ACK; only the timer of 2 expires, and only 2 is resent. When it arrives, the receiver delivers 2…5 together.',
+    'The same fault as in the Go-Back-N example: frame 2 is deleted. Frames 3, 4 and 5 are buffered and get their own ACK; only the timer of 2 expires, and only 2 is resent. When it arrives, the receiver delivers 2…5 together.',
   'ex.sr-confronto.title': 'Go-Back-N versus Selective Repeat, with losses',
   'ex.sr-confronto.text':
     'It starts in Go-Back-N with 20 % of data frames lost and stops by itself after a minute: note Retransmitted and Useful efficiency. Then choose Selective Repeat in the protocol menu: the simulation restarts with the same losses (exactly the same frames are lost) and stops again after a minute, so the comparison is fair.',
   'ex.sr-finestra-errata.title': 'Selective Repeat: window too large',
   'ex.sr-finestra-errata.text':
-    'k = 3 (seq 0…7) and Ws = 5, above the safe maximum of 4. The receiver accepts frames 0…4 and moves its window to 5 6 7 0 1, but the ACKs are dropped. The sender retransmits the old frame 0: for the receiver seq 0 is inside the window, so it keeps it as if it were the new frame 8. Wrong delivery.',
+    'k = 3 (seq 0…7) and Ws = 5, above the safe maximum of 4. The receiver accepts frames 0…4 and moves its window to 5 6 7 0 1, but the ACKs are deleted. The sender retransmits the old frame 0: for the receiver seq 0 is inside the window, so it keeps it as if it were the new frame 8. Wrong delivery.',
   'ex.sr-finestra-receiver.title': 'Selective Repeat: receiver window Wr = 1 versus Wr = Ws',
   'ex.sr-finestra-receiver.text':
-    'The same fault as in “Selective Repeat: a lost frame”, but with receiver window Wr = 1: the receiver accepts only the frame it is waiting for. Frame 2 is dropped; 3, 4 and 5 arrive outside the window: the receiver discards them and replies ACK ≤1 (cumulative), which the sender ignores because it already has ACK 1. The timers of 2, 3, 4 and 5 expire one after another and the four frames are sent again: note Timeouts and Retransmitted. Then set Wr to 4 (= Ws) in the Parameters panel: same fault, 3, 4 and 5 are buffered and only 2 is resent. In exchange, with Wr = 1 the rule Ws + Wr ≤ 2^k allows Ws up to 7.',
+    'The same fault as in “Selective Repeat: a lost frame”, but with receiver window Wr = 1: the receiver accepts only the frame it is waiting for. Frame 2 is deleted; 3, 4 and 5 arrive outside the window: the receiver discards them and replies ACK ≤1 (cumulative), which the sender ignores because it already has ACK 1. The timers of 2, 3, 4 and 5 expire one after another and the four frames are sent again: note Timeouts and Retransmitted. Then set Wr to 4 (= Ws) in the Parameters panel: same fault, 3, 4 and 5 are buffered and only 2 is resent. In exchange, with Wr = 1 the rule Ws + Wr ≤ 2^k allows Ws up to 7.',
   'ex.saw-jitter.title': 'Stop-and-Wait: variable delay (jitter)',
   'ex.saw-jitter.text':
     'No frame is lost, but every trip takes a little more or less time (jitter ± 50 %). The timeout (3.5 s) is just above the average round trip (3 s): the ACK of frame 0 arrives late, the timer expires and the sender retransmits a frame that had already arrived. The receiver discards the duplicate and repeats the ACK, which the sender ignores. Look at “Resent, already arrived” and “Arrived more than once”. TCP avoids this waste by adapting the timeout to the measured times (RTO).',
@@ -827,7 +861,7 @@ export const en: Messages = {
   'ph.tcpcc.multi':
     'Reno copes with one loss per window. If two segments are lost in the same window, the first new ACK after the fast retransmit is “partial”: it acknowledges the first hole but stops at the second. Reno takes it as the end of fast recovery; too few duplicate ACKs arrive for the second hole, so a timeout is needed and cwnd goes back to 1. NewReno understands from the partial ACK where the next hole is: it retransmits it at once and stays in fast recovery until everything that was in flight at the loss has been acknowledged. Each hole costs one RTT instead of a timeout. In the cwnd chart the partial ACK is the hollow triangle.',
   'ph.tcpcc.sack':
-    'With SACK (selective acknowledgements, RFC 2018) the ACK also lists up to 3 blocks of bytes already received beyond the hole, the most recent first. The sender marks those segments as acknowledged, like the confirmed frames of Selective Repeat, and sees where all the holes are: at each duplicate ACK after the fast retransmit it resends the next hole not yet resent (RFC 6675, simplified). So several holes are resent in the same RTT. The blocks are not a guarantee, because the receiver might discard that data: at a timeout the sender forgets them.',
+    'With SACK (selective acknowledgements, RFC 2018) the ACK also lists up to 3 blocks of bytes already received beyond the hole, the most recent first. The sender marks those segments as acknowledged, like the frames acknowledged out of order in Selective Repeat, and sees where all the holes are: at each duplicate ACK after the fast retransmit it resends the next hole not yet resent (RFC 6675, simplified). So several holes are resent in the same RTT. The blocks are not a guarantee, because the receiver might discard that data: at a timeout the sender forgets them.',
   'ph.tcpcc.eff':
     'The window Ws changes over time, so U = Ws / (1 + 2a) no longer holds: the simulator shows the average cwnd (or the Average window, with a slow application) and the Measured utilization. Reno, which halves after 3 duplicate ACKs instead of going back to 1, stays closer to the maximum than Tahoe.',
   'ph.tcpcc.try1':
@@ -858,13 +892,13 @@ export const en: Messages = {
     'The ACK is partial, so NewReno stays in fast recovery; but 1600 has been on its way since the fourth duplicate and need not be sent again. Half a second later ACK 2700 arrives and fast recovery ends: one RTT earlier than without SACK.',
   'ex.tcp-ack-cumulativo.title': 'TCP 1 · From Selective Repeat to TCP: the cumulative ACK',
   'ex.tcp-ack-cumulativo.text':
-    'New: bytes are counted, not frames; the ACK gives the next byte expected and acknowledges everything before it.\nSeen before: Selective Repeat (receiver with a buffer, sender window Ws).\nSegments of 100 bytes: segment 100 carries bytes 100…199 and the reply is ACK 200, “I am waiting for byte 200”. ACK 200 is dropped, but the sender does not suffer: ACK 300, which arrives right after, also acknowledges segment 100. No timeout, no retransmission. Then choose Selective Repeat in the protocol menu: same fault, but each ACK covers a single frame, the timer of frame 1 expires and the frame is sent again. TCP timers and duplicate ACKs come in steps 2–4.',
+    'New: bytes are counted, not frames; the ACK gives the next byte expected and acknowledges everything before it.\nSeen before: Selective Repeat (receiver with a buffer, sender window Ws).\nSegments of 100 bytes: segment 100 carries bytes 100…199 and the reply is ACK 200, “I am waiting for byte 200”. ACK 200 is deleted, but the sender does not suffer: ACK 300, which arrives right after, also acknowledges segment 100. No timeout, no retransmission. Then choose Selective Repeat in the protocol menu: same fault, but each ACK covers a single frame, the timer of frame 1 expires and the frame is sent again. TCP timers and duplicate ACKs come in steps 2–4.',
   'ex.tcp-fast-retransmit.title': 'TCP 4 · Three duplicate ACKs: fast retransmit',
   'ex.tcp-fast-retransmit.text':
-    'New: at the third duplicate ACK the sender resends at once, without waiting for the RTO.\nSeen before: TCP 2 (duplicate ACKs and waiting for the RTO).\nWs = Wr = 6 segments: 200 is dropped. Segments 300, 400 and 500 arrive and are buffered: to each one the receiver replies ACK 200 (dup 1, 2, 3). At the third duplicate the sender resends 200 without waiting for the timeout. When it arrives, the gap is filled and a single ACK 800 acknowledges everything. In TCP 2, with Ws = 3 segments, there were only 2 duplicates and the sender had to wait for the RTO; the same happens when the last segment of a transfer is lost.',
+    'New: at the third duplicate ACK the sender resends at once, without waiting for the RTO.\nSeen before: TCP 2 (duplicate ACKs and waiting for the RTO).\nWs = Wr = 6 segments: 200 is deleted. Segments 300, 400 and 500 arrive and are buffered: to each one the receiver replies ACK 200 (dup 1, 2, 3). At the third duplicate the sender resends 200 without waiting for the timeout. When it arrives, the gap is filled and a single ACK 800 acknowledges everything. In TCP 2, with Ws = 3 segments, there were only 2 duplicates and the sender had to wait for the RTO; the same happens when the last segment of a transfer is lost.',
   'ex.tcp-rto.title': 'TCP 2 · A lost segment: waiting for the RTO',
   'ex.tcp-rto.text':
-    'New: a single timer, on the oldest unacknowledged segment; on timeout only that segment is resent and the RTO doubles (backoff).\nSeen before: TCP 1 (cumulative ACK).\nWs = Wr = 3 segments: 200 is dropped, 300 and 400 arrive and are buffered. To each one the receiver replies ACK 200, the byte it is still waiting for: an ACK equal to the previous one is called a duplicate (dup 1, 2). The sender waits for the timer to expire and resends only 200; when it arrives, a single ACK 500 acknowledges everything. With 3 duplicates the sender would not wait for the timeout (TCP 4); how the RTO is computed is shown in TCP 3.',
+    'New: a single timer, on the oldest unacknowledged segment; on timeout only that segment is resent and the RTO doubles (backoff).\nSeen before: TCP 1 (cumulative ACK).\nWs = Wr = 3 segments: 200 is deleted, 300 and 400 arrive and are buffered. To each one the receiver replies ACK 200, the byte it is still waiting for: an ACK equal to the previous one is called a duplicate (dup 1, 2). The sender waits for the timer to expire and resends only 200; when it arrives, a single ACK 500 acknowledges everything. With 3 duplicates the sender would not wait for the timeout (TCP 4); how the RTO is computed is shown in TCP 3.',
   'ex.tcp-jitter.title': 'TCP 3 · The RTO adapts to a variable delay',
   'ex.tcp-jitter.text':
     'New: the RTO is computed from RTT samples.\nNew parameter: Jitter (Advanced channel), here ± 50 %.\nSeen before: TCP 2 (timer and backoff).\nNo losses, but every trip takes a little more or less time. At first the initial RTO of 4 s applies, which is too short: the timer expires and the sender resends a segment that had already arrived. Then every ACK brings an RTT sample: next to the sender SRTT (the average), RTTVAR (how much it varies) and RTO = SRTT + 4·RTTVAR, which stays above the measured times. The ACK of a resent segment gives no sample, because it is unknown which transmission it answers (Karn’s algorithm). For the rest of the minute no timer expires: compare with the Stop-and-Wait example with jitter, which has a fixed timeout.',
@@ -924,7 +958,7 @@ export const en: Messages = {
   'stats.cwndAvg.unit': 'segments',
   'stats.cwndAvg.tip':
     'Time average of the congestion window: with a changing window Ws / (1 + 2a) no longer applies.',
-  'stats.overflow': 'Discarded by buffer',
+  'stats.overflow': 'Discarded by router',
   'stats.overflow.tip':
     'Segments discarded by the full bottleneck queue (not counted among the lost ones).',
   'stats.fastRetx': 'Fast retransmit',
@@ -967,7 +1001,7 @@ export const en: Messages = {
     'Time average of the sender window Ws = rwnd: with a slow application Ws / (1 + 2a) no longer applies.',
   'ex.tcp-slow-start.title': 'TCP 7 · Congestion: slow start and congestion avoidance',
   'ex.tcp-slow-start.text':
-    'New: the congestion window cwnd and the threshold ssthresh; the Tahoe variant.\nNew parameters: Congestion control (here Tahoe) and Bottleneck buffer (here 3 segments).\nSeen before: TCP 4 (3 duplicate ACKs), TCP 6 (receiver window).\nWatch the Congestion window view. At first cwnd = 1 and grows by 1 for every new ACK, so it doubles every RTT: this is slow start. The first time it stops at Wr (10 segments, the initial ssthresh). When too many segments reach the bottleneck queue, one is discarded (Discarded by buffer) and 3 duplicate ACKs come back. Tahoe sets ssthresh = cwnd/2 and restarts from cwnd = 1: slow start up to ssthresh, then growth becomes linear, about 1 segment per RTT (congestion avoidance), until the next loss.',
+    'New: the congestion window cwnd and the threshold ssthresh; the Tahoe variant.\nNew parameters: Congestion control (here Tahoe) and Router buffer (here 3 segments).\nSeen before: TCP 4 (3 duplicate ACKs), TCP 6 (receiver window).\nWatch the Congestion window view. At first cwnd = 1 and grows by 1 for every new ACK, so it doubles every RTT: this is slow start. The first time it stops at Wr (10 segments, the initial ssthresh). When too many segments reach the bottleneck queue, one is discarded (Discarded by router) and 3 duplicate ACKs come back. Tahoe sets ssthresh = cwnd/2 and restarts from cwnd = 1: slow start up to ssthresh, then growth becomes linear, about 1 segment per RTT (congestion avoidance), until the next loss.',
   'ex.tcp-dente-di-sega.title': 'TCP 8 · Reno and the sawtooth',
   'ex.tcp-dente-di-sega.text':
     'New: fast recovery; after 3 duplicate ACKs cwnd is halved instead of going back to 1.\nNew parameter: Reno in the Congestion control menu; bottleneck of 4 segments.\nSeen before: TCP 7 (slow start, congestion avoidance, Tahoe).\nTwo minutes with Reno. Each time the queue fills up a segment is discarded and 3 duplicate ACKs arrive: Reno sets ssthresh = cwnd/2, retransmits (fast retransmit) and enters fast recovery with cwnd = ssthresh + 3; at the first new ACK cwnd drops to ssthresh, without going back to 1. Then it grows linearly again until the queue is full: this is the sawtooth (additive increase, multiplicative decrease). No timeouts. Try Tahoe in the Congestion control menu and compare average cwnd and Measured utilization.',
@@ -1054,7 +1088,7 @@ export const en: Messages = {
   'frame.ackCum': 'cumulative ACK ≤ {seq}',
   'dg.ackCum': 'ACK ≤{seq}',
   'trace.receiver.cumulativeAck':
-    'DATA seq {seq} outside the window (expecting #{abs}): discarded, cumulative ACK ≤ {ack}',
+    'DATA {seq} outside the window (expecting #{abs}): discarded, cumulative ACK ≤ {ack}',
   'dg.note.receiver.cumulativeAck': '{seq} out of window',
   'protocol.tip':
     'The ARQ protocol to simulate. Changing it restarts the simulation with the same parameters.',
@@ -1083,19 +1117,29 @@ export const en: Messages = {
     'Wr: how many frames the receiver accepts. In Go-Back-N Wr = 1: it accepts only the expected frame and discards out-of-order ones, which the sender will have to retransmit. With Wr > 1 it becomes Selective Repeat.',
   'params.distance.tip':
     'a = propagation / transmission (L/R): how many frames fit on the channel one behind the other.',
+  'params.distance.tip.tcp':
+    'a = propagation / transmission (L/R): how many segments fit on the channel one behind the other.',
   'params.timeout.tip':
     'How long the sender waits for the ACK before retransmitting. Too short: needless retransmissions; too long: time lost.',
   'params.timeout.tcp.tip': 'TCP’s timeout until there is a round-trip (RTT) sample.',
   'params.lossData.tip':
     'Probability that the channel loses a data frame. Each frame is lost at random, independently of the others.',
+  'params.lossData.tip.tcp':
+    'Probability that the channel loses a data segment. Each segment is lost at random, independently of the others.',
   'params.lossAck.tip':
     'Probability that the channel loses an ACK: the frame has arrived, but the sender does not know it and sooner or later retransmits it.',
   'params.jitter.tip':
     'Each trip takes a little more or less than the propagation time, but frames never overtake each other.',
+  'params.jitter.tip.tcp':
+    'Each trip takes a little more or less than the propagation time, but segments never overtake each other.',
   'params.reorder.tip':
     'Probability that a frame or an ACK falls behind and arrives after others sent later.',
+  'params.reorder.tip.tcp':
+    'Probability that a segment or an ACK falls behind and arrives after others sent later.',
   'params.duplicate.tip':
     'Probability that the channel also delivers a copy of the frame or ACK, shortly after the original.',
+  'params.duplicate.tip.tcp':
+    'Probability that the channel also delivers a copy of the segment or ACK, shortly after the original.',
   'params.read.tip': 'Segments per second that the receiver’s application reads from the buffer.',
   'params.bottleneck.tip':
     'Queue of the bottleneck router: when it is full it drops the extra segments (tail drop).',
@@ -1105,14 +1149,21 @@ export const en: Messages = {
     'Opens the explanation of distance, times and utilization, with the formulas.',
   'param.tipButton': '{name}: explanation',
   'stats.sent.tip': 'Data frames transmitted by the sender, retransmissions included.',
+  'stats.sent.tip.tcp': 'Data segments transmitted by the sender, retransmissions included.',
   'stats.acks.tip': 'ACKs sent by the receiver, repeated and cumulative ones included.',
   'stats.lost.tip':
     'Data frames and ACKs lost at random by the channel, according to the loss probabilities.',
+  'stats.lost.tip.tcp':
+    'Data segments and ACKs lost at random by the channel, according to the loss probabilities.',
   'stats.dropped.tip':
-    'Frames and ACKs dropped with the mouse or keyboard, or by the recorded actions of the example.',
+    'Frames and ACKs deleted with the mouse or keyboard, or by the recorded actions of the example.',
+  'stats.dropped.tip.tcp':
+    'Segments and ACKs deleted with the mouse or keyboard, or by the recorded actions of the example.',
   'stats.timeouts.tip': 'Times a timer expired before the ACK arrived.',
   'stats.delivered.tip': 'Messages delivered in order to the receiver’s upper layer.',
   'stats.errors.tip':
     'Messages delivered wrongly: an old frame taken for a new one. It happens with a window beyond the safe limit, or if numbers wrap around with reordering and copies.',
+  'stats.errors.tip.tcp':
+    'Messages delivered wrongly: an old segment mistaken for a new one. With TCP’s 32-bit numbers it would take a full 4 GB wrap, so it does not happen here.',
   'legend.f.cum': 'Cumulative ACK (Wr < Ws): acknowledges every frame up to the given number',
 };

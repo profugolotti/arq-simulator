@@ -65,7 +65,7 @@ describe('i18n', () => {
     }
   });
   it('sostituisce i parametri', () => {
-    expect(translate('it', 'trace.sender.send', { abs: 4, seq: 0 })).toBe('invia DATA #4 (seq 0)');
+    expect(translate('it', 'trace.sender.send', { abs: 4, seq: 0 })).toBe('invia DATA 0 (#4)');
     expect(translate('en', 'stats.sent')).toBe('Sent');
   });
 });
@@ -598,7 +598,7 @@ describe('connessione TCP (F9) nella vista e nel registro', () => {
         },
         'it',
       )?.text,
-    ).toBe('DATA seq 3 perso');
+    ).toBe('DATA 3 perso');
   });
 });
 

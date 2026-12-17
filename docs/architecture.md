@@ -40,6 +40,12 @@ Ws = rwnd, o min(cwnd, rwnd) con il controllo di congestione); `config.receiverW
 serve solo al pannello dei parametri, che mostra Wr fisso. Le chiavi dei link restano `n=` e
 `wr=`.
 
+**Frame o segmento (F10).** I termini sono fissati in `docs/glossario.md`. Con TCP i testi comuni
+a tutti i protocolli (etichette, suggerimenti, registro, diagramma) dicono "segmento": per ogni
+chiave dell'elenco `TCP_TEXTS` (`src/ui/i18n/index.ts`) esiste `chiave.tcp`, e `variantKey` la
+sceglie da sé in `app.ts` (`t`) e nel registro (`formatEvent`). Le altre chiavi `.tcp` si scelgono
+a mano. `tests/unit/glossary.test.ts` controlla le varianti e vieta i termini scartati.
+
 ## TCP (F5a)
 
 `src/core/protocols/tcp.ts` segue le stesse regole degli altri protocolli, con i numeri in byte.
@@ -139,8 +145,8 @@ sempre. Senza l'opzione i link e i file di riferimento restano identici.
   (`sender.partialAckResent`, nessun segno nel grafico di cwnd).
 - Al timeout la tabella si azzera: i blocchi non sono una garanzia, il receiver può scartare quei
   dati.
-- **Interfaccia**: i segmenti della tabella sono nello stato "Confermato" della vista Finestre
-  (`SenderView.acked`, come i frame confermati di Selective Repeat). La pastiglia dell'ACK aggiunge
+- **Interfaccia**: i segmenti della tabella sono nello stato "Riscontrato fuori ordine" della vista Finestre
+  (`SenderView.acked`, come i frame riscontrati fuori ordine di Selective Repeat). La pastiglia dell'ACK aggiunge
   dopo numero e "dup n" il primo blocco e quanti altri ("S1700–2200 +1", `sackLabel`); tutti i
   blocchi (`sackBlocks`) sono nel registro e nel suggerimento del diagramma, non nell'etichetta,
   che sarebbe tagliata. Le intestazioni degli SVG esportati scrivono "NewReno + SACK".
@@ -261,7 +267,7 @@ domanda non cada su un evento e che la risposta giusta accada dopo, prima della 
 Quando la base del sender avanza, le caselle appena riscontrate passano a "Riscontrato" una dopo
 l'altra (70 ms ciascuna, al più 350 ms in tutto) e solo dopo il bordo sinistro della finestra le
 lascia; il bordo destro segue subito, così i segmenti inviati dopo l'ACK restano dentro la
-finestra. Le caselle già confermate (Selective Repeat) non hanno passo; un nuovo avanzamento
+finestra. Le caselle già riscontrate (Selective Repeat) non hanno passo; un nuovo avanzamento
 completa all'istante l'animazione in corso; con "riduci animazioni" tutto cambia subito. È solo
 disegno, a tempo reale (`AckSweep` in `src/ui/geometry.ts`): la simulazione non aspetta.
 
