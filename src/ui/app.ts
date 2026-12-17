@@ -21,7 +21,22 @@ import {
 } from '../core';
 import { MSS } from '../core/protocols/tcp';
 import type { Flight } from '../channel/channel';
-import { formatEvent, formatPercent, formatSeconds, textParams, type LogEntry } from './format';
+import {
+  controlText,
+  formatEvent,
+  formatPercent,
+  formatSeconds,
+  textParams,
+  type ConnInfo,
+  type LogEntry,
+} from './format';
+import {
+  connColumns,
+  connReceiverSlot,
+  connSenderSlot,
+  connSlotText,
+  SYN_COLUMN,
+} from './connection';
 import {
   G,
   flightBox,
@@ -826,7 +841,7 @@ export class App {
         this.deliveredCount++;
         break;
     }
-    const entry = formatEvent(e, this.ui.lang, this.mss());
+    const entry = formatEvent(e, this.ui.lang, this.mss(), this.conn());
     if (entry) this.addLog(entry);
   }
 
@@ -882,6 +897,14 @@ export class App {
   /** Dimensione del segmento se il protocollo numera i byte (TCP), altrimenti undefined. */
   private mss(): number | undefined {
     return this.sim.config.protocol === 'tcp' ? MSS : undefined;
+  }
+
+  /** TCP con la connessione (F9): quanti segmenti di dati; undefined senza. */
+  private conn(): ConnInfo | undefined {
+    const c = this.sim.config;
+    return c.protocol === 'tcp' && c.connection
+      ? { segments: c.totalMessages ?? SEGMENTS.initial }
+      : undefined;
   }
 
   private forget(id: number): void {
@@ -980,10 +1003,16 @@ export class App {
     const mss = this.mss();
     $('view-windows').style.setProperty('--gutter', `${this.gutter()}px`);
     const tcp = mss !== undefined ? '.tcp' : '';
-    setTip(document.querySelector<HTMLElement>('.sender-label')!, this.t(`stage.sender.tip${tcp}`));
+    // F9: il numero iniziale vero di ogni stazione nel suggerimento
+    const isn = (v: { conn?: { isn: number } }) =>
+      v.conn ? '\n' + this.t('stage.isn', { isn: v.conn.isn }) : '';
+    setTip(
+      document.querySelector<HTMLElement>('.sender-label')!,
+      this.t(`stage.sender.tip${tcp}`) + isn(snap.sender),
+    );
     setTip(
       document.querySelector<HTMLElement>('.receiver-label')!,
-      this.t(`stage.receiver.tip${tcp}`),
+      this.t(`stage.receiver.tip${tcp}`) + isn(snap.receiver),
     );
     if (mss === undefined) {
       delete $('sender-info').dataset.key;
@@ -1000,10 +1029,16 @@ export class App {
     const s = (v: number | undefined) =>
       v === undefined ? '—' : `${formatSeconds(v, this.ui.lang)} s`;
     const flow = snap.sender.flow;
+    // F9: numeri relativi dal protocollo (SYN e FIN ne consumano uno) e stato della connessione
+    const client = snap.sender.conn;
+    const server = snap.receiver.conn;
+    const state = (c: { state: string } | undefined) =>
+      c ? [this.t('stage.connState', { state: c.state })] : [];
     const lines = [
+      ...state(client),
       this.t('stage.senderInfo.tcp', {
-        una: snap.sender.base * mss,
-        nxt: snap.sender.nextSeq * mss,
+        una: client ? client.una : snap.sender.base * mss,
+        nxt: client ? client.nxt : snap.sender.nextSeq * mss,
         srtt: s(rtt?.srtt),
         rttvar: s(rtt?.rttvar),
         rto: s(rtt?.rto),
@@ -1027,10 +1062,14 @@ export class App {
     const slowRead = this.sim.config.readRate !== undefined;
     this.infoBox(
       'receiver-info',
-      this.t(slowRead ? 'stage.receiverInfo.rwnd' : 'stage.receiverInfo.tcp', {
-        nxt: snap.receiver.base * mss,
-        rwnd: snap.receiver.rwnd ?? 0,
-      }),
+      [
+        ...state(server),
+        this.t(slowRead ? 'stage.receiverInfo.rwnd' : 'stage.receiverInfo.tcp', {
+          // in LISTEN non c'è ancora un numero atteso
+          nxt: server ? (server.rcvNxt ?? '—') : snap.receiver.base * mss,
+          rwnd: snap.receiver.rwnd ?? 0,
+        }),
+      ].join('\n\n'),
     );
   }
 
@@ -1068,32 +1107,58 @@ export class App {
     const c = this.sim.config;
     const mss = this.mss();
     const m = 2 ** c.seqBits;
+    const seg = this.conn()?.segments;
+    // F9: dal SYN (colonna −1) al FIN (dopo l'ultimo segmento), numeri relativi
+    const conn =
+      seg === undefined
+        ? {}
+        : {
+            columns: connColumns(seg),
+            indexText: (abs: number) => (abs === SYN_COLUMN || abs === seg ? '' : String(abs)),
+            senderSlot: (abs: number) => connSenderSlot(abs, snap.sender, seg),
+            receiverSlot: (abs: number) => connReceiverSlot(abs, snap.receiver, seg, this.wrong),
+          };
     this.stage.render({
       snap,
       anchors: this.anchors,
       ghosts: this.ghosts,
       notes: this.notes,
       wrong: this.wrong,
-      slotText: (abs) => String(mss === undefined ? abs % m : (abs * mss) % m),
+      ...conn,
+      slotText: (abs) =>
+        seg !== undefined
+          ? connSlotText(abs, seg)
+          : String(mss === undefined ? abs % m : (abs * mss) % m),
       vertical: mss !== undefined,
       gutter: this.gutter(),
       windowLabel: this.windowLabel(snap),
       ackWindow: c.readRate !== undefined,
-      frameLabel: (f) =>
-        f.frame.kind === 'data'
-          ? this.t('frame.data', { abs: f.column, seq: f.frame.seq }) +
-            (f.frame.retransmission ? this.t('frame.retx') : '') +
-            (f.frame.probe ? this.t('frame.probe') : '') +
-            (f.copy ? this.t('frame.copy') : '')
-          : this.t(f.frame.cumulative ? 'frame.ackCum' : 'frame.ack', { seq: f.frame.seq }) +
-            (f.frame.duplicate ? this.t('frame.dup') : '') +
-            (f.frame.window !== undefined ? this.t('frame.rwnd', { w: f.frame.window }) : '') +
-            (f.frame.sack?.length
-              ? this.t('frame.sack', { blocks: sackBlocks(f.frame.sack) })
-              : '') +
-            (f.copy ? this.t('frame.copy') : ''),
+      frameLabel: (f) => this.flightLabel(f),
       timerText: (ms) => formatSeconds(ms, this.ui.lang, 1),
     });
+  }
+
+  /** Descrizione di un frame in volo (aria-label): tipo, numeri ed eventuali particolarità. */
+  private flightLabel(f: Flight): string {
+    const fr = f.frame;
+    const extra = (on: unknown, key: MessageKey, p: Record<string, string | number> = {}) =>
+      on ? this.t(key, p) : '';
+    // F9: SYN, SYN-ACK, FIN e RST con i loro numeri
+    const ctl = controlText(fr, (k, p) => this.t(k, p));
+    const head =
+      ctl ??
+      (fr.kind === 'data'
+        ? this.t('frame.data', { abs: f.column, seq: fr.seq })
+        : this.t(fr.cumulative ? 'frame.ackCum' : 'frame.ack', { seq: fr.seq }));
+    return (
+      head +
+      extra(fr.retransmission, 'frame.retx') +
+      extra(fr.probe, 'frame.probe') +
+      extra(fr.kind === 'ack' && fr.duplicate, 'frame.dup') +
+      extra(ctl === undefined && fr.window !== undefined, 'frame.rwnd', { w: fr.window ?? 0 }) +
+      extra(fr.sack?.length, 'frame.sack', { blocks: sackBlocks(fr.sack) }) +
+      extra(f.copy, 'frame.copy')
+    );
   }
 
   /** Altezza della pastiglia di un ACK, come la disegna la vista Finestre. */
@@ -1124,6 +1189,7 @@ export class App {
       modulus: modulus(this.sim.config.seqBits),
       ...(this.mss() !== undefined && { mss: this.mss() }),
       ...(this.sim.config.readRate !== undefined && { ackWindow: true }),
+      ...(this.conn() && { conn: this.conn() }),
     };
   }
 
@@ -1277,6 +1343,9 @@ export class App {
     const m = this.meter.read(snap.now);
     const c = this.sim.config;
     const a = propagationRatio(c.channel);
+    // F9, regola dei contatori: Inviati = segmenti del client con numeri propri (dati, SYN, FIN),
+    // ACK = riscontri e controlli di entrambe le stazioni; i testi lo dicono
+    const connTip = this.conn() ? '.conn' : '';
     type Item = {
       key: MessageKey;
       value: string;
@@ -1309,17 +1378,21 @@ export class App {
         tip: this.t('stats.eff.tip'),
         metric: true,
       },
-      { key: 'stats.sent', value: String(s.framesSent), tip: this.t('stats.sent.tip') },
+      { key: 'stats.sent', value: String(s.framesSent), tip: this.t(`stats.sent.tip${connTip}`) },
       {
         key: 'stats.retx',
         value: String(s.retransmissions),
         sub: s.framesSent > 0 ? formatPercent(m.retransmissionRatio, lang) : '',
-        tip: this.t('stats.retx.tip'),
+        tip: this.t(`stats.retx.tip${connTip}`),
       },
-      { key: 'stats.acks', value: String(s.acksSent), tip: this.t('stats.acks.tip') },
+      { key: 'stats.acks', value: String(s.acksSent), tip: this.t(`stats.acks.tip${connTip}`) },
       { key: 'stats.lost', value: String(s.lost), tip: this.t('stats.lost.tip') },
       { key: 'stats.dropped', value: String(s.dropped), tip: this.t('stats.dropped.tip') },
-      { key: 'stats.timeouts', value: String(s.timeouts), tip: this.t('stats.timeouts.tip') },
+      {
+        key: 'stats.timeouts',
+        value: String(s.timeouts),
+        tip: this.t(`stats.timeouts.tip${connTip}`),
+      },
       { key: 'stats.delivered', value: String(s.delivered), tip: this.t('stats.delivered.tip') },
       {
         key: 'stats.errors',

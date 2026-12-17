@@ -255,6 +255,32 @@ export const EXAMPLES: Example[] = [
       { at: 23_800, answers: 3, correct: 2 },
     ],
   },
+  // ---- TCP: la connessione (F9) ----------------------------------------------------
+  {
+    id: 'tcp-connessione',
+    protocol: 'tcp',
+    hash: `p=tcp&n=4&a=5.5&conn=1&seg=4&${NO_LOSS}&vista=d`,
+    // SYN-ACK al client e dati (3 s), FIN del server al client (7,1 s), server chiuso (8,6 s),
+    // fine del TIME_WAIT di 16 s (23,1 s)
+    stopAt: 23_500,
+    questions: [
+      // SYN-ACK in viaggio (1,5…3 s); dopo l'ultimo ACK (7,1 s), prima che arrivi (8,6 s)
+      { at: 2_000, answers: 3, correct: 2 },
+      { at: 7_500, answers: 3, correct: 3 },
+    ],
+  },
+  {
+    id: 'tcp-time-wait',
+    protocol: 'tcp',
+    hash: `p=tcp&n=4&a=5.5&conn=1&seg=4&${NO_LOSS}&x=xd-1.1.500_xa4.1.500r&vista=d`,
+    // SYN eliminato (0,75 s), ritrasmesso (4 s); ultimo ACK eliminato (11,8 s), FIN del server
+    // ritrasmesso (13,6 s), ACK ripetuto e TIME_WAIT riavviato (15,1 s), fine a 31,1 s
+    stopAt: 31_500,
+    questions: [
+      { at: 1_000, answers: 3, correct: 2 },
+      { at: 12_000, answers: 3, correct: 2 },
+    ],
+  },
   // ---- canale avanzato (F4): semi scelti perché il fenomeno compaia presto ------------
   {
     id: 'saw-jitter',

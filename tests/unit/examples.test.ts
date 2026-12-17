@@ -28,13 +28,14 @@ describe('esempi pronti', () => {
   });
 
   it('i "Prova tu" delle due schede TCP seguono il percorso, dalla tappa 1 alla 11', () => {
+    // TCP 12–13 (F9) avranno la loro scheda "Connessione" nel passo 3
     const tcp = EXAMPLES.filter((e) => e.protocol === 'tcp').map((e) => e.id);
-    expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp);
+    expect([...TRY_EXAMPLES.tcp, ...TRY_EXAMPLES.tcpcc]).toEqual(tcp.slice(0, 11));
   });
 
   it('gli esempi con un guasto si fermano da soli a fenomeno concluso', () => {
     const withFault = EXAMPLES.filter((e) => e.hash.includes('x=') || e.hash.includes('ld=0.2'));
-    expect(withFault.length).toBe(15);
+    expect(withFault.length).toBe(16);
     for (const e of withFault) expect(e.stopAt).toBeGreaterThan(0);
   });
 
@@ -201,6 +202,8 @@ describe('esempi TCP', () => {
       'tcp-tahoe-reno',
       'tcp-newreno',
       'tcp-sack',
+      'tcp-connessione',
+      'tcp-time-wait',
     ]);
     for (const e of tcp) {
       expect(e.advanced).toBeUndefined();
@@ -222,7 +225,7 @@ describe('esempi TCP', () => {
       const text = (itText as Record<string, string>)[`ex.${e.id}.text`]!;
       expect(text.startsWith('Novità: ')).toBe(true);
       const seen = /Già visto: ([^\n]*)/.exec(text)?.[1] ?? '';
-      for (const m of seen.matchAll(/TCP (\d)/g)) expect(Number(m[1])).toBeLessThan(i + 1);
+      for (const m of seen.matchAll(/TCP (\d+)/g)) expect(Number(m[1])).toBeLessThan(i + 1);
       const en_ = (en as Record<string, string>)[`ex.${e.id}.text`]!;
       expect(en_.startsWith('New: ')).toBe(true);
     });
@@ -398,6 +401,33 @@ describe('esempi TCP', () => {
     const tcp10 = decodeState('#' + exampleById('tcp-newreno')!.hash.replace('cc=r', 'cc=n'));
     expect({ ...tcp10.config, seed: 0 }).toEqual({ ...ui.config, seed: 0 });
     expect(tcp10.actions).toEqual(ui.actions);
+  });
+
+  it('TCP 12: apertura in 3, dati da 1, chiusura in 4, TIME_WAIT di 2·MSL, nessun timeout', () => {
+    const sim = run('tcp-connessione');
+    const s = sim.snapshot();
+    expect([s.sender.conn?.state, s.receiver.conn?.state]).toEqual(['CLOSED', 'CLOSED']);
+    expect(delivered(sim)).toEqual([0, 1, 2, 3]);
+    expect(stats(sim)).toMatchObject({ timeouts: 0, retransmissions: 0, framesSent: 6 });
+    // i dati partono con l'ACK dell'apertura, il client chiude 16 s dopo l'ultimo ACK
+    expect(at(sim, 'sender.established')).toEqual([3000]);
+    expect(at(sim, 'sender.closed')[0]! - at(sim, 'sender.peerFin')[0]!).toBe(16_000);
+    expect(at(sim, 'sender.closed')[0]).toBeLessThan(exampleById('tcp-connessione')!.stopAt!);
+  });
+
+  it('TCP 13: SYN ritrasmesso con backoff, FIN del server ritrasmesso, TIME_WAIT riavviato', () => {
+    const sim = run('tcp-time-wait');
+    const s = sim.snapshot();
+    expect([s.sender.conn?.state, s.receiver.conn?.state]).toEqual(['CLOSED', 'CLOSED']);
+    expect(delivered(sim)).toEqual([0, 1, 2, 3]);
+    expect(traces(sim, 'sender.synRetransmit')).toHaveLength(1);
+    expect(traces(sim, 'sender.rttKarn')[0]?.params).toEqual({ abs: -1 });
+    expect(traces(sim, 'receiver.finRetransmit')).toHaveLength(1);
+    expect(traces(sim, 'sender.peerFinDuplicate')).toHaveLength(1);
+    // un timeout per stazione: il SYN del client e il FIN del server; nessun RST
+    expect(stats(sim)).toMatchObject({ timeouts: 2, retransmissions: 1, dropped: 2 });
+    expect(traces(sim, 'sender.reset')).toEqual([]);
+    expect(at(sim, 'sender.closed')[0]! - at(sim, 'sender.peerFinDuplicate')[0]!).toBe(16_000);
   });
 
   it('finestra zero: l’aggiornamento si perde, la sonda del persist timer la riapre', () => {

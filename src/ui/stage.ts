@@ -10,10 +10,13 @@ import {
   flightBox,
   G,
   isMarker,
+  isControl,
   receiverSlotState,
   SENDER_NOTE_Y,
   senderSlotState,
   type Anchor,
+  type ReceiverSlotState,
+  type SenderSlotState,
   type Box,
   verticalSpace,
 } from './geometry';
@@ -115,6 +118,16 @@ export interface StageInput {
   ackWindow?: boolean;
   /** Spazio a sinistra per le etichette delle stazioni (TCP: più largo, c'è il riquadro). */
   gutter?: number;
+  /**
+   * TCP con la connessione (F9): colonne disegnate, dal SYN (−1) al FIN; le caselle oltre il FIN
+   * non esistono. Assente = da 0 senza fine.
+   */
+  columns?: { first: number; last: number };
+  /** Testo sotto la casella del sender (assente = l'indice); F9: vuoto per SYN e FIN. */
+  indexText?: (abs: number) => string;
+  /** Stato delle caselle, se diverso da quello di sempre (F9: SYN e FIN). */
+  senderSlot?: (abs: number) => SenderSlotState;
+  receiverSlot?: (abs: number) => ReceiverSlotState;
 }
 
 export interface StageHandlers {
@@ -151,6 +164,8 @@ export class Stage {
   private confirmed: ReadonlySet<number> = new Set();
   /** Primo disegno dopo un reset: la finestra compare già della sua larghezza. */
   private fresh = true;
+  /** Prima colonna disegnata: 0, oppure −1 con la connessione TCP (il SYN). */
+  private firstCol = 0;
   private width = 800;
   private vertical = false;
   reducedMotion = false;
@@ -218,6 +233,14 @@ export class Stage {
     const gutter = input.gutter ?? G.gutter;
     const worldW = this.width - gutter;
     const visibleCols = Math.floor(worldW / G.pitch);
+    const cols = input.columns;
+    const minCol = cols?.first ?? 0;
+    if (minCol !== this.firstCol || this.fresh) {
+      // nuova simulazione o colonna del SYN comparsa: la vista parte dalla prima casella
+      this.firstCol = minCol;
+      this.viewX = this.viewTarget = colX(minCol) - VIEW_PAD;
+      this.slide = null;
+    }
 
     // la vista segue la finestra del sender, lasciando qualche casella di storia a sinistra
     // Le code restano ferme e si muove solo la finestra. Quando la finestra supera i 3/4
@@ -225,7 +248,7 @@ export class Stage {
     // (due caselle di storia). VIEW_PAD evita che il bordo della finestra venga tagliato.
     const winRight = colX(s.base + s.window);
     if (winRight - this.viewTarget > (worldW * 3) / 4 || colX(s.base) < this.viewTarget) {
-      const target = colX(Math.max(0, s.base - 2)) - VIEW_PAD;
+      const target = colX(Math.max(minCol, s.base - 2)) - VIEW_PAD;
       if (target !== this.viewTarget) {
         this.slide = { from: this.viewX, start: performance.now() };
         this.viewTarget = target;
@@ -241,8 +264,10 @@ export class Stage {
 
     this.setAttrs(this.gutterMask, { x: this.viewX - gutter, width: gutter + VIEW_PAD - 6 });
 
-    const first = Math.max(0, Math.floor(this.viewX / G.pitch) - 1);
-    const last = first + visibleCols + 2;
+    const first = Math.max(minCol, Math.floor(this.viewX / G.pitch) - 1);
+    const last = Math.min(cols?.last ?? Infinity, first + visibleCols + 2);
+    // le finestre non vanno oltre l'ultima casella (F9: il FIN)
+    const end = cols ? cols.last + 1 : Infinity;
     this.vertical = input.vertical;
 
     // finestre
@@ -253,7 +278,11 @@ export class Stage {
     // il bordo sinistro aspetta che le caselle riscontrate siano colorate; quello destro no,
     // così i segmenti inviati subito dopo l'ACK restano dentro la finestra
     this.winX.s = this.ease(this.winX.s, colX(this.sweep.windowBase(now)), k);
-    this.winX.e = this.ease(this.winX.e, colX(s.base + s.window), this.fresh ? 1 : k);
+    this.winX.e = this.ease(
+      this.winX.e,
+      colX(Math.min(end, s.base + s.window)),
+      this.fresh ? 1 : k,
+    );
     this.fresh = false;
     // TCP: il buffer del receiver parte dal primo segmento non letto dall'applicazione
     this.winX.r = this.ease(this.winX.r, colX(r.read ?? r.base), k);
@@ -267,7 +296,7 @@ export class Stage {
     this.setAttrs(this.receiverWin, {
       x: this.winX.r - 4,
       y: G.receiverY - 8,
-      width: winW(r.window),
+      width: winW(Math.max(0, Math.min(r.window, end - (r.read ?? r.base)))),
       height: G.slotH + 16,
     });
     this.winLabel.setAttribute('x', String(this.winX.s - 4));
@@ -277,14 +306,17 @@ export class Stage {
     this.begin('sSlot');
     this.begin('rSlot');
     for (let abs = first; abs <= last; abs++) {
-      const sg = this.slot('sSlot', abs, G.senderY, true);
+      const sg = this.slot('sSlot', abs, G.senderY, input.indexText?.(abs) ?? String(abs));
       const v = input.vertical ? ' vertical' : '';
       const text = input.slotText(abs);
-      const state = this.sweep.pending(abs, now) ? 'sent' : senderSlotState(abs, s);
+      const state = this.sweep.pending(abs, now)
+        ? 'sent'
+        : (input.senderSlot?.(abs) ?? senderSlotState(abs, s));
       sg.setAttribute('class', `slot s-${state}${v}`);
       this.slotLabel(sg, text, input.vertical);
-      const rg = this.slot('rSlot', abs, G.receiverY, false);
-      rg.setAttribute('class', `slot r-${receiverSlotState(abs, r, input.wrong)}${v}`);
+      const rg = this.slot('rSlot', abs, G.receiverY);
+      const rState = input.receiverSlot?.(abs) ?? receiverSlotState(abs, r, input.wrong);
+      rg.setAttribute('class', `slot r-${rState}${v}`);
       this.slotLabel(rg, text, input.vertical);
     }
     this.end('sSlot');
@@ -337,17 +369,18 @@ export class Stage {
     return g;
   }
 
-  private slot(name: 'sSlot' | 'rSlot', abs: number, y: number, withIndex: boolean): SVGGElement {
-    return this.take(name, String(abs), () => {
+  /** Casella della colonna `abs`; `index`: il testo sotto la casella (solo il sender). */
+  private slot(name: 'sSlot' | 'rSlot', abs: number, y: number, index?: string): SVGGElement {
+    const g = this.take(name, String(abs), () => {
       const g = el('g', { transform: `translate(${colX(abs)} ${y})` }, this.gSlots);
       el('rect', { width: G.slotW, height: G.slotH, rx: 6 }, g);
       el('text', { x: G.slotW / 2, y: G.slotH / 2 + 6, class: 'seq' }, g);
-      if (withIndex) {
-        const idx = el('text', { x: G.slotW / 2, y: G.slotH + 22, class: 'idx' }, g);
-        idx.textContent = String(abs);
-      }
+      if (index !== undefined) el('text', { x: G.slotW / 2, y: G.slotH + 22, class: 'idx' }, g);
       return g;
     });
+    const idx = g.childNodes[2];
+    if (index !== undefined && idx && idx.textContent !== index) idx.textContent = index;
+    return g;
   }
 
   /** Numero della casella, orizzontale o (TCP) verticale. */
@@ -372,16 +405,17 @@ export class Stage {
     for (const t of timers) {
       const perFrame = t.id.startsWith('sr:');
       const persist = t.kind === 'persist';
+      const timeWait = t.kind === 'timeWait';
       // il timer parte quando il frame è uscito: fino ad allora resta pieno
       const left = Math.max(0, Math.min(t.deadline - now, t.deadline - t.start));
       const frac = left / Math.max(1, t.deadline - t.start);
-      const g = this.take('timer', t.id, () => {
+      const g = this.take('timer', `${t.side ?? 'sender'}:${t.id}`, () => {
         const g = el(
           'g',
           {
             class: perFrame
               ? 'timer timer-frame'
-              : `timer timer-window${persist ? ' timer-persist' : ''}`,
+              : `timer timer-window${persist ? ' timer-persist' : ''}${timeWait ? ' timer-timewait' : ''}`,
           },
           this.gTimers,
         );
@@ -392,8 +426,13 @@ export class Stage {
         return g;
       });
       const r = perFrame ? 7 : 17;
-      const cx = perFrame ? colX(t.column) + G.slotW - 1 : colX(t.column) + G.slotW / 2;
-      const cy = perFrame ? G.senderY + 1 : G.senderY - 30;
+      // F9: il timer del server sta sopra le sue caselle, una colonna più a destra: così non
+      // copre il SYN-ACK e il FIN che partono dalla sua colonna, né l'ACK che li riscontra
+      const server = t.side === 'receiver';
+      const cx = perFrame
+        ? colX(t.column) + G.slotW - 1
+        : colX(t.column + (server ? 1 : 0)) + G.slotW / 2;
+      const cy = perFrame ? G.senderY + 1 : server ? G.receiverY - 30 : G.senderY - 30;
       g.setAttribute('transform', `translate(${cx} ${cy})`);
       const arc = g.childNodes[1] as SVGCircleElement;
       const c = 2 * Math.PI * r;
@@ -443,7 +482,7 @@ export class Stage {
       // receiver: sotto la casella; sender: sotto i numeri delle caselle. Allineata a sinistra.
       const y = n.side === 'receiver' ? G.receiverY + G.slotH + 25 : SENDER_NOTE_Y;
       // la colonna −1 (ACK di "nessun frame ancora") è fuori vista: si usa la prima casella
-      g.setAttribute('transform', `translate(${colX(Math.max(0, n.column))} ${y})`);
+      g.setAttribute('transform', `translate(${colX(Math.max(this.firstCol, n.column))} ${y})`);
     }
     this.end('note');
   }
@@ -452,7 +491,8 @@ export class Stage {
     const kind = f.frame.kind;
     const dup = kind === 'ack' && f.frame.duplicate === true;
     const vertical = this.vertical ? ' vertical' : '';
-    const cls = `flight f-${kind}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}${f.frame.probe ? ' f-probe' : ''}${vertical}`;
+    const ctl = isControl(f.frame) ? ' f-ctl' : '';
+    const cls = `flight f-${kind}${ctl}${f.frame.retransmission ? ' f-retx' : ''}${dup ? ' f-dup' : ''}${f.copy ? ' f-copy' : ''}${f.frame.probe ? ' f-probe' : ''}${vertical}`;
     const g = el('g', { class: cls }, parent);
     if (isMarker(f) && ackStyle.vertical) {
       // TCP: pastiglia verticale, testo ruotato come i numeri dei segmenti ("400 dup 2")

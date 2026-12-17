@@ -9,7 +9,7 @@ import {
 } from '../../src/ui/diagram-model';
 import { lastOfBursts, seqWindow, timeoutLanes } from '../../src/ui/diagram';
 import type { DiagramTimer } from '../../src/ui/diagram-model';
-import { dropData, makeSim } from '../helpers';
+import { dropData, dropWhen, isLastAck, makeSim } from '../helpers';
 
 /** Modello alimentato da tutti gli eventi della simulazione. */
 function modelOf(sim: Simulation): DiagramModel {
@@ -252,5 +252,74 @@ describe('diagramma: canale avanzato', () => {
     const arrived = m.frames.filter((f) => f.end?.reason === 'arrived');
     expect(arrived.some((f) => f.copy)).toBe(true);
     for (const f of arrived) expect(tailAt(f, 1000, f.end!.t)).toBeCloseTo(1, 6);
+  });
+});
+
+describe('diagramma: connessione TCP (F9)', () => {
+  it('senza la connessione: il primo ACK 0 duplicato non aggiunge un "atteso"', () => {
+    const sim = makeSim({ protocol: 'tcp', window: 4 });
+    const m = modelOf(sim);
+    sim.addFault(dropData(0));
+    sim.offer(4);
+    sim.runUntilIdle();
+    const rcv = m.windows.filter((w) => w.side === 'receiver');
+    // segno iniziale (0), poi solo i nuovi rcv_nxt dopo la ritrasmissione dello 0
+    expect(rcv.map((w) => w.seq ?? w.base * 100)).toEqual([0, 400]);
+  });
+
+  const run = (setup: (s: ReturnType<typeof makeSim>) => void = () => {}) => {
+    const sim = makeSim({ protocol: 'tcp', window: 4, connection: true, totalMessages: 3 });
+    const m = modelOf(sim);
+    setup(sim);
+    sim.offer(3);
+    sim.runUntilIdle();
+    return m;
+  };
+
+  it('segmenti di controllo con i loro campi; rcv_nxt in byte, FIN compreso', () => {
+    const m = run();
+    const ctl = m.frames.filter((f) => f.syn || f.fin);
+    expect(ctl.map((f) => [f.from, f.syn ? 'SYN' : 'FIN', f.seq, f.ownSeq])).toEqual([
+      ['sender', 'SYN', 0, undefined],
+      ['receiver', 'SYN', 1, 0],
+      ['sender', 'FIN', 301, undefined],
+      ['receiver', 'FIN', 302, 1],
+    ]);
+    expect(ctl[0]!.isn).toBeTypeOf('number');
+    const rcv = m.windows.filter((w) => w.side === 'receiver' && w.seq !== undefined);
+    expect(rcv.map((w) => w.seq)).toEqual([1, 101, 201, 301, 302]);
+  });
+
+  it('stati del client come note del sender; TIME_WAIT e timer del server', () => {
+    const m = run((s) => s.addFault(dropWhen(isLastAck)));
+    const states = m.notes.filter((n) => n.side === 'sender').map((n) => n.params.state);
+    expect(states).toEqual([
+      'SYN_SENT',
+      'ESTABLISHED',
+      'FIN_WAIT_1',
+      'FIN_WAIT_2',
+      'TIME_WAIT',
+      'CLOSED',
+    ]);
+    const tw = m.timers.filter((t) => t.end?.reason === 'timeWait');
+    // l'ultimo ACK perso: il FIN ripetuto riavvia il TIME_WAIT
+    expect(m.timers.filter((t) => t.id === 'timeWait').map((t) => t.end?.reason)).toEqual([
+      'restarted',
+      'timeWait',
+    ]);
+    expect(tw).toHaveLength(1);
+    const server = m.timers.filter((t) => t.side === 'receiver');
+    expect(server.map((t) => t.end?.reason)).toEqual(['stopped', 'timeout', 'stopped']);
+    // nelle corsie del sender: i due TIME_WAIT, il primo finisce dove riparte il secondo
+    const lanes = timeoutLanes(
+      m.timers.filter((t) => !t.side),
+      Infinity,
+    );
+    expect(lanes.map(({ tm }) => [tm.kind, tm.end?.reason])).toEqual([
+      ['timeWait', 'restarted'],
+      ['timeWait', 'timeWait'],
+    ]);
+    expect(lanes[0]!.tm.end!.t).toBe(lanes[1]!.tm.start);
+    expect(lanes[0]!.lane).toBe(lanes[1]!.lane);
   });
 });

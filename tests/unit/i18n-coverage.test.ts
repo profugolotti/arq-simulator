@@ -166,9 +166,13 @@ describe('testi per ogni evento di TCP', () => {
       for (const log of logs) {
         const diagram = new DiagramModel(1000);
         const cwnd = new CwndModel();
+        // F9: le corse con la connessione hanno 3 segmenti (il FIN nella colonna 3)
+        const conn = log.some((e) => e.type === 'frame-sent' && e.flight.frame.syn)
+          ? { segments: 3 }
+          : undefined;
         for (const e of log) {
-          const entry = formatEvent(e, lang, MSS);
-          if (entry) expect(entry.text).not.toMatch(/\{\w+\}|undefined|NaN/);
+          const entry = formatEvent(e, lang, MSS, conn);
+          if (entry) expect(entry.text).not.toMatch(/\{\w+\}|undefined|NaN|#-1/);
           diagram.push(e);
           cwnd.push(e);
         }

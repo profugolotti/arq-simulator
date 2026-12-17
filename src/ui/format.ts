@@ -1,5 +1,6 @@
-import type { SimEvent, TraceParams } from '../core';
-import { sackBlocks } from './geometry';
+import type { Frame, SimEvent, TraceCode, TraceParams } from '../core';
+import { connByte, SYN_COLUMN } from './connection';
+import { controlLabel, sackBlocks } from './geometry';
 import { translate, type Lang, type MessageKey } from './i18n';
 
 export type LogSource = 'sender' | 'receiver' | 'channel';
@@ -12,10 +13,6 @@ export interface LogEntry {
   important: boolean;
 }
 
-/**
- * Trasforma un evento della simulazione in una riga di registro, o null se non va mostrato.
- * `mss` (solo TCP): la finestra avanza in byte, snd_una = indice · MSS.
- */
 /** Parametri di una traccia senza i blocchi SACK: solo numeri, pronti per i testi. */
 export function textParams(p: TraceParams): Omit<TraceParams, 'sack'> {
   const out = { ...p };
@@ -23,7 +20,36 @@ export function textParams(p: TraceParams): Omit<TraceParams, 'sack'> {
   return out;
 }
 
-export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | null {
+/** TCP con la connessione (F9): quanti segmenti di dati, cioè la colonna del FIN. */
+export interface ConnInfo {
+  segments: number;
+}
+
+/** Il segmento nel registro: "DATA seq 3", "ACK seq 4"; F9: come la pastiglia, "SYN 0 ACK 1". */
+export const frameName = (frame: Frame, from: 'sender' | 'receiver'): string =>
+  controlLabel(frame, from) ?? `${frame.kind === 'data' ? 'DATA' : 'ACK'} seq ${frame.seq}`;
+
+/**
+ * Codici che citano una colonna (#n): con la connessione, la colonna −1 è il SYN e quella dopo
+ * l'ultimo segmento è il FIN, che hanno un testo loro.
+ */
+const COLUMN_CODES: Partial<Record<TraceCode, { syn: MessageKey; fin?: MessageKey }>> = {
+  'sender.timeout': { syn: 'trace.sender.timeout.syn', fin: 'trace.sender.timeout.fin' },
+  'sender.rttSample': { syn: 'trace.sender.rttSample.syn' },
+  'sender.rttKarn': { syn: 'trace.sender.rttKarn.syn' },
+};
+
+/**
+ * Trasforma un evento della simulazione in una riga di registro, o null se non va mostrato.
+ * `mss` (solo TCP): la finestra avanza in byte, snd_una = indice · MSS. `conn` (F9): SYN e FIN
+ * consumano un numero, i dati partono da 1.
+ */
+export function formatEvent(
+  e: SimEvent,
+  lang: Lang,
+  mss?: number,
+  conn?: ConnInfo,
+): LogEntry | null {
   const tr = (key: MessageKey, params: Record<string, string | number | undefined> = {}) =>
     translate(lang, key, params);
   switch (e.type) {
@@ -58,20 +84,34 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
         };
       }
       if (mss !== undefined && e.code === 'sender.windowSlide') {
+        // F9: i dati partono dal byte 1 (il SYN consuma lo 0)
+        const byte = (abs: number) => (conn ? connByte(abs, mss) : abs * mss);
         return {
           t: e.t,
           source: e.side,
           text: tr('trace.sender.windowSlide.tcp', {
-            from: (p.from ?? 0) * mss,
-            to: (p.to ?? 0) * mss,
+            from: byte(p.from ?? 0),
+            to: byte(p.to ?? 0),
           }),
           important: false,
         };
       }
+      // F9: il SYN-ACK inviato dal server ha un testo suo, non "invia ACK 1"
+      if (e.code === 'receiver.sendAck' && p.isn !== undefined) {
+        return {
+          t: e.t,
+          source: e.side,
+          text: tr('trace.receiver.sendSynAck', { ...p, ...windows }),
+          important: false,
+        };
+      }
+      const special = conn ? COLUMN_CODES[e.code] : undefined;
+      const key =
+        p.abs === SYN_COLUMN ? special?.syn : p.abs === conn?.segments ? special?.fin : undefined;
       return {
         t: e.t,
         source: e.side,
-        text: tr(`trace.${e.code}` as MessageKey, { ...p, ...times, ...windows, last }),
+        text: tr(key ?? (`trace.${e.code}` as MessageKey), { ...p, ...times, ...windows, last }),
         important:
           e.code === 'sender.timeout' ||
           e.code === 'sender.fastRetransmit' ||
@@ -86,10 +126,7 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
       return {
         t: e.t,
         source: 'channel',
-        text: tr(f.copy ? 'event.copy' : 'event.reordered', {
-          kind: f.frame.kind === 'data' ? 'DATA' : 'ACK',
-          seq: f.frame.seq,
-        }),
+        text: tr(f.copy ? 'event.copy' : 'event.reordered', { frame: frameName(f.frame, f.from) }),
         important: false,
       };
     }
@@ -97,7 +134,6 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
     case 'frame-dropped':
     case 'frame-retimed': {
       const f = e.flight;
-      const kind = f.frame.kind === 'data' ? 'DATA' : 'ACK';
       const key: MessageKey =
         e.type === 'frame-lost'
           ? f.overflow
@@ -111,7 +147,7 @@ export function formatEvent(e: SimEvent, lang: Lang, mss?: number): LogEntry | n
       return {
         t: e.t,
         source: 'channel',
-        text: tr(key, { kind, seq: f.frame.seq }),
+        text: tr(key, { frame: frameName(f.frame, f.from) }),
         important: e.type === 'frame-lost',
       };
     }
@@ -149,4 +185,28 @@ export function formatPercent(v: number, lang: Lang): string {
       ? { maximumSignificantDigits: 2 }
       : { minimumFractionDigits: p > 0 && p < 10 ? 1 : 0, maximumFractionDigits: p < 10 ? 1 : 0 };
   return `${p.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', opts)} %`;
+}
+
+/** Campi di un segmento che servono a descriverlo (F9: anche quelli della connessione). */
+export type ControlFields = Pick<Frame, 'kind' | 'seq' | 'syn' | 'fin' | 'rst' | 'ownSeq' | 'isn'>;
+
+/**
+ * F9: descrizione di un segmento di controllo per i suggerimenti e i lettori di schermo, con i
+ * due numeri del server e l'ISN vero; undefined per dati e ACK puri.
+ */
+export function controlText(
+  f: ControlFields,
+  t: (key: MessageKey, params: Record<string, string | number | undefined>) => string,
+): string | undefined {
+  const own = f.ownSeq ?? 0;
+  if (f.rst) return t('frame.rst', {});
+  if (f.syn)
+    return f.kind === 'ack'
+      ? t('frame.synAck', { own, seq: f.seq, isn: f.isn })
+      : t('frame.syn', { seq: f.seq, isn: f.isn });
+  if (f.fin)
+    return f.kind === 'ack'
+      ? t('frame.finServer', { own, seq: f.seq })
+      : t('frame.fin', { seq: f.seq });
+  return undefined;
 }

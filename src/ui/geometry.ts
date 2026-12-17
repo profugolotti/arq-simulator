@@ -1,5 +1,5 @@
 import type { Flight } from '../channel/channel';
-import type { Frame, ReceiverView, SenderView, Time } from '../core';
+import type { Frame, ReceiverView, SenderView, Side, Time } from '../core';
 import { DISTANCE, PROPAGATION_DELAY } from './distance';
 
 /** Geometria dell'area di simulazione (unità SVG = px a scala 1). */
@@ -160,11 +160,33 @@ export interface AckStyle {
   window: boolean;
 }
 
+/**
+ * Scritta della pastiglia di un segmento di controllo, o undefined per dati e ACK puri. Il client
+ * scrive il suo numero (SYN 0, FIN 601); il server, che negli altri ACK scrive il riscontro,
+ * scrive tutti e due: "SYN 0 ACK 1", "FIN 1 ACK 602".
+ */
+export function controlLabel(frame: Frame, from: Side): string | undefined {
+  if (frame.rst) return 'RST';
+  if (!frame.syn && !frame.fin) return undefined;
+  const flag = frame.syn ? 'SYN' : 'FIN';
+  if (from === 'sender') return `${flag} ${frame.seq}`;
+  return `${flag} ${frame.ownSeq ?? 0} ACK ${frame.seq}`;
+}
+
+/** Nome breve del segmento per il registro: SYN, SYN-ACK, FIN, RST, DATA o ACK. */
+export function segmentKind(frame: Frame): string {
+  if (frame.rst) return 'RST';
+  if (frame.syn) return frame.kind === 'ack' ? 'SYN-ACK' : 'SYN';
+  if (frame.fin) return 'FIN';
+  return frame.kind === 'data' ? 'DATA' : 'ACK';
+}
+
 export const ackLabel = (f: Flight, s: AckStyle): string =>
-  s.window && f.frame.window !== undefined
+  controlLabel(f.frame, f.from) ??
+  (s.window && f.frame.window !== undefined
     ? `${f.frame.seq} w${f.frame.window}`
     : // SR con finestra del receiver < N: "≤3" riscontra tutti i frame fino al 3
-      `${f.frame.cumulative ? '≤' : ''}${f.frame.seq}`;
+      `${f.frame.cumulative ? '≤' : ''}${f.frame.seq}`);
 
 export const ackLayoutOf = (f: Flight, s: AckStyle): AckLayout =>
   ackPill(
@@ -179,8 +201,15 @@ export const ackLayoutOf = (f: Flight, s: AckStyle): AckLayout =>
 export const markerHeight = (f: Flight, s: AckStyle): number =>
   isMarker(f) ? ackLayoutOf(f, s).h : ACK.h;
 
-/** L'ACK è un segnale puntiforme, disegnato a misura fissa. */
-export const isMarker = (f: Flight): boolean => f.frame.kind === 'ack';
+/**
+ * L'ACK è un segnale puntiforme, disegnato a misura fissa. Così anche SYN, FIN e RST di TCP
+ * (F9): sono solo intestazione, lunghi come un ACK, anche quando li manda il client.
+ */
+export const isMarker = (f: Flight): boolean => isControl(f.frame) || f.frame.kind === 'ack';
+
+/** F9: segmento di controllo della connessione (SYN, SYN-ACK, FIN, RST). */
+export const isControl = (frame: Frame): boolean =>
+  frame.syn === true || frame.fin === true || frame.rst === true;
 
 /**
  * Segmento scartato dalla coda del collo di bottiglia: non è mai partito, lo si disegna come

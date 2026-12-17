@@ -784,23 +784,46 @@ rinviato in F5.
   ritrasmissioni del server, che contano solo fra i "Timeout"; nel registro "segmento #-1"; numeri
   nelle caselle e in "snd_una avanza" senza lo spostamento di 1.
 
-**Passo 2: piano di lavoro (da fare).** Riparte da qui; prima di cominciare, proporre la
-soluzione per i contatori (punto 4) e attendere l'approvazione.
+**Passo 2 (17/12/2026): fatto, in attesa di revisione.** Decisioni prese durante il lavoro:
 
-1. Vista Finestre (`stage.ts`, `geometry.ts`, `app.ts`): colonna −1 per SYN, SYN-ACK e ACK
-   dell'apertura, colonna del FIN dopo l'ultimo segmento; pastiglie SYN, SYN-ACK, FIN, RST con
-   scritta e numero; caselle numerate 1, 101… solo con `conn=1`; stato di ogni stazione nel
-   riquadro delle variabili; ISN vero nel suggerimento; timer del server (`TimerInfo.side`) e
-   TIME_WAIT (`kind: 'timeWait'`) disegnati dal lato giusto. Prima senza colori nuovi.
-2. Registro (`format.ts`, i18n): "#-1" sostituito da "SYN", "snd_una avanza" con lo spostamento
-   di 1, testi rifiniti; `formatEvent` già riceve tutti i codici nuovi (test di copertura).
-3. Diagramma (`diagram-model.ts`, `diagram.ts`): frecce con l'etichetta SYN/SYN-ACK/FIN/RST, stati
-   a lato, timer del server e TIME_WAIT; esportazione SVG.
-4. Contatori: oggi "Inviati" e "Ritrasmessi" contano SYN e FIN del client ma non le ritrasmissioni
-   del server (solo fra i "Timeout"). Proporre una regola coerente.
-5. Esempi TCP 12 (apertura e chiusura senza perdite) e TCP 13 (SYN perso all'inizio, ultimo ACK
-   perso: TIME_WAIT al lavoro), 1–2 domande ciascuno; e2e essenziali (casella, link, pastiglie).
-6. `npm run check`, screenshot con una palette; pausa per la revisione (giro completo nel passo 3).
+- **Contatori, regola A** (scelta del 17/12): "Inviati" = segmenti del client che consumano
+  numeri (dati, SYN, FIN), "Ritrasmessi" solo fra questi (la percentuale resta sugli Inviati),
+  "ACK" = riscontri e controlli di entrambe le stazioni (ACK anche del client, SYN-ACK, FIN del
+  server, RST), "Timeout" = timer di ritrasmissione di entrambe (TIME_WAIT escluso). Il motore non
+  cambia; con `conn=1` cambiano i suggerimenti dei quattro contatori.
+- **Numeri relativi dal protocollo.** `ClientConnView` (snd_una, snd_nxt) e `ServerConnView`
+  (rcv_nxt, assente in LISTEN) danno i numeri relativi con SYN e FIN; la UI non calcola lo
+  spostamento di 1 (test in `tcp.test.ts`, mutation check fatto). Riquadri: "stato …" in testa,
+  "rcv_nxt —" in LISTEN; l'ISN vero nel suggerimento di SENDER e RECEIVER.
+- **Vista Finestre** (`connection.ts`): colonne dalla −1 (casella "SYN") alla colonna del FIN
+  (casella "FIN"), niente caselle oltre; finestre tagliate all'ultima casella; sotto SYN e FIN
+  nessun indice. SYN, FIN e RST sono pastiglie anche dal client (`isMarker`), colore di chi le
+  manda, scritta più piccola (`f-ctl`). **Scritte**: il client scrive il suo numero ("SYN 0",
+  "FIN 401"), il server tutti e due ("SYN 0 ACK 1", "FIN 1 ACK 402"), poi "RST". Timer del
+  server sopra le caselle del receiver, una colonna a destra (non copre le pastiglie che partono
+  dalla sua colonna); TIME_WAIT con la traccia a puntini. Nessun colore nuovo.
+- **Registro**: i segmenti persi, eliminati, accelerati… si chiamano come la pastiglia (i testi
+  `event.*` hanno `{frame}` al posto di `{kind} seq {seq}`, uguali per gli altri protocolli);
+  "TIMEOUT sul SYN / sul FIN", misura RTT "sull'apertura", Karn "il SYN è stato ritrasmesso",
+  "snd_una avanza: 1 → 101", SYN-ACK con un testo suo (`trace.receiver.sendSynAck`).
+- **Diagramma**: SYN, FIN e RST come linee con la freccia (colore di chi li manda), etichetta
+  come la pastiglia; stati del client a sinistra e del server a destra, in corsivo, nelle colonne
+  delle finestre; nella riga di un arrivo i segmenti di controllo del server vengono prima (non
+  finiscono tagliati); timer del server scaduti appena a destra dell'asse del receiver,
+  "TIME_WAIT" come etichetta della scadenza del client e "TIME_WAIT ↻" per quello riavviato dal
+  FIN ripetuto (si disegnano tutti e due); finestra del sender tagliata al FIN ("[401…FIN]");
+  rcv_nxt in byte (anche il FIN); niente "atteso" iniziale in LISTEN; senza la connessione le
+  etichette del receiver restano quelle di prima (test).
+- **Esempi**: TCP 12 `tcp-connessione` (nessuna perdita, pausa a 23,5 s) e TCP 13 `tcp-time-wait`
+  (SYN eliminato `xd-1.1.500`, ultimo ACK eliminato `xa4.1.500r`, pausa a 31,5 s), due domande
+  ciascuno. Durano molto per il TIME_WAIT di 16 s (con l'RTO iniziale di 4 s). Non sono ancora fra
+  i "Prova tu": la scheda "Connessione" della guida è nel passo 3 (il test lo dice).
+- e2e: casella e link, caselle SYN/FIN, pastiglie, riquadri; TCP 13 nel registro e nel
+  diagramma. Suite completa verde (38).
+
+**Passo 3 (da fare):** ACK ritardato (protocollo, test, TCP 14); guida con la scheda
+"Connessione" (TCP 12–14 nei "Prova tu"), documentazione, e2e, giro completo (4 palette, EN).
+Pausa per la revisione.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

@@ -507,6 +507,11 @@ input[type='checkbox'] {
   font-size: 9px;
 }
 
+/* F9: SYN, FIN e RST sono pastiglie come gli ACK, anche quelli del client (colore dei dati) */
+.f-ctl.vertical .seq {
+  font-size: 11px;
+}
+
 /* F8: blocchi SACK nella pastiglia, dopo il numero e l'eventuale "dup n" */
 .flight .sack {
   font-weight: 700;
@@ -581,6 +586,12 @@ input[type='checkbox'] {
 
 .timer-persist .timer-text {
   font-style: italic;
+}
+
+/* F9: TIME_WAIT (2·MSL), non un timer di ritrasmissione: traccia a puntini */
+.timer-timewait .track {
+  stroke-dasharray: 1.5 3;
+  stroke-linecap: round;
 }
 
 .timer-text {

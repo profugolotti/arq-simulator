@@ -950,6 +950,27 @@ describe('TCP F9: connessione', () => {
     }
   });
 
+  it('snd_una, snd_nxt e rcv_nxt relativi: SYN e FIN consumano un numero ciascuno', () => {
+    const sim = conn();
+    sim.offer(3);
+    const at = (t: number) => {
+      sim.advanceTo(t);
+      const s = sim.snapshot();
+      const { una, nxt } = s.sender.conn!;
+      return [una, nxt, s.receiver.conn!.rcvNxt];
+    };
+    expect(at(0)).toEqual([0, 1, undefined]); // SYN inviato, server in LISTEN
+    expect(at(1500)).toEqual([0, 1, 1]); // SYN ricevuto
+    expect(at(2500)).toEqual([1, 302, 1]); // SYN riscontrato, dati e FIN in volo
+    expect(at(3500)).toEqual([1, 302, 302]); // dati e FIN ricevuti
+    expect(at(4500)).toEqual([302, 302, 302]); // FIN riscontrato
+    sim.runUntilIdle();
+    expect(at(sim.now)).toEqual([302, 302, 302]);
+    // prima dell'apertura tutto a zero
+    const idle = conn().snapshot();
+    expect([idle.sender.conn!.una, idle.sender.conn!.nxt]).toEqual([0, 0]);
+  });
+
   it('la prima misura dell’RTT viene dall’apertura', () => {
     const sim = run(conn());
     expect(traces(sim, 'sender.rttSample')[0]).toMatchObject({ abs: -1, rtt: 2000, rto: 6000 });

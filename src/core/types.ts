@@ -177,6 +177,20 @@ export interface ConnView {
   isn: number;
 }
 
+/**
+ * Il client: snd_una e snd_nxt in numeri relativi (byte), con il SYN (0) e il FIN (l'ultimo
+ * byte + 1) che consumano un numero ciascuno. Prima del SYN valgono entrambi 0.
+ */
+export interface ClientConnView extends ConnView {
+  una: number;
+  nxt: number;
+}
+
+/** Il server: rcv_nxt in numeri relativi (byte), il FIN compreso; assente in LISTEN. */
+export interface ServerConnView extends ConnView {
+  rcvNxt?: number;
+}
+
 /** Controllo di congestione di TCP: Nessuno (finestra fissa di F5a), Tahoe, Reno o NewReno (F7). */
 export type CongestionControl = 'none' | 'tahoe' | 'reno' | 'newreno';
 
@@ -256,7 +270,7 @@ export interface SenderView {
   /** Solo TCP: controllo di flusso e di congestione. */
   flow?: FlowView;
   /** Solo TCP con la connessione (F9). */
-  conn?: ConnView;
+  conn?: ClientConnView;
 }
 
 export interface ReceiverView {
@@ -274,7 +288,7 @@ export interface ReceiverView {
   /** Solo TCP: finestra di ricezione attuale (segmenti). */
   rwnd?: number;
   /** Solo TCP con la connessione (F9). */
-  conn?: ConnView;
+  conn?: ServerConnView;
 }
 
 export interface SenderProtocol {

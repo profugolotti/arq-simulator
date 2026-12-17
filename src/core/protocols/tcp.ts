@@ -1,4 +1,5 @@
 import type {
+  ClientConnView,
   CongestionControl,
   CongestionPhase,
   EndpointContext,
@@ -311,7 +312,18 @@ export class TcpSender implements SenderProtocol {
       acked: new Set(this.sacked),
       rtt: { srtt: this.srtt, rttvar: this.rttvar, rto: this.rto(), dupAcks: this.dupAcks },
       flow,
-      ...(this.isn === undefined ? {} : { conn: { state: this.state, isn: this.isn } }),
+      ...(this.isn === undefined ? {} : { conn: this.connView(this.isn) }),
+    };
+  }
+
+  /** F9: stato e numeri relativi: il SYN consuma lo 0, il FIN il numero dopo l'ultimo byte. */
+  private connView(isn: number): ClientConnView {
+    const synAcked = this.peerNext > 0;
+    return {
+      state: this.state,
+      isn,
+      una: synAcked ? this.seq(this.una) + (this.finAcked ? 1 : 0) : 0,
+      nxt: this.opened ? this.seq(this.nxt) + (this.finColumn !== undefined ? 1 : 0) : 0,
     };
   }
 
@@ -991,7 +1003,16 @@ export class TcpReceiver implements ReceiverProtocol {
       buffered: new Set(outOfOrder),
       read: this.readPtr,
       rwnd: this.rwnd(),
-      ...(this.isn === undefined ? {} : { conn: { state: this.state, isn: this.isn } }),
+      ...(this.isn === undefined
+        ? {}
+        : {
+            conn: {
+              state: this.state,
+              isn: this.isn,
+              // in LISTEN non c'è ancora un numero atteso
+              ...(this.state === 'LISTEN' ? {} : { rcvNxt: this.ackNumber() }),
+            },
+          }),
     };
   }
 

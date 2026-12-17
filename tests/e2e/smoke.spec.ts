@@ -759,6 +759,69 @@ test('SACK: il link spunta la casella, la pastiglia mostra i blocchi, togliere l
   ).toBeVisible();
 });
 
+test('connessione: la casella mette conn=1, SYN e FIN nelle caselle e nelle pastiglie, stati nei riquadri', async ({
+  page,
+}) => {
+  await page.goto('/#p=tcp&n=4&ld=0&la=0&s=1');
+  const conn = page.getByRole('checkbox', { name: 'Connessione (apertura e chiusura)' });
+  await expect(conn).not.toBeChecked();
+  await conn.check();
+  await expect(page).toHaveURL(/conn=1&seg=12/);
+  // il SYN parte subito: il client è in SYN_SENT, il server ancora in LISTEN
+  await expect(page.locator('#sender-info')).toContainText('stato SYN_SENT');
+  await expect(page.locator('#sender-info')).toContainText('snd_nxt 1');
+  await expect(page.locator('#receiver-info')).toContainText('stato LISTEN');
+  await expect(page.locator('#receiver-info')).toContainText('rcv_nxt —');
+  // caselle: SYN prima dei dati (che partono da 1), FIN dopo l'ultimo segmento
+  await expect(page.locator('.slot .seq', { hasText: /^SYN$/ })).toHaveCount(2);
+  await expect(page.locator('.slot .seq', { hasText: /^FIN$/ })).toHaveCount(2);
+  await expect(page.locator('.slot .seq', { hasText: /^101$/ })).toHaveCount(2);
+  // pastiglia con la scritta e il numero; il suggerimento con l'ISN vero
+  const ctl = page.locator('.flight.f-ctl');
+  await expect(ctl.locator('.seq')).toHaveText('SYN 0');
+  await expect(ctl).toHaveAttribute('aria-label', /^SYN, seq 0 \(ISN vero \d+\)$/);
+  // un passo: il SYN arriva e parte il SYN-ACK
+  await page.locator('#step').click();
+  await expect(page.locator('#receiver-info')).toContainText('stato SYN_RCVD');
+  await expect(page.locator('#receiver-info')).toContainText('rcv_nxt 1');
+  await expect(ctl.locator('.seq')).toHaveText('SYN 0 ACK 1');
+  // contatori: il suggerimento di Inviati spiega la regola della connessione
+  await expect(page.locator('#stats div', { hasText: 'Inviati' })).toHaveAttribute(
+    'data-tip',
+    /dati, SYN e FIN/,
+  );
+  await conn.uncheck();
+  await expect(page).not.toHaveURL(/conn=|seg=/);
+  await expect(page.locator('.slot .seq', { hasText: /^SYN$/ })).toHaveCount(0);
+});
+
+test('TCP 13: il registro chiama per nome SYN e FIN e il diagramma mostra stati e TIME_WAIT', async ({
+  page,
+}) => {
+  const ex = EXAMPLES.find((e) => e.id === 'tcp-time-wait')!;
+  await page.goto(`/#${ex.hash}&es=${ex.id}&v=16`);
+  await page.reload();
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#time')).toHaveText('t = 31,50 s', { timeout: 30_000 });
+  await page.getByRole('tab', { name: 'Registro eventi' }).click();
+  for (const line of [
+    'SYN 0 eliminato dall’utente',
+    'TIMEOUT sul SYN',
+    'ACK seq 2 eliminato dall’utente',
+    'timeout: ritrasmette FIN, ACK 402',
+    'fine del TIME_WAIT: connessione chiusa (CLOSED)',
+  ])
+    await expect(page.locator('#log')).toContainText(line);
+  await expect(page.locator('#log')).not.toContainText('#-1');
+  // il diagramma segue l'istante corrente: in fondo il TIME_WAIT, all'inizio l'apertura
+  const dg = page.locator('#view-diagram');
+  await expect(dg).toContainText('TIME_WAIT');
+  await expect(dg).toContainText('CLOSED');
+  await page.locator('#dg-to-start').click();
+  await expect(dg).toContainText('SYN_SENT');
+  await expect(dg).toContainText('SYN 0 ACK 1');
+});
+
 test('modalità lezione: il link con dom=1 apre ogni esempio con le domande e si ferma sulla prima', async ({
   page,
 }) => {

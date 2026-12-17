@@ -4,8 +4,8 @@
  * Non contiene logica protocollare: legge solo DiagramModel.
  */
 import type { Time } from '../core';
-import { formatSeconds, textParams } from './format';
-import { sackBlocks } from './geometry';
+import { controlText, formatSeconds, textParams, type ConnInfo } from './format';
+import { controlLabel, sackBlocks } from './geometry';
 import { NS, type Tr } from './help-dom';
 import { reattachTips, setSvgTip } from './tip';
 import type { Lang, MessageKey } from './i18n';
@@ -37,6 +37,8 @@ export interface DiagramContext {
   mss?: number;
   /** Solo TCP con la lettura lenta: gli ACK mostrano la finestra annunciata ("w300"). */
   ackWindow?: boolean;
+  /** Solo TCP con la connessione (F9): il SYN consuma lo 0, i dati partono da 1. */
+  conn?: ConnInfo;
 }
 
 /** Livelli di zoom (px per secondo); il terzo è quello iniziale. */
@@ -140,8 +142,14 @@ function columns(width: number, ctx: DiagramContext, lanes: number): Columns {
   };
 }
 
+/** F9: SYN, SYN-ACK, FIN e RST, disegnati come linee (sono solo intestazione). */
+const isControl = (f: DiagramFrame): boolean => f.syn === true || f.fin === true || f.rst === true;
+
 const frameText = (f: DiagramFrame, ctx: DiagramContext) => {
   const t = ctx.t;
+  // F9: come la pastiglia della vista Finestre, "SYN 0", "SYN 0 ACK 1"
+  const ctl = controlLabel(f, f.from);
+  if (ctl !== undefined) return ctl + (f.dup ? ' dup' : '');
   return f.kind === 'data'
     ? t('dg.data', { seq: f.seq })
     : (f.dupCount !== undefined
@@ -205,16 +213,19 @@ function noteText(n: DiagramNote, t: Tr): string | null {
 function tooltip(f: DiagramFrame, now: Time, ctx: DiagramContext): string {
   const { t, lang } = ctx;
   const s = (x: Time) => formatSeconds(x, lang);
+  const ctl = controlText(f, t);
   const parts = [
-    f.kind === 'data'
-      ? t('frame.data', { abs: f.column, seq: f.seq }) +
-        (f.retx ? t('frame.retx') : '') +
-        (f.copy ? t('frame.copy') : '')
-      : t(f.cum ? 'frame.ackCum' : 'frame.ack', { seq: f.seq }) +
-        (f.dup ? t('frame.dup') : '') +
-        (f.window !== undefined ? t('frame.rwnd', { w: f.window }) : '') +
-        (f.sack?.length ? t('frame.sack', { blocks: sackBlocks(f.sack) }) : '') +
-        (f.copy ? t('frame.copy') : ''),
+    ctl !== undefined
+      ? ctl + (f.retx ? t('frame.retx') : '') + (f.dup ? t('frame.dup') : '')
+      : f.kind === 'data'
+        ? t('frame.data', { abs: f.column, seq: f.seq }) +
+          (f.retx ? t('frame.retx') : '') +
+          (f.copy ? t('frame.copy') : '')
+        : t(f.cum ? 'frame.ackCum' : 'frame.ack', { seq: f.seq }) +
+          (f.dup ? t('frame.dup') : '') +
+          (f.window !== undefined ? t('frame.rwnd', { w: f.window }) : '') +
+          (f.sack?.length ? t('frame.sack', { blocks: sackBlocks(f.sack) }) : '') +
+          (f.copy ? t('frame.copy') : ''),
     t('dg.tip.sent', { t: s(f.txStart) }),
   ];
   if (f.probe) parts.splice(1, 0, t('frame.probe'));
@@ -242,7 +253,9 @@ export function timeoutLanes(
   const out: { tm: DiagramTimer; lane: number }[] = [];
   for (const tm of timers) {
     const end = tm.end;
-    if (!end || (end.reason !== 'timeout' && end.reason !== 'persist') || end.t > now) continue;
+    if (!end || end.t > now || end.reason === 'stopped') continue;
+    // F9: il TIME_WAIT riavviato dal FIN ripetuto si disegna (è il cuore di TCP 13)
+    if (end.reason === 'restarted' && tm.kind !== 'timeWait') continue;
     let lane = laneEnd.findIndex((e) => e <= tm.start);
     if (lane < 0) lane = laneEnd.length;
     laneEnd[lane] = end.t;
@@ -258,7 +271,9 @@ function frameTimer(model: DiagramModel, f: DiagramFrame): DiagramTimer | undefi
       tm.column === f.column &&
       Math.abs(tm.start - f.txEnd) < 0.5 &&
       tm.end?.reason !== 'timeout' &&
-      tm.end?.reason !== 'persist',
+      tm.end?.reason !== 'persist' &&
+      tm.end?.reason !== 'timeWait' &&
+      tm.kind === undefined,
   );
 }
 
@@ -289,9 +304,17 @@ function drawRange(
   const px = opts.pxPerMs;
   const y = (time: Time) => PAD + time * px;
   const end = Math.min(to, now);
-  // si disegnano solo i timer scaduti; gli altri compaiono passando sull'etichetta del frame
-  const expired = timeoutLanes(model.timers, now);
-  const visibleTimers = expired.filter(({ tm }) => tm.start <= end && tm.end!.t >= from);
+  // si disegnano solo i timer scaduti; gli altri compaiono passando sull'etichetta del frame.
+  // F9: quelli del server hanno le loro corsie, accanto all'asse del receiver
+  const inRange = ({ tm }: { tm: DiagramTimer }) => tm.start <= end && tm.end!.t >= from;
+  const visibleTimers = timeoutLanes(
+    model.timers.filter((tm) => !tm.side),
+    now,
+  ).filter(inRange);
+  const serverTimers = timeoutLanes(
+    model.timers.filter((tm) => tm.side === 'receiver'),
+    now,
+  ).filter(inRange);
   const lanes = Math.max(1, ...visibleTimers.map(({ lane }) => lane + 1));
   const col = columns(width, ctx, lanes);
   const span = col.xr - col.xs;
@@ -335,8 +358,16 @@ function drawRange(
     const stop = tm.end!.t;
     const gt = d.el('g', g, {});
     drawTimer(d, gt, x, y(tm.start), y(stop), Math.max(2, col.laneW - 3));
-    const persist = tm.end!.reason === 'persist';
-    d.text(gt, x - 8, y(stop) + 4, t(persist ? 'dg.persist' : 'dg.timeout'), 'end', {
+    const reason = tm.end!.reason;
+    const label =
+      reason === 'persist'
+        ? 'dg.persist'
+        : reason === 'timeWait'
+          ? 'dg.timeWait'
+          : reason === 'restarted'
+            ? 'dg.timeWaitRestarted'
+            : 'dg.timeout';
+    d.text(gt, x - 8, y(stop) + 4, t(label), 'end', {
       fill: d.c('timer'),
       'font-weight': 700,
     });
@@ -344,8 +375,31 @@ function drawRange(
       setSvgTip(
         gt,
         `t${tm.column}-${tm.start}`,
-        t(persist ? 'dg.tip.persist' : 'dg.tip.timer', { abs: tm.column }),
+        reason === 'persist'
+          ? t('dg.tip.persist')
+          : reason === 'timeWait'
+            ? t('dg.tip.timeWait')
+            : reason === 'restarted'
+              ? t('dg.tip.timeWaitRestarted')
+              : ctx.conn && tm.column === -1
+                ? t('dg.tip.timerSyn')
+                : ctx.conn?.segments === tm.column
+                  ? t('dg.tip.timerFin')
+                  : t('dg.tip.timer', { abs: tm.column }),
       );
+  }
+  // F9: timer del server scaduti (SYN-ACK o FIN ritrasmesso), appena a destra dell'asse
+  for (const { tm, lane } of serverTimers) {
+    const x = col.xr + 5 + lane * 5;
+    const stop = tm.end!.t;
+    const gt = d.el('g', g, {});
+    drawTimer(d, gt, x, y(tm.start), y(stop), 3);
+    // sopra il punto di partenza della ritrasmissione, che scende verso sinistra
+    d.text(gt, col.xr - 6, y(stop) - 4, t('dg.timeout'), 'end', {
+      fill: d.c('timer'),
+      'font-weight': 700,
+    });
+    if (live) setSvgTip(gt, `ts${tm.column}-${tm.start}`, t('dg.tip.serverTimer'));
   }
 
   // frame: parallelogrammi (dati) e linee (ACK di lunghezza zero)
@@ -353,11 +407,16 @@ function drawRange(
   // leggibile quando la nota a destra viene omessa per mancanza di spazio
   const outcomes = new Map<Time, string[]>();
   for (const n of model.notes) {
-    if (n.t < from || n.t > end) continue;
+    if (n.side !== 'receiver' || n.t < from || n.t > end) continue;
     const text = noteText(n, t);
     if (text) outcomes.set(n.t, [...(outcomes.get(n.t) ?? []), text]);
   }
-  const leftLabels: { y: number; text: string; tip: string; frame: DiagramFrame }[] = [];
+  const leftLabels: {
+    y: number;
+    text: string;
+    tip: string;
+    frame: DiagramFrame;
+  }[] = [];
   /** Voci a destra; `order` mette l'esito del frame prima dell'ACK che ne segue. */
   const rightItems: { t: Time; text: string; dup: boolean }[] = [];
   for (const f of model.frames) {
@@ -365,7 +424,9 @@ function drawRange(
     const shape = frameShape(f, model.propagationDelay, now);
     if (!shape) continue;
     const gf = d.el('g', g, {});
-    const isAck = f.kind === 'ack';
+    // F9: SYN, FIN e RST sono solo intestazione: una linea come l'ACK, del colore di chi li manda
+    const isAck = f.kind === 'ack' || isControl(f);
+    const stroke = d.c(f.kind === 'ack' ? 'ackBorder' : 'dataBorder');
     // la copia del canale a puntini, le ritrasmissioni e gli ACK duplicati a trattini
     const dash: Props = f.copy
       ? { 'stroke-dasharray': '1.5 3', 'stroke-linecap': 'round' }
@@ -377,7 +438,7 @@ function drawRange(
         'polyline',
         gf,
         { points: shape.tail.map((p) => pt(f, p)).join(' ') },
-        { stroke: d.c('ackBorder'), 'stroke-width': 2.5, fill: 'none', ...dash },
+        { stroke, 'stroke-width': 2.5, fill: 'none', ...dash },
       );
     } else {
       const points = [...shape.head, ...[...shape.tail].reverse()].map((p) => pt(f, p)).join(' ');
@@ -410,7 +471,7 @@ function drawRange(
         'path',
         gf,
         { d: `M${wing(1)} L${x1.toFixed(1)},${y1.toFixed(1)} L${wing(-1)}` },
-        { stroke: d.c('ackBorder'), 'stroke-width': 2.5, fill: 'none' },
+        { stroke, 'stroke-width': 2.5, fill: 'none' },
       );
     }
     if (shape.end === 'lost' || shape.end === 'dropped') {
@@ -441,10 +502,13 @@ function drawRange(
         text: frameText(f, ctx),
         tip: [
           tooltip(f, now, ctx),
-          t('dg.explain.seq', { max: ctx.modulus - 1 }),
+          ...(isControl(f) ? [] : [t('dg.explain.seq', { max: ctx.modulus - 1 })]),
           ...(f.retx ? [t('dg.explain.retx')] : []),
         ].join('\n'),
       });
+    } else if (isControl(f)) {
+      // F9: SYN-ACK e FIN del server per primi nella riga, così non finiscono tagliati
+      rightItems.unshift({ t: f.txStart, text: frameText(f, ctx), dup: f.dup });
     } else rightItems.push({ t: f.txStart, text: frameText(f, ctx), dup: f.dup });
   }
 
@@ -491,7 +555,7 @@ function drawRange(
     return r;
   };
   for (const n of model.notes) {
-    if (n.t < from || n.t > end) continue;
+    if (n.side !== 'receiver' || n.t < from || n.t > end) continue;
     const o = OUTCOME[n.code];
     const r = row(n.t);
     if (o && !r.mark) Object.assign(r, o);
@@ -544,17 +608,28 @@ function drawRange(
     lastOfBursts(
       model.windows
         .filter((w) => w.side === side && w.t >= from && w.t <= end)
+        // F9: in LISTEN il server non aspetta ancora nulla (il primo numero arriva col SYN)
+        .filter((w) => !(ctx.conn && side === 'receiver' && w.seq === undefined))
         .map((w) => {
           const size = side === 'sender' ? (w.size ?? ctx.window) : ctx.receiverWindow;
           const mss = ctx.mss;
           // TCP: finestra del sender in byte (primo…ultimo segmento), del receiver rcv_nxt
+          // F9: con la connessione i dati partono dal byte 1
+          const byte = (abs: number) => ((ctx.conn ? 1 : 0) + abs * (mss ?? 0)) % ctx.modulus;
+          // F9: la finestra non va oltre il FIN, come nella vista Finestre
+          const senderWindow = (base: number, n: number) => {
+            const fin = ctx.conn?.segments;
+            const last = fin === undefined ? base + n - 1 : Math.min(base + n - 1, fin);
+            const text = (abs: number) => (abs === fin ? 'FIN' : String(byte(abs)));
+            return base === last ? `[${text(base)}]` : `[${text(base)}…${text(last)}]`;
+          };
           const text =
             mss !== undefined
               ? side === 'receiver'
-                ? t('dg.win.expected', { seq: (w.base * mss) % ctx.modulus })
+                ? t('dg.win.expected', { seq: w.seq ?? byte(w.base) })
                 : size === 0
                   ? t('dg.win.zero')
-                  : `[${(w.base * mss) % ctx.modulus}…${((w.base + size - 1) * mss) % ctx.modulus}]`
+                  : senderWindow(w.base, size)
               : size === 1 && side === 'receiver'
                 ? t('dg.win.expected', { seq: w.base % ctx.modulus })
                 : seqWindow(w.base, size, ctx.modulus);
@@ -563,15 +638,31 @@ function drawRange(
       LINE * 3,
     );
   const [sTip, rTip] = windowTips(ctx);
-  for (const m of layoutLabels(marks('sender'), LINE, LINE * 2)) {
-    const gm = d.el('g', g, {});
-    d.text(gm, col.sWin, m.at, m.text, 'start', { fill: d.c('muted') });
-    if (live) setSvgTip(gm, `sw${Math.round(m.at)}`, sTip);
-  }
-  for (const m of layoutLabels(marks('receiver'), LINE, LINE * 2)) {
-    const gm = d.el('g', g, {});
-    d.text(gm, col.rWin, m.at, m.text, 'end', { fill: d.c('muted') });
-    if (live) setSvgTip(gm, `rw${Math.round(m.at)}`, rTip);
+  // F9: gli stati della connessione nelle stesse colonne, in corsivo, prima delle finestre
+  // (le finestre di una raffica si perdono, gli stati no)
+  const withStates = (side: 'sender' | 'receiver') =>
+    [
+      ...marks(side).map((m) => ({ ...m, state: false })),
+      ...model.notes
+        .filter((n) => n.side === side && n.params.state && n.t >= from && n.t <= end)
+        .map((n) => ({ y: y(n.t) + 4, text: n.params.state!, state: true })),
+    ].sort((p, q) => p.y - q.y || Number(q.state) - Number(p.state));
+  const sideTips = { sender: sTip, receiver: rTip };
+  for (const side of ['sender', 'receiver'] as const) {
+    const right = side === 'receiver';
+    for (const m of layoutLabels(withStates(side), LINE, LINE * 2)) {
+      const gm = d.el('g', g, {});
+      d.text(gm, right ? col.rWin : col.sWin, m.at, m.text, right ? 'end' : 'start', {
+        fill: d.c('muted'),
+        ...(m.state && { 'font-style': 'italic', 'font-weight': 600 }),
+      });
+      if (live)
+        setSvgTip(
+          gm,
+          `${right ? 'rw' : 'sw'}${Math.round(m.at)}`,
+          m.state ? t(right ? 'dg.explain.serverState' : 'dg.explain.state') : sideTips[side],
+        );
+    }
   }
 
   // linea "adesso"

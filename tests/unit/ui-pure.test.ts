@@ -4,15 +4,26 @@ import { formatEvent, formatPercent } from '../../src/ui/format';
 import { decodeState, defaultUiState, encodeState } from '../../src/ui/url-state';
 import { ellipsize } from '../../src/ui/diagram';
 import {
+  connByte,
+  connColumns,
+  connReceiverSlot,
+  connSenderSlot,
+  connSlotText,
+} from '../../src/ui/connection';
+import { MSS } from '../../src/core/protocols/tcp';
+import { dropWhen, events, isClientFin, isSyn, makeSim } from '../helpers';
+import {
   ACK,
   AckSweep,
   ackPill,
   CHANNEL,
+  controlLabel,
   FRAME_GAP,
   flightBox,
   frameLength,
   G,
   initialAnchor,
+  isControl,
   PX_PER_MS,
   reanchor,
   receiverSlotState,
@@ -501,5 +512,91 @@ describe("colorazione in successione dell'ACK cumulativo", () => {
     expect(pendingAt(w, 0, 0, 8)).toEqual([]);
     w.update(2, none, 0);
     expect(w.windowBase(0)).toBe(2);
+  });
+});
+
+describe('connessione TCP (F9) nella vista e nel registro', () => {
+  const connSim = (setup: (s: ReturnType<typeof makeSim>) => void = () => {}) => {
+    const sim = makeSim({ protocol: 'tcp', window: 4, connection: true, totalMessages: 3 });
+    setup(sim);
+    sim.offer(3);
+    return sim;
+  };
+
+  it('caselle: SYN nella colonna −1, dati da 1, FIN dopo l’ultimo segmento', () => {
+    expect(connColumns(3)).toEqual({ first: -1, last: 3 });
+    expect([-1, 0, 1, 2, 3].map((a) => connSlotText(a, 3))).toEqual([
+      'SYN',
+      '1',
+      '101',
+      '201',
+      'FIN',
+    ]);
+    expect(connByte(-1)).toBe(0);
+    expect(connByte(3)).toBe(301);
+  });
+
+  it('stati delle caselle di SYN e FIN dai numeri relativi del protocollo', () => {
+    const sim = connSim();
+    const slots = () => {
+      const s = sim.snapshot();
+      return [
+        connSenderSlot(-1, s.sender, 3),
+        connSenderSlot(3, s.sender, 3),
+        connReceiverSlot(-1, s.receiver, 3, new Set()),
+        connReceiverSlot(3, s.receiver, 3, new Set()),
+      ];
+    };
+    expect(slots()).toEqual(['sent', 'usable', 'expected', 'expected']);
+    sim.advanceTo(1500); // SYN ricevuto
+    expect(slots()).toEqual(['sent', 'usable', 'delivered', 'expected']);
+    sim.advanceTo(2500); // SYN riscontrato, FIN in volo
+    expect(slots()).toEqual(['acked', 'sent', 'delivered', 'expected']);
+    sim.advanceTo(3500); // FIN ricevuto
+    expect(slots().slice(2)).toEqual(['delivered', 'delivered']);
+    sim.advanceTo(4500); // FIN riscontrato
+    expect(slots()).toEqual(['acked', 'acked', 'delivered', 'delivered']);
+  });
+
+  it('pastiglie: il client scrive il suo numero, il server anche il riscontro', () => {
+    const sim = connSim();
+    sim.runUntilIdle();
+    const labels = events(sim, 'frame-sent')
+      .filter((e) => isControl(e.flight.frame))
+      .map((e) => controlLabel(e.flight.frame, e.flight.from));
+    expect(labels).toEqual(['SYN 0', 'SYN 0 ACK 1', 'FIN 301', 'FIN 1 ACK 302']);
+    expect(controlLabel({ kind: 'ack', seq: 2, rst: true }, 'sender')).toBe('RST');
+    expect(controlLabel({ kind: 'data', seq: 1 }, 'sender')).toBeUndefined();
+  });
+
+  it('registro: SYN e FIN per nome, snd_una dal byte 1, SYN-ACK con il suo testo', () => {
+    const sim = connSim((s) => {
+      s.addFault(dropWhen(isSyn));
+      s.addFault(dropWhen(isClientFin));
+    });
+    sim.runUntilIdle();
+    const conn = { segments: 3 };
+    const lines = sim.log
+      .map((e) => formatEvent(e, 'it', MSS, conn)?.text)
+      .filter((t): t is string => !!t);
+    expect(lines).toContain('TIMEOUT sul SYN');
+    expect(lines).toContain('TIMEOUT sul FIN');
+    expect(lines).toContain('SYN 0 perso');
+    expect(lines).toContain('FIN 301 perso');
+    expect(lines).toContain('nessuna misura RTT: il SYN è stato ritrasmesso (Karn)');
+    expect(lines).toContain('snd_una avanza: 1 → 101');
+    expect(lines.some((l) => l.startsWith('invia SYN-ACK: seq 0 (ISN vero '))).toBe(true);
+    expect(lines.join('\n')).not.toMatch(/#-1|\{\w+\}|undefined/);
+    // senza la connessione i testi restano quelli di prima
+    expect(
+      formatEvent(
+        {
+          type: 'frame-lost',
+          t: 0,
+          flight: { ...events(sim, 'frame-sent')[0]!.flight, frame: { kind: 'data', seq: 3 } },
+        },
+        'it',
+      )?.text,
+    ).toBe('DATA seq 3 perso');
   });
 });

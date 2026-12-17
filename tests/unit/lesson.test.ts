@@ -278,6 +278,50 @@ const PHENOMENA: Record<string, Check[]> = {
       return p.t;
     },
   ],
+  'tcp-connessione': [
+    // i dati partono nell'istante in cui il SYN-ACK arriva al client, prima che il server sappia
+    (log, at) => {
+      const est = first(trace(log, 'sender.established'), at);
+      const data = first(
+        sent(log).filter((e) => e.flight.frame.kind === 'data' && !e.flight.frame.syn),
+        at,
+      );
+      const server = first(trace(log, 'receiver.established'), at);
+      if (!est || data?.t !== est.t || !server || server.t <= est.t) return undefined;
+      return data.t;
+    },
+    // il client chiude 2·MSL dopo l'ultimo ACK, senza che arrivi altro
+    (log, at) => {
+      const tw = trace(log, 'sender.peerFin').filter((e) => e.t < at)[0];
+      const closed = first(trace(log, 'sender.closed'), at);
+      const arrivals = log.filter(
+        (e) => e.type === 'frame-arrived' && e.flight.from === 'receiver' && e.t > at,
+      );
+      if (!tw || !closed || arrivals.length) return undefined;
+      return closed.t === tw.t + tw.params.duration! ? closed.t : undefined;
+    },
+  ],
+  'tcp-time-wait': [
+    // il SYN riparte allo scadere dell'RTO iniziale, con il backoff; nessun dato prima
+    (log, at) => {
+      const tmo = first(trace(log, 'sender.timeout'), at);
+      const syn = first(trace(log, 'sender.synRetransmit'), at);
+      const back = first(trace(log, 'sender.rtoBackoff'), at);
+      const data = first(
+        sent(log).filter((e) => e.flight.frame.kind === 'data' && !e.flight.frame.syn),
+        at,
+      );
+      if (!tmo || tmo.params.abs !== -1 || syn?.t !== tmo.t || back?.t !== tmo.t) return undefined;
+      return data && data.t <= syn.t ? undefined : syn.t;
+    },
+    // FIN del server ritrasmesso, il client in TIME_WAIT ripete l'ACK e riavvia il timer
+    (log, at) => {
+      const fin = first(trace(log, 'receiver.finRetransmit'), at);
+      const dup = first(trace(log, 'sender.peerFinDuplicate'), at);
+      if (!fin || !dup || dup.t <= fin.t) return undefined;
+      return dup.t;
+    },
+  ],
 };
 
 const withQuestions = EXAMPLES.filter((e) => e.questions?.length);

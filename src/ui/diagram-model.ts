@@ -32,6 +32,12 @@ export interface DiagramFrame {
   probe?: boolean;
   /** Solo ACK TCP con SACK (F8): i blocchi, in byte. */
   sack?: Frame['sack'];
+  /** Solo connessione TCP (F9): segmenti di controllo, numero proprio del server, ISN vero. */
+  syn?: true;
+  fin?: true;
+  rst?: true;
+  ownSeq?: number;
+  isn?: number;
   /** Istante in cui l'evento di invio è stato registrato (può precedere txStart se in coda). */
   sentAt: Time;
   txStart: Time;
@@ -46,11 +52,16 @@ export interface DiagramTimer {
   lane: number;
   column: number;
   start: Time;
+  /** F9: timer del server (SYN-ACK e FIN); assente = del sender. */
+  side?: 'receiver';
+  /** Persist timer e TIME_WAIT (F9); assente = timer di ritrasmissione. */
+  kind?: 'persist' | 'timeWait';
   /**
    * Fine: fermato da un ACK, scaduto, o sostituito da un nuovo avvio con lo stesso id.
-   * 'persist': scadenza del persist timer di TCP (non è un timeout di ritrasmissione).
+   * 'persist': scadenza del persist timer di TCP (non è un timeout di ritrasmissione);
+   * 'timeWait': fine del TIME_WAIT del client (F9).
    */
-  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' | 'persist' };
+  end?: { t: Time; reason: 'stopped' | 'timeout' | 'restarted' | 'persist' | 'timeWait' };
 }
 
 export interface DiagramNote {
@@ -67,6 +78,8 @@ export interface WindowMark {
   base: number;
   /** TCP F5b: ampiezza della finestra del sender in quell'istante, min(cwnd, rwnd). */
   size?: number;
+  /** TCP, receiver: rcv_nxt in byte, come nell'ACK (F9: il SYN e il FIN contano un numero). */
+  seq?: number;
 }
 
 export class DiagramModel {
@@ -105,6 +118,11 @@ export class DiagramModel {
           ...(f.frame.window !== undefined && { window: f.frame.window }),
           ...(f.frame.probe && { probe: true }),
           ...(f.frame.sack && { sack: f.frame.sack }),
+          ...(f.frame.syn && { syn: true }),
+          ...(f.frame.fin && { fin: true }),
+          ...(f.frame.rst && { rst: true }),
+          ...(f.frame.ownSeq !== undefined && { ownSeq: f.frame.ownSeq }),
+          ...(f.frame.isn !== undefined && { isn: f.frame.isn }),
           copy: f.copy === true,
           sentAt: e.t,
           txStart: f.txStart,
@@ -139,7 +157,8 @@ export class DiagramModel {
       }
       case 'timer-started': {
         // un nuovo avvio con lo stesso id sostituisce il precedente senza evento di stop
-        this.close(e.timer.id, e.t, 'restarted');
+        const key = timerKey(e.timer.id, e.timer.side);
+        this.close(key, e.t, 'restarted');
         const busy = new Set([...this.openTimers.values()].map((t) => t.lane));
         let lane = 0;
         while (busy.has(lane)) lane++;
@@ -148,16 +167,18 @@ export class DiagramModel {
           lane,
           column: e.timer.column,
           start: e.timer.start,
+          ...(e.timer.side && { side: e.timer.side }),
+          ...(e.timer.kind && { kind: e.timer.kind }),
         };
         this.timers.push(timer);
-        this.openTimers.set(timer.id, timer);
+        this.openTimers.set(key, timer);
         break;
       }
       case 'timer-stopped':
-        this.close(e.id, e.t, 'stopped');
+        this.close(timerKey(e.id, e.side), e.t, 'stopped');
         break;
       case 'timeout':
-        this.close(e.id, e.t, e.kind === 'persist' ? 'persist' : 'timeout');
+        this.close(timerKey(e.id, e.side), e.t, e.kind ?? 'timeout');
         break;
       case 'flow': {
         // TCP: la finestra del sender cambia ampiezza anche senza scorrere (cwnd, rwnd)
@@ -180,12 +201,18 @@ export class DiagramModel {
           // TCP: il prossimo atteso è rcv_nxt dell'ACK, anche se l'applicazione non ha ancora letto
           if (e.code === 'receiver.sendAck' && e.params.ack !== undefined) {
             this.tcpReceiver = true;
-            // un ACK duplicato non sposta rcv_nxt: nessuna nuova etichetta
-            const base = e.params.ack / MSS;
+            // un ACK duplicato non sposta rcv_nxt: nessuna nuova etichetta. Il numero resta in
+            // byte: con la connessione (F9) i dati partono da 1 e il FIN ne consuma uno
+            const seq = e.params.ack;
             const last = this.windows.filter((w) => w.side === 'receiver').at(-1);
-            if (last?.base !== base) this.windows.push({ t: e.t, side: 'receiver', base });
+            // senza `seq` (il segno iniziale) vale il prossimo atteso in byte, come prima di F9
+            if ((last?.seq ?? (last ? last.base * MSS : undefined)) !== seq)
+              this.windows.push({ t: e.t, side: 'receiver', base: Math.floor(seq / MSS), seq });
           }
           this.notes.push({ t: e.t, side: 'receiver', code: e.code, params: e.params });
+        } else if (e.params.state) {
+          // F9: gli stati raggiunti dal client, scritti accanto al suo asse
+          this.notes.push({ t: e.t, side: 'sender', code: e.code, params: e.params });
         } else return;
         break;
       case 'delivered':
@@ -215,6 +242,9 @@ export class DiagramModel {
     this.openTimers.delete(id);
   }
 }
+
+/** Chiave di un timer aperto: il server (F9) ha i suoi. */
+const timerKey = (id: string, side?: 'receiver') => (side ? `${side}:${id}` : id);
 
 /** Punto del diagramma: istante e distanza dalla stazione di partenza (0…1). */
 export type Point = [t: Time, s: number];

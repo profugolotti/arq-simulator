@@ -251,7 +251,7 @@ export const it = {
     'FIN del server ripetuto: l’ultimo ACK si era perso, ripete ACK {ack} e riavvia il TIME_WAIT ({duration} ms)',
   'trace.sender.closed': 'fine del TIME_WAIT: connessione chiusa (CLOSED)',
   'trace.sender.reset': 'FIN arrivato a connessione già chiusa: risponde con RST',
-  'trace.receiver.syn': 'SYN ricevuto (ISN del client {isn}): risponde con SYN-ACK (SYN_RCVD)',
+  'trace.receiver.syn': 'SYN ricevuto (ISN del client {isn}): SYN_RCVD',
   'trace.receiver.synDuplicate': 'SYN ripetuto: il SYN-ACK lo ritrasmette il timer del server',
   'trace.receiver.synAckRetransmit': 'timeout: ritrasmette SYN-ACK',
   'trace.receiver.established': 'ACK {ack} ricevuto: connessione aperta (ESTABLISHED)',
@@ -263,17 +263,40 @@ export const it = {
   'trace.receiver.finRetransmit': 'timeout: ritrasmette FIN, ACK {ack}',
   'trace.receiver.closed': 'ultimo ACK ricevuto: connessione chiusa (CLOSED)',
   'trace.receiver.reset': 'RST ricevuto: connessione chiusa (CLOSED)',
+  'trace.sender.timeout.syn': 'TIMEOUT sul SYN',
+  'trace.sender.timeout.fin': 'TIMEOUT sul FIN',
+  'trace.sender.rttSample.syn':
+    'misura RTT sull’apertura (SYN → SYN-ACK): {rtt} ms → SRTT {srtt} ms, RTTVAR {rttvar} ms, RTO {rto} ms',
+  'trace.sender.rttKarn.syn': 'nessuna misura RTT: il SYN è stato ritrasmesso (Karn)',
+  'trace.receiver.sendSynAck':
+    'invia SYN-ACK: seq 0 (ISN vero {isn}), ACK {ack}, finestra {win} byte',
+  'frame.syn': 'SYN, seq {seq} (ISN vero {isn})',
+  'frame.synAck': 'SYN-ACK, seq {own} e ACK {seq} (ISN vero del server {isn})',
+  'frame.fin': 'FIN del client, seq {seq}',
+  'frame.finServer': 'FIN del server, seq {own} e ACK {seq}',
+  'frame.rst': 'RST: la connessione è già chiusa',
+  'stage.connState': 'stato {state}',
+  'stage.isn':
+    'Numero iniziale vero (ISN): {isn}. Sul canale e nel disegno i numeri sono relativi, come in Wireshark: SYN = 0, dati da 1.',
+  'stage.timeWait': 'TIME_WAIT: il client aspetta 2·MSL prima di chiudere',
+  'stats.sent.tip.conn':
+    'Segmenti del client che consumano numeri di sequenza: dati, SYN e FIN, ritrasmissioni comprese.',
+  'stats.retx.tip.conn':
+    'Dati, SYN e FIN del client trasmessi di nuovo; la percentuale è sugli Inviati. SYN-ACK e FIN ritrasmessi dal server si contano fra gli ACK e i Timeout.',
+  'stats.acks.tip.conn':
+    'Segmenti di riscontro e di controllo: gli ACK (anche quelli del client), il SYN-ACK, il FIN del server e l’RST, ritrasmissioni comprese.',
+  'stats.timeouts.tip.conn':
+    'Scadenze dei timer di ritrasmissione, del client e del server (SYN-ACK e FIN). La fine del TIME_WAIT non conta.',
   'trace.receiver.full': 'DATA seq {seq} (#{abs}): buffer pieno, scartato',
   'trace.receiver.windowUpdate': 'l’applicazione ha letto: invia ACK {ack} con finestra {win} byte',
-  'event.lost': '{kind} seq {seq} perso',
-  'event.overflow': '{kind} seq {seq} scartato: coda del collo di bottiglia piena',
-  'event.dropped': '{kind} seq {seq} eliminato dall’utente',
-  'event.faster': '{kind} seq {seq} accelerato',
-  'event.slower': '{kind} seq {seq} rallentato',
+  'event.lost': '{frame} perso',
+  'event.overflow': '{frame} scartato: coda del collo di bottiglia piena',
+  'event.dropped': '{frame} eliminato dall’utente',
+  'event.faster': '{frame} accelerato',
+  'event.slower': '{frame} rallentato',
   'event.wrongDelivery': 'CONSEGNA ERRATA: messaggio {payload} al posto di {expected}',
-  'event.reordered':
-    '{kind} seq {seq} ritardato dal canale: può arrivare dopo frame partiti più tardi',
-  'event.copy': 'Il canale duplica {kind} seq {seq}: arriverà una copia',
+  'event.reordered': '{frame} ritardato dal canale: può arrivare dopo frame partiti più tardi',
+  'event.copy': 'Il canale duplica {frame}: arriverà una copia',
   'frame.copy': ', copia del canale',
   'legend.f.copy': 'Copia creata dal canale (duplicazione)',
   'params.advanced': 'Canale avanzato',
@@ -871,6 +894,16 @@ export const it = {
   'legend.f.overflow': 'Scartato dalla coda piena del collo di bottiglia',
   'legend.f.probe': 'Sonda del persist timer (finestra a zero)',
   'legend.t.persist': 'Persist timer: con rwnd 0, quando scade parte una sonda',
+  'dg.timeWait': 'TIME_WAIT',
+  'dg.timeWaitRestarted': 'TIME_WAIT ↻',
+  'dg.tip.timeWaitRestarted':
+    'TIME_WAIT riavviato: il FIN del server è tornato, il client ripete l’ACK e conta di nuovo 2·MSL',
+  'dg.tip.timeWait': 'TIME_WAIT finito: dopo 2·MSL il client chiude la connessione',
+  'dg.tip.timerSyn': 'Timer del SYN',
+  'dg.tip.timerFin': 'Timer del FIN',
+  'dg.tip.serverTimer': 'Timer del server: scaduto, ritrasmette il SYN-ACK o il FIN',
+  'dg.explain.serverState': 'Stato della connessione raggiunto dal server in quell’istante.',
+  'dg.explain.state': 'Stato della connessione raggiunto dal client in quell’istante.',
   'dg.persist': 'persist',
   'dg.tip.persist': 'Persist timer scaduto: parte una sonda',
   'cw.label': 'Grafico di cwnd, ssthresh e rwnd nel tempo',
@@ -896,6 +929,41 @@ export const it = {
   'ex.tcp-sack.title': 'TCP 11 · Due perdite con SACK',
   'ex.tcp-sack.text':
     'Novità: SACK, i riscontri selettivi (RFC 2018).\nParametro nuovo: la casella SACK sotto il controllo di congestione.\nGià visto: TCP 10 (stesso guasto, NewReno senza SACK), Selective Repeat (riscontri dei singoli frame).\nSi perdono di nuovo i segmenti 1300 e 1600. Ogni ACK duplicato porta ora anche i blocchi già ricevuti oltre il buco: nella pastiglia «S1700–2200 +1» è il primo blocco (byte da 1700 a 2199) e +1 dice che ce n’è un altro; tutti i blocchi sono nel registro e nel suggerimento del diagramma. Nella finestra del sender i segmenti riscontrati con SACK diventano verdi, come in Selective Repeat, ma restano nella finestra finché l’ACK cumulativo non li copre. Al terzo duplicato parte la fast retransmit del 1300; al quarto il sender vede che manca anche il 1600 e lo ritrasmette subito, senza aspettare l’ACK parziale: la fast recovery finisce un RTT prima che in TCP 10. Annota Consegnati alla pausa, poi togli la spunta da SACK: la simulazione riparte come TCP 10 con NewReno.',
+  'ex.tcp-connessione.title': 'TCP 12 · Apertura e chiusura della connessione',
+  'ex.tcp-connessione.text':
+    'Novità: la connessione. Prima dei dati il client la apre (SYN, SYN-ACK, ACK) e alla fine la chiude in quattro segmenti (FIN e ACK in ciascuna direzione).\nParametro nuovo: la casella Connessione (apertura e chiusura), con i Segmenti da inviare.\nGià visto: TCP 1 (numeri in byte, ACK cumulativo).\nI numeri sono relativi, come in Wireshark: il SYN consuma il numero 0, i dati partono da 1 (1, 101, 201…) e il FIN usa il numero dopo l’ultimo byte (401). Il numero iniziale vero, casuale, è nel registro e nel suggerimento di SENDER e RECEIVER. Il SYN-ACK del server si legge «SYN 0 ACK 1»: il suo numero (0) e il riscontro del SYN del client (1). Con l’ACK 1 partono subito i dati. Finiti i segmenti il client manda il FIN; il server lo riscontra e, quando la sua applicazione ha letto tutto, manda il suo FIN («FIN 1 ACK 402»). Il client risponde con l’ACK 2 e resta in TIME_WAIT per 2·MSL: qui 16 s, nei sistemi reali da 1 a 4 minuti. Nel diagramma gli stati del client sono a sinistra, quelli del server a destra; nella vista Finestre sono nei riquadri delle variabili.',
+  'ex.tcp-time-wait.title': 'TCP 13 · SYN perso e ultimo ACK perso: il TIME_WAIT al lavoro',
+  'ex.tcp-time-wait.text':
+    'Novità: le perdite nell’apertura e nella chiusura, e a che cosa serve il TIME_WAIT.\nGià visto: TCP 12 (apertura e chiusura), TCP 2 (timeout e backoff).\nIl primo SYN viene eliminato: se ne accorge solo il timer del client, che allo scadere dell’RTO iniziale ritrasmette il SYN e raddoppia l’RTO. Per l’algoritmo di Karn la prima misura dell’RTT non viene dall’apertura (il SYN è stato ritrasmesso) ma dal primo segmento di dati. Alla chiusura si elimina l’ultimo ACK del client (ACK 2): il server, in LAST_ACK, non sa se il suo FIN è arrivato e allo scadere del suo timer lo ritrasmette. Il client è ancora in TIME_WAIT proprio per questo: risponde di nuovo con l’ACK 2 e fa ripartire i 2·MSL. Se fosse già chiuso, risponderebbe con un RST.',
+  'q.tcp-connessione.1':
+    'Il server ha ricevuto il SYN e ha risposto con il SYN-ACK («SYN 0 ACK 1»). Quando partirà il primo segmento di dati?',
+  'q.tcp-connessione.1.a1': 'Subito: il client non aspetta il SYN-ACK.',
+  'q.tcp-connessione.1.a2': 'Quando il SYN-ACK arriva al client, insieme all’ACK 1.',
+  'q.tcp-connessione.1.a3': 'Solo quando il server avrà ricevuto l’ACK 1.',
+  'q.tcp-connessione.1.why':
+    'Il SYN-ACK dice al client che il server è pronto: il client passa in ESTABLISHED, manda l’ACK 1 e nello stesso istante i dati della finestra. Il server passa in ESTABLISHED quando arriva l’ACK 1 (o, se l’ACK si perde, il primo segmento di dati, che porta anch’esso ACK 1).',
+  'q.tcp-connessione.2':
+    'Il client ha risposto al FIN del server con l’ACK 2 ed è in TIME_WAIT. Quando passerà in CLOSED?',
+  'q.tcp-connessione.2.a1': 'Appena l’ACK 2 arriva al server.',
+  'q.tcp-connessione.2.a2': 'Quando il server gli conferma di aver ricevuto l’ACK 2.',
+  'q.tcp-connessione.2.a3': 'Dopo 2·MSL, qui 16 s, anche se non arriva più niente.',
+  'q.tcp-connessione.2.why':
+    'Nessuno riscontra l’ultimo ACK: il client non può sapere se è arrivato. Resta quindi in TIME_WAIT per 2·MSL, pronto a ripeterlo se il FIN del server tornasse; intanto i vecchi segmenti ancora in rete si esauriscono. Il server invece chiude appena riceve l’ACK 2.',
+  'q.tcp-time-wait.1': 'Il SYN è stato eliminato. Che cosa succederà?',
+  'q.tcp-time-wait.1.a1': 'Il server se ne accorge e chiede al client di ripeterlo.',
+  'q.tcp-time-wait.1.a2':
+    'Allo scadere dell’RTO iniziale il client ritrasmette il SYN, e l’RTO raddoppia.',
+  'q.tcp-time-wait.1.a3': 'Il client invia comunque i dati: il SYN-ACK arriverà più tardi.',
+  'q.tcp-time-wait.1.why':
+    'Il server non sa nulla di una connessione che non gli è mai arrivata: solo il timer del client può accorgersi della perdita. Come per i dati, alla scadenza l’RTO raddoppia (backoff). I dati non possono partire prima che la connessione sia aperta.',
+  'q.tcp-time-wait.2':
+    'L’ultimo ACK del client (ACK 2) è stato eliminato; il client è in TIME_WAIT, il server in LAST_ACK. Che cosa succederà?',
+  'q.tcp-time-wait.2.a1': 'Il server resta in LAST_ACK per sempre.',
+  'q.tcp-time-wait.2.a2':
+    'Il server ritrasmette il FIN; il client, ancora in TIME_WAIT, ripete l’ACK 2 e riavvia il TIME_WAIT.',
+  'q.tcp-time-wait.2.a3': 'Allo scadere del TIME_WAIT il client ritrasmette l’ACK 2.',
+  'q.tcp-time-wait.2.why':
+    'Il FIN del server non è riscontrato, quindi il suo timer scade e il FIN riparte. Il client è ancora lì grazie al TIME_WAIT: risponde con l’ACK 2 e conta di nuovo 2·MSL. Il client non ritrasmette mai da solo l’ultimo ACK: un ACK non ha timer.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe contro Reno, stessa perdita',
   'ex.tcp-tahoe-reno.text':
     'Novità: il confronto diretto fra ripartire da 1 e dimezzare cwnd.\nGià visto: TCP 7 (Tahoe), TCP 8 (Reno).\nNessun collo di bottiglia: si perde solo il segmento 1200, eliminato di proposito. Il sender se ne accorge dai 3 ACK duplicati quando cwnd vale ormai 13. Con Reno: ssthresh = 6,5, fast recovery e, al primo ACK nuovo, congestion avoidance da 6,5. Annota Consegnati alla pausa, poi scegli Tahoe nel menu Controllo di congestione: la simulazione riparte con la stessa perdita, ma cwnd torna a 1 e risale in slow start. Alla pausa Tahoe ha consegnato meno segmenti.',
