@@ -10,6 +10,7 @@
 | **F6** | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
 | **F7** | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
 | **F8** | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata |
+| **F9** | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | approvata     |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -707,6 +708,57 @@ l'istante con `max(floor, txEnd + viaggio)` e ne ricava il viaggio: a pari istan
 di invio. Test di regressione in `channel.test.ts` e `go-back-n.test.ts` (falliscono senza la
 correzione); la proprietà è passata con 20 000 corse per Stop-and-Wait, Go-Back-N e Selective
 Repeat. Esempi, link e file di riferimento invariati.
+
+## F9: proposta approvata (17/12/2026)
+
+Problema di partenza: il TCP del simulatore è sempre "già connesso" (primo segmento al byte 0,
+sorgente infinita). Mancano l'apertura (SYN), la chiusura (FIN, TIME_WAIT) e l'ACK ritardato,
+rinviato in F5.
+
+1. **Attivazione.** Casella "Connessione (apertura e chiusura)" nei parametri TCP, chiave del link
+   `conn=1`. Senza la casella nulla cambia: link, esempi TCP 1–11 e file di riferimento identici.
+2. **Numeri relativi, come Wireshark.** Il SYN consuma un numero: SYN = 0, dati da 1 (1, 101,
+   201…), il FIN consuma il numero dopo l'ultimo byte. Il primo numero vero (casuale) compare nel
+   registro e nel suggerimento. Lo spostamento di 1 byte nel disegno e nel registro vale solo con
+   `conn=1`.
+3. **Dati finiti.** Con `conn=1` il parametro "Segmenti da inviare" (per esempio 12, da 1 a 64);
+   esauriti i dati il client chiude. Senza `conn=1` la sorgente resta infinita.
+4. **Apertura.** SYN → SYN-ACK → ACK, poi i dati. Opzioni nel SYN e nel SYN-ACK: MSS = 100,
+   finestra annunciata, "SACK permesso" se SACK è attivo. SYN o SYN-ACK persi: alla scadenza
+   dell'RTO iniziale si ritrasmettono, con backoff. Prima misura dell'RTT dall'handshake
+   (RFC 6298), con Karn se il SYN è stato ritrasmesso. ACK finale perso: il primo segmento di dati
+   porta l'ACK e completa l'apertura.
+5. **Chiusura in 4 segmenti.** Chiude il client: FIN → ACK, poi il FIN del server → ACK. Il server
+   manda il FIN quando la sua applicazione ha letto tutto (legame con la "Lettura
+   dell'applicazione"). Il client resta in TIME_WAIT per 2·MSL, con un timer disegnato come gli
+   altri; MSL compresso a una durata simulata fissa (MSL = 2 × RTO iniziale), il suggerimento dice
+   che nei sistemi reali vale 30 s–2 min. Ultimo ACK perso: il server ritrasmette il FIN, il client
+   in TIME_WAIT risponde di nuovo e fa ripartire il timer. Niente chiusura in 3 (FIN e ACK del
+   server insieme).
+6. **Disegno.** SYN, SYN-ACK e FIN come pastiglie con scritta e numero, in colonne proprie (SYN
+   prima della colonna 0, FIN dopo l'ultima). Stato di ogni stazione nel riquadro delle variabili
+   (CLOSED, SYN_SENT, SYN_RCVD, ESTABLISHED, FIN_WAIT_1/2, TIME_WAIT, CLOSE_WAIT, LAST_ACK).
+   Diagramma: frecce con l'etichetta e stati a lato. Prima si prova senza colori nuovi; un
+   eventuale token va in tutte e quattro le palette.
+7. **ACK ritardato** (RFC 1122/5681), dentro F9. Casella "ACK ritardato", chiave `dack=1`,
+   indipendente da `conn`. Un ACK ogni 2 segmenti o alla scadenza di un timer (200 ms simulati,
+   regolabile); ACK immediato per i segmenti fuori ordine e per quelli che riempiono un buco, così
+   la fast retransmit non cambia. cwnd cresce di 1 per ACK, come nel Kurose (non per byte
+   riscontrati, RFC 3465): metà degli ACK e slow start più lento; il suggerimento lo spiega.
+8. **Esempi e domande.** TCP 12 · Apertura e chiusura (nessuna perdita, stati e numeri relativi);
+   TCP 13 · L'ultimo ACK perso (TIME_WAIT al lavoro, più un SYN perso all'inizio); TCP 14 · ACK
+   ritardato (stesso scenario di TCP 7, metà degli ACK, cwnd più lenta). 1–2 domande della
+   modalità lezione per esempio. Guida: terza scheda TCP "Connessione".
+
+**Piano approvato (3 passi).**
+
+1. Protocollo e test: stati, SYN/FIN, numeri relativi, segmenti da inviare, TIME_WAIT, casella e
+   link. Scenari in `tcp.test.ts` (SYN perso, SYN-ACK perso, ACK finale dell'apertura perso, FIN
+   perso, ultimo ACK perso); proprietà estesa (consegna completa, entrambe le stazioni in CLOSED,
+   nessun timer residuo); mutation check. Breve resoconto.
+2. Disegno, registro, diagramma; TCP 12–13 con domande. Pausa per la revisione.
+3. ACK ritardato (protocollo, test, TCP 14); guida, documentazione, e2e, giro completo (4 palette,
+   EN). Pausa per la revisione.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
