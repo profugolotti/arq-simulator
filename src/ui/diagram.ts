@@ -73,7 +73,9 @@ export class Draw {
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
     for (const [k, v] of Object.entries(paint)) {
       if (this.asAttributes) e.setAttribute(k, String(v));
-      else e.style.setProperty(k, String(v));
+      // nello stile una dimensione vuole l'unità: Firefox ignora "font-size: 10" (Chrome no)
+      else
+        e.style.setProperty(k, k === 'font-size' && typeof v === 'number' ? `${v}px` : String(v));
     }
     parent.append(e);
     return e;
