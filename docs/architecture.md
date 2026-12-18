@@ -264,9 +264,10 @@ cambia solo `config.protocol`: un test lo controlla.
 `src/main.ts` non l'ha costruita e i font non sono pronti (al più 1 s); poi compare con una
 dissolvenza di 150 ms. Se il codice tarda più di 300 ms compare la schermata `#boot`, solo HTML e
 CSS: un frame dati va e torna un ACK. Non ha testo da tradurre, perché la lingua si legge dal link
-solo dopo. Prima del codice valgono i colori della palette predefinita, copiati in `:root` di
-`styles.css`, e un test li confronta con `palettes.ts`. Se l'avvio fallisce, la schermata mostra
-`boot.error`.
+solo dopo. Le sue regole e i colori della palette predefinita stanno in uno `<style>` nell'head di
+`index.html`, non in `styles.css`. Così valgono dal primo istante anche con `npm run dev`, dove
+`styles.css` arriva dopo il codice e i rettangoli SVG senza stile sarebbero neri. Un test confronta
+quei colori con `palettes.ts`. Se l'avvio fallisce, la schermata mostra `boot.error`.
 
 **Percorso, glossario ed esercizi (F10).** `PATH` (`examples.ts`) mette in fila gli esempi per i
 pulsanti "Precedente" e "Successivo" del riquadro: i tre protocolli, il canale avanzato, le tappe

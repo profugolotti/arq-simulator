@@ -9,6 +9,197 @@
     />
     <meta name="description" content="Simulatore didattico di protocolli ARQ" />
     <title>Simulatore ARQ</title>
+    <!--
+      Stili del caricamento (F10): qui e non in styles.css perché valgano dal primo istante,
+      anche con il server di sviluppo, dove styles.css arriva dopo il codice. Colori della
+      palette predefinita (rame), confrontati con palettes.ts da tests/unit/palettes.test.ts.
+    -->
+    <style>
+      :root {
+        --bg: #f4f1ea;
+        --surface: #fffdf8;
+        --border: #ddd6c8;
+        --ink: #1f2328;
+        --data: #2e4a5c;
+        --ack: #b5532f;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+      }
+
+      /* ---- caricamento (F10) --------------------------------------------------------
+       * Finché c'è "booting" l'app è invisibile (ma già impaginata, così il codice può misurarla).
+       * La schermata compare solo dopo 300 ms: se il caricamento è rapido non si vede. Un frame dati
+       * va dal sender al receiver e torna l'ACK, come in Stop-and-Wait.
+       */
+      .booting .app {
+        visibility: hidden;
+        opacity: 0;
+      }
+
+      .app {
+        transition: opacity 150ms ease-out;
+      }
+
+      .boot {
+        display: none;
+      }
+
+      .booting .boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        opacity: 0;
+        animation: boot-in 200ms ease-out 300ms forwards;
+      }
+
+      .boot-art {
+        width: min(260px, 70vw);
+        height: auto;
+      }
+
+      .boot-link {
+        stroke: var(--border);
+        stroke-width: 2;
+        stroke-dasharray: 4 4;
+      }
+
+      .boot-station {
+        fill: var(--surface);
+        stroke: var(--ink);
+        stroke-width: 2;
+      }
+
+      .boot-receiver {
+        animation: boot-receive 1.8s ease-in-out infinite;
+      }
+
+      .boot-data {
+        fill: var(--data);
+        animation: boot-data 1.8s ease-in-out infinite;
+      }
+
+      .boot-ack {
+        fill: var(--ack);
+        animation: boot-ack 1.8s ease-in-out infinite;
+      }
+
+      .boot-title {
+        margin: 0;
+        font-weight: 700;
+        font-size: 1.25rem;
+        letter-spacing: 0.2em;
+      }
+
+      .boot-error {
+        max-width: 40ch;
+        margin: 8px 16px 0;
+        text-align: center;
+      }
+
+      .boot-error[hidden] {
+        display: none;
+      }
+
+      /* errore all'avvio: niente animazione, resta il messaggio */
+      .boot-failed .boot {
+        opacity: 1;
+        animation: none;
+      }
+
+      .boot-failed .boot-art * {
+        animation: none;
+      }
+
+      .boot-noscript {
+        margin: 24px;
+        text-align: center;
+      }
+
+      @keyframes boot-in {
+        to {
+          opacity: 1;
+        }
+      }
+
+      @keyframes boot-data {
+        0% {
+          opacity: 0;
+          transform: translateX(0);
+        }
+        8% {
+          opacity: 1;
+        }
+        42% {
+          opacity: 1;
+          transform: translateX(86px);
+        }
+        50%,
+        100% {
+          opacity: 0;
+          transform: translateX(86px);
+        }
+      }
+
+      @keyframes boot-ack {
+        0%,
+        50% {
+          opacity: 0;
+          transform: translateX(0);
+        }
+        58% {
+          opacity: 1;
+        }
+        92% {
+          opacity: 1;
+          transform: translateX(-94px);
+        }
+        100% {
+          opacity: 0;
+          transform: translateX(-94px);
+        }
+      }
+
+      @keyframes boot-receive {
+        0%,
+        40%,
+        60%,
+        100% {
+          stroke: var(--ink);
+        }
+        48% {
+          stroke: var(--data);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .booting .boot {
+          animation-duration: 0s;
+        }
+
+        .boot-art *,
+        .app {
+          animation: none;
+          transition: none;
+        }
+
+        /* fermo: il frame a metà strada */
+        .boot-data {
+          transform: translateX(43px);
+        }
+
+        .boot-ack {
+          opacity: 0;
+        }
+      }
+    </style>
   </head>
   <body>
     <!-- Caricamento: si vede solo se il codice tarda (src/main.ts toglie "booting"). Niente
