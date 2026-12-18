@@ -282,6 +282,39 @@ test('distanza in frame: il "?" apre la spiegazione, il timeout si adegua', asyn
   await expect(dialog).toBeHidden();
 });
 
+test('esercizi: verifica con la virgola, soluzione, prova nel simulatore', async ({ page }) => {
+  await page.goto('/#p=saw&a=5.5');
+  await page.getByRole('button', { name: /Distanza, tempi e utilizzo/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Distanza, tempi e utilizzo' });
+  const answer = dialog.getByRole('textbox', { name: 'Risposta dell’esercizio 4' });
+  await answer.fill('25');
+  await answer.press('Enter');
+  const item = dialog.locator('.xr').nth(3);
+  await expect(item.locator('.xr-feedback')).toHaveText(/^Non ancora/);
+  await answer.fill('33,3');
+  await item.getByRole('button', { name: 'Verifica' }).click();
+  await expect(item.locator('.xr-feedback')).toHaveText('Giusto.');
+  await item.getByText('Soluzione').click();
+  await expect(item).toContainText('4 / 12');
+  await item.getByRole('button', { name: 'Prova nel simulatore' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/p=gbn/);
+  await expect(page).toHaveURL(/n=4/);
+  await expect(page.locator('#example-note')).toBeHidden();
+  await expect(stat(page, 'U teorico')).toContainText('33');
+});
+
+test('glossario: scheda della guida, accessibile', async ({ page }) => {
+  await page.goto('/#lang=en');
+  await page.getByRole('button', { name: /ARQ techniques/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'ARQ techniques' });
+  await dialog.getByRole('tab', { name: 'Glossary' }).click();
+  await expect(dialog.getByRole('tabpanel')).toContainText('Send window (Ws)');
+  expect((await new AxeBuilder({ page }).include('#protocol-help').analyze()).violations).toEqual(
+    [],
+  );
+});
+
 test('il "?" del protocollo apre la scheda della tecnica in uso', async ({ page }) => {
   await page.goto('/#p=gbn&k=3&n=4');
   await page.getByRole('button', { name: 'Le tecniche ARQ: spiegazione' }).click();
@@ -740,6 +773,63 @@ test('modalità lezione: TCP 10 si ferma sulle domande, poi il riepilogo; con Ne
   await expect(page.locator('#example-body')).toContainText('Novità: NewReno');
 });
 
+test('modalità lezione: senza pausa finale il testo torna dopo l’ultima risposta; domanda di SR dopo il cambio di protocollo', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/#v=16');
+  const examples = page.getByRole('combobox', { name: 'Esempi' });
+  await examples.selectOption('saw-distanza');
+  await page.getByRole('checkbox', { name: 'Con le domande' }).check();
+  const lesson = page.locator('#lesson');
+  await expect(lesson).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#lesson-number')).toHaveText('Domanda 1 di 1');
+  await lesson.getByRole('button', { name: /dopo 3 tempi di frame/ }).click();
+  await expect(page.locator('#lesson-feedback')).toContainText('Giusto.');
+  await page.getByRole('button', { name: 'Continua' }).click();
+  // nessuna pausa finale: la spiegazione e il riepilogo compaiono subito, il tempo scorre
+  await expect(page.locator('#example-body')).toContainText('Porta la Distanza');
+  await expect(page.locator('#lesson-summary')).toHaveText('Domande: 1 risposta giusta su 1.');
+  await expect(page.locator('#example-done')).toBeHidden();
+  // confronto Go-Back-N / Selective Repeat: la domanda della corsa con SR
+  await examples.selectOption('sr-confronto');
+  await expect(page.locator('#lesson-q')).toContainText('Go-Back-N:', { timeout: 30_000 });
+  await lesson.getByRole('button', { name: /I frame 0, 1, 2 e 3/ }).click();
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await page.locator('#protocol').selectOption('sr');
+  await page.getByRole('button', { name: 'Avvia' }).click();
+  await expect(page.locator('#lesson-q')).toContainText('Selective Repeat, con le stesse perdite', {
+    timeout: 30_000,
+  });
+});
+
+test('percorso guidato: precedente e successivo, posizione, ai capi il pulsante è spento', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('saw-distanza');
+  const position = page.locator('#path-position');
+  await expect(position).toHaveText(`Esempio 1 di ${EXAMPLES.length}`);
+  await expect(page.locator('#path-prev')).toBeDisabled();
+  const next = page.getByRole('button', { name: /^Esempio successivo: Stop-and-Wait/ });
+  await next.click();
+  await expect(page).toHaveURL(/es=saw-frame-perso/);
+  await expect(position).toHaveText(`Esempio 2 di ${EXAMPLES.length}`);
+  await expect(page.locator('#path-next')).toBeFocused();
+  await page.getByRole('button', { name: /^Esempio precedente:/ }).click();
+  await expect(page).toHaveURL(/es=saw-distanza/);
+  // all'inizio il pulsante si spegne e il fuoco passa a "Successivo"
+  await expect(page.locator('#path-next')).toBeFocused();
+  // dopo Selective Repeat il canale avanzato, poi TCP 1
+  await page.getByRole('combobox', { name: 'Esempi' }).selectOption('sr-giro');
+  await page.locator('#path-next').click();
+  await expect(page).toHaveURL(/es=tcp-ack-cumulativo/);
+  // in inglese
+  await page.locator('#lang').selectOption('en');
+  await expect(position).toHaveText(`Example 15 of ${EXAMPLES.length}`);
+  await expect(page.locator('#path-next')).toHaveAccessibleName(/^Next example: TCP 2/);
+});
+
 test('SACK: il link spunta la casella, la pastiglia mostra i blocchi, togliere la spunta toglie la chiave', async ({
   page,
 }) => {
@@ -808,7 +898,8 @@ test('TCP 13: il registro chiama per nome SYN e FIN e il diagramma mostra stati 
   await page.goto(`/#${ex.hash}&es=${ex.id}&v=16`);
   await page.reload();
   await page.getByRole('button', { name: 'Avvia' }).click();
-  await expect(page.locator('#time')).toHaveText('t = 31,50 s', { timeout: 30_000 });
+  // Firefox, con le altre prove in parallelo, ha superato 30 s (da solo ne servono 8)
+  await expect(page.locator('#time')).toHaveText('t = 31,50 s', { timeout: 60_000 });
   await page.getByRole('tab', { name: 'Registro eventi' }).click();
   for (const line of [
     'SYN 0 eliminato dall’utente',
@@ -839,7 +930,13 @@ test('ACK ritardato: la casella mette dack=1, il receiver aspetta col timer picc
   // passo dopo passo, finché arriva il primo segmento: il receiver non risponde e avvia
   // l'attesa (timer piccolo)
   const wait = page.locator('.timer-dack');
-  for (let i = 0; i < 12 && (await wait.count()) === 0; i++) await page.locator('#step').click();
+  // dopo ogni passo si aspetta un fotogramma: sotto carico il disegno arriva in ritardo e il
+  // ciclo andrebbe oltre l'attesa, che dura poco
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(0))));
+  for (let i = 0; i < 12 && (await wait.count()) === 0; i++) {
+    await page.locator('#step').click();
+    await frame();
+  }
   await expect(wait).toHaveCount(1);
   await page.getByRole('tab', { name: 'Registro eventi' }).click();
   await expect(page.locator('#log')).toContainText('ACK ritardato, aspetta il prossimo');

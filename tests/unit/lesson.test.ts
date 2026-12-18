@@ -6,13 +6,19 @@ import { it as itText } from '../../src/ui/i18n/it';
 import { Lesson, questionKey, questionsFor, signature, variantState } from '../../src/ui/lesson';
 import { decodeState, encodeState } from '../../src/ui/url-state';
 
-/** Esegue la corsa di una domanda (l'esempio o la sua variante) fino alla pausa finale. */
+/**
+ * Fine della verifica: la pausa finale, o negli esempi senza pausa (quelli in cui si cambiano i
+ * parametri) un tempo che basta a vedere il fenomeno.
+ */
+const horizon = (ex: Example) => ex.stopAt ?? 20_000;
+
+/** Esegue la corsa di una domanda (l'esempio o la sua variante) fino alla fine della verifica. */
 function runVariant(ex: Example, q: Question): Simulation {
   const ui = variantState(ex, q.when);
   const sim = new Simulation(structuredClone(ui.config));
   sim.setScript(ui.actions);
   sim.setAutoEmission(true);
-  sim.advanceTo(ex.stopAt!);
+  sim.advanceTo(horizon(ex));
   return sim;
 }
 
@@ -43,7 +49,169 @@ const lastDup = (log: Ev[], at: number) =>
     .filter((e) => e.t < at)
     .at(-1)?.params;
 
+/**
+ * Un solo frame dati in viaggio: il secondo invio di dati parte quando arriva il primo ACK, e non
+ * prima (nessun altro frame, nessuna ritrasmissione).
+ */
+const waitsForAck = (log: Ev[], at: number) => {
+  const data = sent(log).filter((e) => e.flight.frame.kind === 'data');
+  const ack = first(
+    log.filter((e) => e.type === 'frame-arrived' && e.flight.frame.kind === 'ack'),
+    at,
+  );
+  const second = data[1];
+  return second && ack && second.t === ack.t && !second.flight.frame.retransmission
+    ? second.t
+    : undefined;
+};
+/** Timeout del frame `col` e sua ritrasmissione nello stesso istante, senza altri invii prima. */
+const timeoutRetx = (log: Ev[], at: number, col: number) => {
+  const tmo = first(trace(log, 'sender.timeout'), at);
+  const rtx = first(retx(log), at);
+  const before = sent(log).filter((e) => e.t > at && e.t < (rtx?.t ?? Infinity));
+  return tmo && rtx?.t === tmo.t && rtx.flight.column === col && !before.length ? rtx.t : undefined;
+};
+/** Il receiver scarta il duplicato `seq` e ripete l'ACK; niente consegnato due volte. */
+const duplicateAcked = (log: Ev[], at: number, seq: number) => {
+  const dup = first(trace(log, 'receiver.duplicate'), at);
+  const ack = first(acks(log), at);
+  const payloads = log.flatMap((e) => (e.type === 'delivered' ? [e.payload] : []));
+  return dup?.params.seq === seq &&
+    ack?.t === dup.t &&
+    ack.flight.frame.seq === seq &&
+    new Set(payloads).size === payloads.length
+    ? dup.t
+    : undefined;
+};
+/** Il sender ignora l'ACK `seq` che arriva dopo `at`, senza ritrasmettere niente. */
+const ackIgnored = (log: Ev[], at: number, seq: number) => {
+  const ign = first(trace(log, 'sender.ackIgnored'), at);
+  const firstAck = first(
+    log.filter((e) => e.type === 'frame-arrived' && e.flight.frame.kind === 'ack'),
+    at,
+  );
+  return ign?.params.seq === seq && firstAck?.t === ign.t && !first(retx(log), at)
+    ? ign.t
+    : undefined;
+};
+/** Il vecchio frame `seq` entra nel buffer come frame `abs` e poi è consegnato al posto suo. */
+const oldTakenAsNew = (log: Ev[], at: number, seq: number, abs: number) => {
+  const buf = first(trace(log, 'receiver.buffer'), at);
+  const wrong = log.find((e) => e.type === 'delivered' && !e.correct);
+  return buf?.params.seq === seq && buf.params.abs === abs && wrong && wrong.t >= buf.t
+    ? buf.t
+    : undefined;
+};
+/** Prima risposta del receiver dopo `at` (tracce del receiver). */
+const receiverTrace = (log: Ev[], at: number) =>
+  first(
+    log.filter(
+      (e): e is Extract<Ev, { type: 'trace' }> => e.type === 'trace' && e.side === 'receiver',
+    ),
+    at,
+  );
+
 const PHENOMENA: Record<string, Check[]> = {
+  'saw-distanza': [
+    // il frame 1 parte all'arrivo dell'ACK 0, dopo 1 + 2a = 3 tempi di frame
+    (log, at) => {
+      const t = waitsForAck(log, at);
+      const firstArrival = log.find((e) => e.type === 'frame-arrived');
+      return t !== undefined && firstArrival && t === firstArrival.t * 1.5 ? t : undefined;
+    },
+  ],
+  'saw-ack-perso': [(log, at) => timeoutRetx(log, at, 1), (log, at) => duplicateAcked(log, at, 1)],
+  'gbn-finestra': [
+    // con Ws = 1 il frame 1 aspetta l'ACK 0
+    (log, at) => waitsForAck(log, at),
+  ],
+  'gbn-finestra-errata': [
+    // il vecchio frame 0 consegnato al posto del #4
+    (log, at) => {
+      const d = log.find((e) => e.type === 'delivered' && e.t > at);
+      return d?.type === 'delivered' && !d.correct && d.payload === 0 && d.expected === 4
+        ? d.t
+        : undefined;
+    },
+  ],
+  'sr-confronto': [
+    // Go-Back-N: al timeout del frame 0 ripartono 0, 1, 2 e 3
+    (log, at) => {
+      const tmo = first(trace(log, 'sender.timeout'), at);
+      const b = burst(log, at);
+      return tmo && b[0]?.t === tmo.t && b.map((e) => e.flight.column).join() === '0,1,2,3'
+        ? tmo.t
+        : undefined;
+    },
+    // Selective Repeat: riparte solo il frame 0
+    (log, at) => {
+      const tmo = first(trace(log, 'sender.timeout'), at);
+      const b = burst(log, at);
+      return tmo && b[0]?.t === tmo.t && b.map((e) => e.flight.column).join() === '0'
+        ? tmo.t
+        : undefined;
+    },
+  ],
+  'sr-finestra-errata': [(log, at) => oldTakenAsNew(log, at, 0, 8)],
+  'sr-finestra-receiver': [
+    // il 3 fuori finestra: scartato con ACK ≤1, mai niente nel buffer
+    (log, at) => {
+      const r = receiverTrace(log, at);
+      return r?.code === 'receiver.cumulativeAck' &&
+        r.params.seq === 3 &&
+        r.params.ack === 1 &&
+        trace(log, 'receiver.buffer').length === 0
+        ? r.t
+        : undefined;
+    },
+    // quattro timeout in istanti diversi, per 2, 3, 4 e 5, ognuno con la sua ritrasmissione
+    (log, at) => {
+      const tmo = trace(log, 'sender.timeout').filter((e) => e.t > at);
+      const r = retx(log).filter((e) => e.t > at);
+      const ok =
+        tmo.map((e) => e.params.abs).join() === '2,3,4,5' &&
+        new Set(tmo.map((e) => e.t)).size === 4 &&
+        r.map((e) => `${e.flight.column}@${e.t}`).join() ===
+          tmo.map((e) => `${e.params.abs}@${e.t}`).join();
+      return ok ? tmo[0]!.t : undefined;
+    },
+  ],
+  'saw-jitter': [
+    // timeout prematuro: il frame 0 riparte prima che arrivi il suo ACK
+    (log, at) => {
+      const t = timeoutRetx(log, at, 0);
+      const ack = first(
+        log.filter((e) => e.type === 'frame-arrived' && e.flight.frame.kind === 'ack'),
+        at,
+      );
+      const arrived = log.some((e) => e.type === 'delivered' && e.payload === 0 && e.t < at);
+      return t !== undefined && ack && ack.t > t && arrived ? t : undefined;
+    },
+    (log, at) => ackIgnored(log, at, 0),
+  ],
+  'adv-riordino': [
+    // Go-Back-N: il 5 arriva prima del 4 ed è scartato con l'ACK 3
+    (log, at) => {
+      const r = receiverTrace(log, at);
+      return r?.code === 'receiver.outOfOrder' && r.params.seq === 5 && r.params.ack === 3
+        ? r.t
+        : undefined;
+    },
+    // Selective Repeat: il 5 nel buffer, poi 4…6 consegnati insieme, nessuna ritrasmissione
+    (log, at) => {
+      const r = receiverTrace(log, at);
+      const d = first(trace(log, 'receiver.deliver'), at);
+      const ok =
+        r?.code === 'receiver.buffer' &&
+        r.params.seq === 5 &&
+        d?.params.from === 4 &&
+        d.params.to === 7 &&
+        !retx(log).some((e) => e.t <= d.t);
+      return ok ? r.t : undefined;
+    },
+  ],
+  'adv-copie': [(log, at) => duplicateAcked(log, at, 0), (log, at) => ackIgnored(log, at, 0)],
+  'sr-giro': [(log, at) => oldTakenAsNew(log, at, 0, 8)],
   'saw-frame-perso': [
     // il sender aspetta il timer e ritrasmette il frame 1, senza passare al 2 e senza richieste
     (log, at) => {
@@ -358,16 +526,16 @@ describe('modalità lezione: le domande', () => {
     '%s: cade prima del fenomeno, che poi accade come dice la risposta giusta',
     (_, { ex, q, n }) => {
       expect(q.at).toBeGreaterThan(0);
-      expect(q.at).toBeLessThan(ex.stopAt!);
+      expect(q.at).toBeLessThan(horizon(ex));
       expect(q.correct).toBeLessThanOrEqual(q.answers);
       const log = runVariant(ex, q).log;
       const sig = signature(variantState(ex, q.when));
       // mai sull'istante di un evento: si vede lo stato prima, non a metà
       expect(log.some((e) => e.t === q.at)).toBe(false);
-      const t = PHENOMENA[ex.id]![n - 1]!(log, q.at, ex.stopAt!);
+      const t = PHENOMENA[ex.id]![n - 1]!(log, q.at, horizon(ex));
       expect(t, 'il fenomeno non accade come previsto').toBeDefined();
       expect(t!).toBeGreaterThan(q.at);
-      expect(t!).toBeLessThanOrEqual(ex.stopAt!);
+      expect(t!).toBeLessThanOrEqual(horizon(ex));
       // e prima della domanda successiva della stessa corsa
       const next = ex
         .questions!.filter((o) => o.at > q.at && signature(variantState(ex, o.when)) === sig)
@@ -377,6 +545,18 @@ describe('modalità lezione: le domande', () => {
       expect(questionsFor(ex, variantState(ex, q.when))).toContain(n);
     },
   );
+
+  it('le varianti col solo protocollo cambiato valgono dopo la scelta nel menu', () => {
+    // il menu del protocollo cambia solo config.protocol (app.ts): la corsa deve avere la
+    // stessa firma della variante, altrimenti le sue domande non comparirebbero mai
+    const variants = all.filter(({ q }) => q.when && Object.keys(q.when).join() === 'p');
+    expect(variants.length).toBeGreaterThan(0);
+    for (const { ex, q, n } of variants) {
+      const ui = decodeState('#' + ex.hash);
+      ui.config.protocol = q.when!.p as typeof ui.config.protocol;
+      expect(questionsFor(ex, ui), `${ex.id} ${n}`).toEqual([n]);
+    }
+  });
 
   it.each([
     ['it', itText],
@@ -476,8 +656,8 @@ describe('modalità lezione: il link', () => {
     expect(tcp10.questions).toBe(true);
     expect(encodeState(tcp10)).toMatch(/(^|&)dom=1(&|$)/);
     expect(decodeState('#' + encodeState(tcp10))).toEqual(tcp10);
-    // un esempio senza domande: la chiave si perde
-    const noQ = decodeState('#es=saw-distanza&dom=1');
+    // senza esempio (oggi tutti gli esempi hanno domande): la chiave si perde
+    const noQ = decodeState('#p=saw&dom=1');
     expect(encodeState(noQ)).not.toMatch(/dom=/);
     // interruttore spento: nessuna chiave
     expect(encodeState({ ...tcp10, questions: undefined })).not.toMatch(/dom=/);

@@ -11,7 +11,7 @@
 | **F7**  | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata   |
 | **F8**  | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata   |
 | **F9**  | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata   |
-| **F10** | Rifinitura: glossario e coerenza dei nomi (IT/EN), prova in Firefox, apparato didattico                                                                                                                                                                                              | passi 1–2 fatti |
+| **F10** | Rifinitura: glossario e coerenza dei nomi (IT/EN), prova in Firefox, apparato didattico                                                                                                                                                                                              | passi 1–3 fatti |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -928,6 +928,30 @@ fatti solo alcuni controlli a campione. La CI ora installa anche Firefox.
 - Schede di lavoro stampabili per gli studenti, collegate agli esempi (consegna, cosa osservare,
   domande), oppure un percorso guidato che concatena gli esempi.
 - Altro su indicazione dell'utente (per esempio esercizi con soluzione numerica su U = 1/(1+2a)).
+
+**Passo 3: fatto (18/12/2026).** Scelte dell'utente: domande, glossario, percorso guidato ed
+esercizi; niente schede stampabili.
+
+- **Domande negli 11 esempi** che non le avevano (17 domande): ora tutti i 28 esempi hanno la
+  modalità lezione. Ogni domanda ha la sua verifica in `tests/unit/lesson.test.ts` (provata
+  introducendo errori: tempi spostati dopo il fenomeno, finestra o timeout cambiati). Nei due
+  confronti Go-Back-N/Selective Repeat (`sr-confronto`, `adv-riordino`) c'è una domanda per
+  protocollo, con `when: { p: 'sr' }`; un test controlla che dopo la scelta nel menu la corsa
+  abbia la firma della variante. Negli esempi senza pausa finale (`saw-distanza`,
+  `gbn-finestra`, dove si cambiano i parametri) la spiegazione completa e il riepilogo compaiono
+  alla chiusura dell'ultima domanda.
+- **Glossario nell'app**: scheda "Glossario" della spiegazione delle tecniche, 46 voci in sei
+  gruppi (`src/ui/glossary.ts`, testi `gl.*`); il test del glossario controlla voci e chiavi. Le
+  schede vanno a capo su due righe invece di spezzare i nomi.
+- **Percorso guidato**: "‹ Precedente", "Esempio n di 28", "Successivo ›" nel riquadro "Cosa
+  osservare" (`PATH` in `examples.ts`): i tre protocolli, poi il canale avanzato, che prepara a
+  TCP, poi le tappe TCP. Nel menu il canale avanzato resta l'ultimo gruppo. Non si salva quali
+  esempi sono stati visti.
+- **Esercizi** in fondo alla finestra "Distanza, tempi e utilizzo" (`src/ui/exercises.ts`, testi
+  `xr.*`): sette calcoli (U di Stop-and-Wait e Go-Back-N, a dai tempi, a massima, Ws per
+  U = 100 %, k minimo per Go-Back-N e Selective Repeat), casella con virgola o punto, verifica,
+  soluzione a scomparsa e "Prova nel simulatore" con i parametri del caso. Un test ricalcola ogni
+  risposta dai parametri del suo link.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 

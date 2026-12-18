@@ -2,6 +2,7 @@ import type { ProtocolId } from '../core';
 import { html, list, NS, section, setupTabs, svgEl, svgText, type Tr } from './help-dom';
 import type { MessageKey } from './i18n';
 import { exampleTitle, TRY_EXAMPLES, type HelpTab } from './examples';
+import { GLOSSARY } from './glossary';
 
 /**
  * Diagrammi spazio-tempo dei protocolli con una perdita. Stesse convenzioni del simulatore:
@@ -514,9 +515,24 @@ function panel(p: HelpTab, t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   ];
 }
 
+/** Scheda del glossario (F10): un elenco di definizioni per gruppo. */
+function glossaryPanel(t: Tr): HTMLElement[] {
+  const groups = GLOSSARY.map(({ group, terms }) => {
+    const dl = document.createElement('dl');
+    dl.className = 'glossary';
+    for (const id of terms)
+      dl.append(
+        html('dt', t(`gl.${id}` as MessageKey)),
+        html('dd', t(`gl.${id}.def` as MessageKey)),
+      );
+    return section(t, `gl.group.${group}` as MessageKey, dl);
+  });
+  return [section(t, null, html('p', t('gl.intro'))), ...groups];
+}
+
 /**
- * Contenuto della finestra "?" accanto al protocollo: una scheda per tecnica, due per TCP
- * (schema ARIA "tabs": frecce, Home e Fine spostano la scheda attiva).
+ * Contenuto della finestra "?" accanto al protocollo: una scheda per tecnica, tre per TCP, e il
+ * glossario (schema ARIA "tabs": frecce, Home e Fine spostano la scheda attiva).
  */
 export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[] {
   const tablist = document.createElement('div');
@@ -526,25 +542,27 @@ export function buildProtocolHelp(t: Tr, input: ProtocolHelpInput): HTMLElement[
 
   const tabs: HTMLButtonElement[] = [];
   const panels: HTMLElement[] = [];
-  for (const p of ORDER) {
+  const add = (id: string, label: string, content: HTMLElement[]) => {
     const tab = document.createElement('button');
     tab.type = 'button';
-    tab.id = `ph-tab-${p}`;
+    tab.id = `ph-tab-${id}`;
     tab.className = 'tab';
     tab.setAttribute('role', 'tab');
-    tab.setAttribute('aria-controls', `ph-panel-${p}`);
-    tab.textContent = t(tabLabel(p));
+    tab.setAttribute('aria-controls', `ph-panel-${id}`);
+    tab.textContent = label;
     tabs.push(tab);
 
     const pane = document.createElement('div');
-    pane.id = `ph-panel-${p}`;
+    pane.id = `ph-panel-${id}`;
     pane.className = 'tab-panel';
     pane.setAttribute('role', 'tabpanel');
     pane.setAttribute('aria-labelledby', tab.id);
     pane.tabIndex = 0;
-    pane.append(...panel(p, t, input));
+    pane.append(...content);
     panels.push(pane);
-  }
+  };
+  for (const p of ORDER) add(p, t(tabLabel(p)), panel(p, t, input));
+  add('glossary', t('ph.tab.glossary'), glossaryPanel(t));
 
   tablist.append(...tabs);
   setupTabs(tabs, panels, ORDER.indexOf(initialTab(input)));

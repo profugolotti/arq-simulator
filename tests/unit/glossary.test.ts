@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GLOSSARY } from '../../src/ui/glossary';
 import { dictionaries, TCP_TEXTS, type Lang, type MessageKey } from '../../src/ui/i18n';
 
 /**
@@ -44,6 +45,19 @@ describe('glossario', () => {
         // i segnaposto ({frame}) non contano: è il testo che non deve dire frame
         expect(tcp.replace(/\{\w+\}/g, ''), key).not.toMatch(/\bframes?\b/i);
       }
+    });
+
+    it(`${lang}: la scheda Glossario ha termine e definizione per ogni voce, niente di più`, () => {
+      const d = dictionaries[lang] as Record<string, string>;
+      const expected = new Set(['gl.intro']);
+      for (const { group, terms } of GLOSSARY) {
+        expected.add(`gl.group.${group}`);
+        for (const id of terms) expected.add(`gl.${id}`).add(`gl.${id}.def`);
+      }
+      for (const k of expected) expect(d[k], k).toBeTypeOf('string');
+      expect(Object.keys(d).filter((k) => k.startsWith('gl.') && !expected.has(k))).toEqual([]);
+      const ids = GLOSSARY.flatMap((g) => g.terms);
+      expect(new Set(ids).size).toBe(ids.length);
     });
   }
 });

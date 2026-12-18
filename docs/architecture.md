@@ -255,6 +255,18 @@ DOM, sceglie le domande che valgono per la corsa confrontando la firma di parame
 non lo fa avanzare (Avvia, spazio, passo) finché non si risponde. Il link porta `dom=1`; gli
 esempi senza domande la ignorano. `tests/unit/lesson.test.ts` esegue ogni corsa e controlla che la
 domanda non cada su un evento e che la risposta giusta accada dopo, prima della domanda successiva.
+Dal passo 3 di F10 tutti gli esempi hanno domande. In quelli senza `stopAt` (si cambiano i
+parametri) la spiegazione completa torna alla chiusura dell'ultima domanda, e il test guarda i
+primi 20 s. Una variante `when: { p: 'sr' }` vale dopo la scelta nel menu del protocollo, che
+cambia solo `config.protocol`: un test lo controlla.
+
+**Percorso, glossario ed esercizi (F10).** `PATH` (`examples.ts`) mette in fila gli esempi per i
+pulsanti "Precedente" e "Successivo" del riquadro: i tre protocolli, il canale avanzato, le tappe
+TCP. La scheda "Glossario" della spiegazione delle tecniche nasce da `GLOSSARY`
+(`src/ui/glossary.ts`, testi `gl.*`). Gli esercizi della finestra della distanza sono in
+`src/ui/exercises.ts` (testi `xr.*`): risposta, tolleranza e link del caso. `checkAnswer`
+accetta virgola o punto, e "Prova nel simulatore" apre il link con `loadLink`, come un esempio ma
+senza riquadro. Un test ricalcola ogni risposta dai parametri del link.
 
 ## Eventi
 

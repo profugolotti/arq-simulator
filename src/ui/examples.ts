@@ -31,7 +31,8 @@ export interface Example {
   hash: string;
   /**
    * Istante virtuale (ms) in cui la simulazione si ferma da sola, a fenomeno concluso, per
-   * lasciare il tempo di studiarlo. Assente negli esempi in cui si cambiano i parametri.
+   * lasciare il tempo di studiarlo. Assente negli esempi in cui si cambiano i parametri: lì, con
+   * le domande, la spiegazione completa compare dopo l'ultima risposta.
    */
   stopAt?: number;
   /** Esempio del canale avanzato: nel menu sta nel suo gruppo, non in quello del protocollo. */
@@ -47,7 +48,13 @@ const dropAcks = (from: number, to: number) =>
 const NO_LOSS = 'ld=0&la=0&s=1';
 
 export const EXAMPLES: Example[] = [
-  { id: 'saw-distanza', protocol: 'saw', hash: `p=saw&a=1&${NO_LOSS}` },
+  {
+    id: 'saw-distanza',
+    protocol: 'saw',
+    hash: `p=saw&a=1&${NO_LOSS}`,
+    // frame 0 trasmesso fino a 1,5 s, ACK 0 e frame 1 a 4,5 s
+    questions: [{ at: 500, answers: 3, correct: 3 }],
+  },
   {
     id: 'saw-frame-perso',
     protocol: 'saw',
@@ -63,8 +70,19 @@ export const EXAMPLES: Example[] = [
     hash: `p=saw&a=2&${NO_LOSS}&x=xa1.1.500&vista=d`,
     // arrivato l'ACK ripetuto dal receiver (12,75 s)
     stopAt: 13_000,
+    questions: [
+      // ACK 1 eliminato (6,75 s), timeout e ritrasmissione (9 s); duplicato scartato (11,25 s)
+      { at: 7_000, answers: 3, correct: 3 },
+      { at: 10_000, answers: 3, correct: 1 },
+    ],
   },
-  { id: 'gbn-finestra', protocol: 'gbn', hash: `p=gbn&k=3&n=1&a=5.5&${NO_LOSS}` },
+  {
+    id: 'gbn-finestra',
+    protocol: 'gbn',
+    hash: `p=gbn&k=3&n=1&a=5.5&${NO_LOSS}`,
+    // ACK 0 e frame 1 a 3,3 s
+    questions: [{ at: 500, answers: 3, correct: 3 }],
+  },
   {
     id: 'gbn-perdita',
     protocol: 'gbn',
@@ -83,6 +101,8 @@ export const EXAMPLES: Example[] = [
     hash: `p=gbn&k=2&n=4&a=2&${NO_LOSS}&x=${dropAcks(0, 3)}&vista=d`,
     // subito dopo la prima consegna errata (7,5 s)
     stopAt: 8_000,
+    // ritrasmessi i vecchi 0…3 (5,25 s), il vecchio 0 consegnato come #4 (7,5 s)
+    questions: [{ at: 6_000, answers: 3, correct: 1 }],
   },
   {
     id: 'sr-perdita',
@@ -103,6 +123,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=gbn&k=3&n=4&a=5.5&ld=0.2&la=0&s=7`,
     // un minuto, per leggere le statistiche
     stopAt: 60_000,
+    // il frame 0 perso a caso (0,9 s), timeout a 4,3 s: Go-Back-N rimanda 0…3, SR solo lo 0
+    questions: [
+      { at: 1_000, answers: 3, correct: 2 },
+      { at: 1_000, answers: 3, correct: 1, when: { p: 'sr' } },
+    ],
   },
   {
     id: 'sr-finestra-errata',
@@ -110,6 +135,8 @@ export const EXAMPLES: Example[] = [
     hash: `p=sr&k=3&n=5&a=2&${NO_LOSS}&x=${dropAcks(0, 4)}&vista=d`,
     // subito dopo la consegna errata (12,75 s)
     stopAt: 13_000,
+    // accettati 0…4 (5,25 s), il vecchio 0 nel buffer come #8 (7,5 s)
+    questions: [{ at: 6_200, answers: 3, correct: 3 }],
   },
   {
     id: 'sr-finestra-receiver',
@@ -118,6 +145,12 @@ export const EXAMPLES: Example[] = [
     // Wr = 1: quattro timeout, arrivato l'ACK del 5 ritrasmesso (11,1 s); con Wr = 4 tutto
     // finisce prima (8,1 s)
     stopAt: 11_500,
+    questions: [
+      // frame 2 eliminato (1,43 s), 1 accettato (2,05 s), il 3 fuori finestra: ACK ≤1 (2,59 s)
+      { at: 2_200, answers: 3, correct: 2 },
+      // timeout di 2 e 3 (4,82 s, 5,09 s), poi di 4 e 5 (7,55 s, 7,82 s)
+      { at: 4_700, answers: 3, correct: 3 },
+    ],
   },
   // ---- TCP: percorso a tappe (F6, F7), “TCP 1” … “TCP 10” nell'ordine del menu --
   {
@@ -302,6 +335,10 @@ export const EXAMPLES: Example[] = [
     hash: `p=saw&a=5.5&to=3500&ld=0&la=0&j=0.5&s=1&vista=d`,
     // timeout prematuro (3,8 s), duplicato scartato (4,9 s), ACK ripetuto ignorato (6,3 s)
     stopAt: 6_500,
+    questions: [
+      { at: 3_600, answers: 3, correct: 1 },
+      { at: 5_000, answers: 3, correct: 2 },
+    ],
   },
   {
     id: 'adv-riordino',
@@ -310,6 +347,11 @@ export const EXAMPLES: Example[] = [
     hash: `p=gbn&k=4&n=4&a=5.5&ld=0&la=0&r=0.3&s=2`,
     // un minuto, per leggere le statistiche
     stopAt: 60_000,
+    // il frame 4 ritardato: il 5 arriva prima (Go-Back-N 5,59 s, SR 6,23 s)
+    questions: [
+      { at: 5_000, answers: 3, correct: 1 },
+      { at: 5_000, answers: 3, correct: 2, when: { p: 'sr' } },
+    ],
   },
   {
     id: 'adv-copie',
@@ -318,6 +360,10 @@ export const EXAMPLES: Example[] = [
     hash: `p=sr&k=4&n=4&a=5.5&ld=0&la=0&d=0.3&s=4&vista=d`,
     // copia scartata dal receiver (2,2 s), ACK copiato ignorato dal sender (3,7 s)
     stopAt: 4_000,
+    questions: [
+      { at: 2_100, answers: 3, correct: 2 },
+      { at: 3_600, answers: 3, correct: 1 },
+    ],
   },
   {
     id: 'sr-giro',
@@ -326,11 +372,24 @@ export const EXAMPLES: Example[] = [
     hash: `p=sr&k=3&n=4&a=5.5&ld=0&la=0&r=0.3&s=6&vista=d`,
     // il vecchio frame 0 entra nel buffer come #8 (7,06 s) ed è consegnato (7,14 s)
     stopAt: 7_500,
+    // il receiver ha consegnato 0…6 (6,86 s)
+    questions: [{ at: 6_950, answers: 3, correct: 3 }],
   },
 ];
 
 export const exampleById = (id: string | undefined): Example | undefined =>
   EXAMPLES.find((e) => e.id === id);
+
+/**
+ * Percorso guidato (F10): tutti gli esempi, uno dopo l'altro. Stop-and-Wait, Go-Back-N e
+ * Selective Repeat, poi il canale avanzato (jitter, riordino e copie, che preparano a TCP), poi
+ * le tappe di TCP. Nel menu il canale avanzato resta l'ultimo gruppo.
+ */
+export const PATH: readonly string[] = [
+  ...EXAMPLES.filter((e) => e.protocol !== 'tcp' && !e.advanced),
+  ...EXAMPLES.filter((e) => e.advanced),
+  ...EXAMPLES.filter((e) => e.protocol === 'tcp' && !e.advanced),
+].map((e) => e.id);
 
 export const exampleTitle = (id: string) => `ex.${id}.title` as MessageKey;
 export const exampleText = (id: string) => `ex.${id}.text` as MessageKey;

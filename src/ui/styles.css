@@ -1183,6 +1183,49 @@ input[type='checkbox'] {
   overflow-x: auto;
 }
 
+/* esercizi (F10): testo, casella con la verifica, soluzione, link al simulatore */
+.xr-list {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+.xr + .xr {
+  margin-top: 14px;
+}
+
+.xr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 4px 0;
+}
+
+.xr-input {
+  width: 7em;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.xr-feedback {
+  font-weight: 700;
+}
+
+.xr details {
+  margin: 4px 0;
+}
+
+.xr summary {
+  cursor: pointer;
+}
+
+.xr-try {
+  height: 32px;
+}
+
 .dh-table {
   width: 100%;
   border-collapse: collapse;
@@ -1261,6 +1304,8 @@ input[type='checkbox'] {
 /* Schede della spiegazione dei protocolli */
 .tabs {
   display: flex;
+  /* sette schede: vanno su due righe piuttosto che spezzare i nomi */
+  flex-wrap: wrap;
   gap: 4px;
   margin-top: 8px;
   border-bottom: 1px solid var(--border);
@@ -1268,6 +1313,7 @@ input[type='checkbox'] {
 
 .tab {
   padding: 10px 14px;
+  white-space: nowrap;
   border: 0;
   border-bottom: 3px solid transparent;
   background: none;
@@ -1279,6 +1325,20 @@ input[type='checkbox'] {
 .tab[aria-selected='true'] {
   color: var(--ink);
   border-bottom-color: var(--accent);
+}
+
+/* Glossario: termine in grassetto, definizione rientrata sotto */
+.glossary {
+  margin: 0;
+}
+
+.glossary dt {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.glossary dd {
+  margin: 2px 0 0 1.2em;
 }
 
 .tab-panel:focus-visible {
@@ -1569,6 +1629,8 @@ input[type='checkbox'] {
 
 .example-text {
   flex: 1;
+  /* il testo va a capo invece di spingere fuori l'interruttore delle domande */
+  min-width: 0;
 }
 
 .example-kicker {
@@ -1611,6 +1673,25 @@ input[type='checkbox'] {
 
 .example-done[hidden] {
   display: none;
+}
+
+/* percorso guidato (F10): precedente, posizione, successivo */
+.example-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 10px;
+}
+
+.example-path .btn-small {
+  height: 32px;
+  white-space: nowrap;
+}
+
+.example-path-position {
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 
 /* ---- modalità lezione (F7): domanda, risposte, spiegazione ------------------ */

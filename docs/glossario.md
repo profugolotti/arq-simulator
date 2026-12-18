@@ -2,7 +2,8 @@
 
 Per ogni concetto il termine scelto (IT/EN), le varianti eliminate e dove comparivano. Le chiavi
 citate sono quelle di `src/ui/i18n/it.ts` ed `en.ts`. Il test `tests/unit/glossary.test.ts`
-impedisce che le varianti scartate tornino.
+impedisce che le varianti scartate tornino. La scheda "Glossario" dell'app (passo 3, testi `gl.*`
+in `src/ui/glossary.ts`) spiega agli studenti gli stessi termini.
 
 ## Decisioni (17/12/2026), applicate nel passo 2
 

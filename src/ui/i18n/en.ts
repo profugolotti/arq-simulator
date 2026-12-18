@@ -176,6 +176,41 @@ export const en: Messages = {
     'Zero-length ACKs, so their T_{tx} is negligible. In TCP the ACK can ride inside a data segment (piggybacking), and then the assumption no longer holds.',
   'dh.hyp.proc': 'Negligible processing and queueing times.',
   'dh.hyp.loss': 'No losses: with losses, retransmissions lower the useful efficiency.',
+  'xr.title': 'Exercises',
+  'xr.intro':
+    'Compute, write the result and check it, with the assumptions above. Then open the simulator with the same parameters and compare with Theoretical U and Measured utilization.',
+  'xr.answer': 'Answer',
+  'xr.answer.aria': 'Answer to exercise {n}',
+  'xr.check': 'Check',
+  'xr.right': 'Right.',
+  'xr.wrong': 'Not yet: try again, or open the solution.',
+  'xr.invalid': 'Write a number, for example 12.5.',
+  'xr.solution': 'Solution',
+  'xr.try': 'Try it in the simulator',
+  'xr.saw-u': 'Stop-and-Wait with a = 2. What is the utilization U, as a percentage?',
+  'xr.saw-u.why':
+    'U = 1 / (1 + 2a) = 1 / 5 = 20 %: the sender transmits for 1 frame time out of every 5.',
+  'xr.saw-a':
+    'A frame takes 2 ms to leave the sender (T_{tx}) and the signal takes 9 ms to reach the receiver (T_{prop}). What is a?',
+  'xr.saw-a.why': 'a = T_{prop} / T_{tx} = 9 / 2 = 4.5. With Stop-and-Wait U = 1 / (1 + 9) = 10 %.',
+  'xr.saw-amax':
+    'Stop-and-Wait: what is the largest distance a at which the utilization U still reaches 25 %?',
+  'xr.saw-amax.why':
+    '1 / (1 + 2a) = 1/4, so 1 + 2a = 4 and a = 1.5. Any farther, U drops below 25 %.',
+  'xr.gbn-u': 'Go-Back-N with Ws = 4 and a = 5.5, without losses. What is U, as a percentage?',
+  'xr.gbn-u.why':
+    'U = Ws / (1 + 2a) = 4 / 12 ≈ 33.3 %: the window runs out before the first ACK comes back.',
+  'xr.gbn-ws': 'With a = 3, what is the smallest window Ws that brings U to 100 %?',
+  'xr.gbn-ws.why':
+    'It takes Ws ≥ 1 + 2a = 7: the first ACK comes back after 7 frame times, just when the sender has finished transmitting the seventh frame.',
+  'xr.gbn-k':
+    'With a = 4 it takes Ws = 9 frames in flight for U = 100 %. With Go-Back-N, how many bits k are needed at least for the sequence numbers?',
+  'xr.gbn-k.why':
+    'Go-Back-N needs Ws ≤ 2^{k} − 1. With k = 3 it reaches 7, too few; with k = 4, 15. So k = 4.',
+  'xr.sr-k':
+    'Same situation with Selective Repeat, Ws = Wr = 9. How many bits k are needed at least?',
+  'xr.sr-k.why':
+    'Selective Repeat needs Ws + Wr ≤ 2^{k}, that is 18 ≤ 2^{k}. 2^{4} = 16 is not enough, 2^{5} = 32 is: k = 5.',
   'dh.cases.title': 'Real cases (L = 1500 bytes)',
   'dh.col.link': 'Link',
   'dh.col.d': 'Distance',
@@ -537,6 +572,12 @@ export const en: Messages = {
   'ex.placeholder': 'Examples…',
   'ex.tip':
     'Ready-made scenarios, with parameters and actions already set and a box that says what to watch.',
+  'path.label': 'Example path',
+  'path.prev': '‹ Previous',
+  'path.next': 'Next ›',
+  'path.position': 'Example {n} of {total}',
+  'path.prev.aria': 'Previous example: {title}',
+  'path.next.aria': 'Next example: {title}',
   'ex.observe': 'What to watch',
   'ex.close': 'Close the example explanation',
   'ph.try.open': '▶ See the example',
@@ -1068,6 +1109,130 @@ export const en: Messages = {
   'q.tcp-time-wait.2.a3': 'When TIME_WAIT expires the client retransmits ACK 2.',
   'q.tcp-time-wait.2.why':
     'The server’s FIN is not acknowledged, so its timer expires and the FIN leaves again. The client is still there thanks to TIME_WAIT: it replies with ACK 2 and counts 2·MSL again. The client never retransmits the last ACK on its own: an ACK has no timer.',
+  'q.saw-distanza.1':
+    'Frame 0 is leaving the sender. With a = 1 the trip lasts as long as transmitting one frame. When will frame 1 leave?',
+  'q.saw-distanza.1.a1': 'As soon as frame 0 has been fully sent, after 1 frame time.',
+  'q.saw-distanza.1.a2': 'When frame 0 reaches the receiver, after 2 frame times.',
+  'q.saw-distanza.1.a3': 'When ACK 0 arrives, after 3 frame times (1 + 2a).',
+  'q.saw-distanza.1.why':
+    'Stop-and-Wait waits for the ACK before sending the next frame: the transmission (1) plus the round trip (2a). That is why U = 1/(1 + 2a) = 1/3.',
+  'q.saw-ack-perso.1':
+    'Frame 1 arrived and was delivered, but its ACK was deleted. What does the sender do?',
+  'q.saw-ack-perso.1.a1': 'It sends frame 2: the receiver already has frame 1.',
+  'q.saw-ack-perso.1.a2': 'It waits for the receiver to repeat the ACK on its own.',
+  'q.saw-ack-perso.1.a3': 'When the timer expires, it retransmits frame 1.',
+  'q.saw-ack-perso.1.why':
+    'The sender does not know that frame 1 arrived: it only sees that no ACK comes back. When the timer expires it retransmits the frame, just as if the frame had been lost.',
+  'q.saw-ack-perso.2':
+    'The retransmitted frame 1 is about to arrive. The receiver had already delivered it. What does it do?',
+  'q.saw-ack-perso.2.a1': 'It discards it as a duplicate and repeats ACK 1.',
+  'q.saw-ack-perso.2.a2': 'It delivers it to the upper layer again.',
+  'q.saw-ack-perso.2.a3': 'It discards it without replying: it had already sent the ACK.',
+  'q.saw-ack-perso.2.why':
+    'The receiver recognises the duplicate from its sequence number (it now expects seq 0) and does not deliver it. It does repeat ACK 1, because the first one was lost: otherwise the sender would keep retransmitting.',
+  'q.gbn-finestra.1':
+    'Ws = 1: frame 0 has left and its ACK will come back after more than 3 s. What does the sender do meanwhile?',
+  'q.gbn-finestra.1.a1': 'It sends frames 1, 2, 3… right away: Go-Back-N does not wait for ACKs.',
+  'q.gbn-finestra.1.a2': 'It retransmits frame 0 until the ACK arrives.',
+  'q.gbn-finestra.1.a3':
+    'Nothing: with Ws = 1 it may have only one unacknowledged frame, so it waits for ACK 0.',
+  'q.gbn-finestra.1.why':
+    'The send window says how many frames may be in flight without an ACK. With Ws = 1 Go-Back-N behaves like Stop-and-Wait and the channel stays empty most of the time.',
+  'q.gbn-finestra-errata.1':
+    'k = 2: the numbers are 0…3. The receiver accepted frames 0…3 and now expects seq 0 of frame #4. No ACK reached the sender, which retransmitted the old 0…3. What does the receiver do with the old frame 0?',
+  'q.gbn-finestra-errata.1.a1': 'It accepts it as frame #4 and delivers it: wrong delivery.',
+  'q.gbn-finestra-errata.1.a2': 'It recognises it as a duplicate, discards it and repeats ACK 3.',
+  'q.gbn-finestra-errata.1.a3': 'It keeps it aside until frame #4 arrives.',
+  'q.gbn-finestra-errata.1.why':
+    'The receiver sees only the sequence number: the old frame 0 has the same number as frame #4, which it expects, and there is no way to tell them apart. With Go-Back-N, Ws ≤ 2^k − 1 = 3 must hold.',
+  'q.sr-confronto.1':
+    'Go-Back-N: frame 0 was lost; 1, 2 and 3 are in flight and will arrive. Which frames will leave again when frame 0’s timer expires?',
+  'q.sr-confronto.1.a1': 'Only frame 0.',
+  'q.sr-confronto.1.a2': 'Frames 0, 1, 2 and 3.',
+  'q.sr-confronto.1.a3': 'None: the receiver will ask for frame 0.',
+  'q.sr-confronto.1.why':
+    'The Go-Back-N receiver discards 1, 2 and 3 because they are out of order, so the sender sends them all again with frame 0. With 20 % losses this waste happens often: you see it in Retransmitted.',
+  'q.sr-confronto.2':
+    'Selective Repeat, with the same losses: frame 0 was lost; 1, 2 and 3 are in flight and will arrive. Which frames will leave again when frame 0’s timer expires?',
+  'q.sr-confronto.2.a1': 'Only frame 0.',
+  'q.sr-confronto.2.a2': 'Frames 0, 1, 2 and 3.',
+  'q.sr-confronto.2.a3': 'None: the receiver will ask for frame 0.',
+  'q.sr-confronto.2.why':
+    'The Selective Repeat receiver keeps 1, 2 and 3 in its buffer and acknowledges them one by one: only frame 0 leaves again. At the end compare Retransmitted and Useful efficiency with the Go-Back-N values.',
+  'q.sr-finestra-errata.1':
+    'k = 3: the numbers are 0…7. The receiver accepted frames 0…4 and its window is now 5 6 7 0 1. The ACKs were deleted and the old, retransmitted frame 0 is about to arrive. What does the receiver do?',
+  'q.sr-finestra-errata.1.a1': 'It discards it as a duplicate and repeats ACK 0.',
+  'q.sr-finestra-errata.1.a2': 'It discards it because it is outside the window.',
+  'q.sr-finestra-errata.1.a3': 'It puts it in the buffer as if it were the new frame #8.',
+  'q.sr-finestra-errata.1.why':
+    'Seq 0 is inside the window 5 6 7 0 1, in the place of frame #8: the receiver cannot know it is old. The two windows overlap because Ws + Wr = 10 exceeds 2^k = 8.',
+  'q.sr-finestra-receiver.1':
+    'With Wr = 1 the receiver accepts only the frame it expects. Frame 2 was deleted and 3 is about to arrive. What does the receiver do with 3?',
+  'q.sr-finestra-receiver.1.a1': 'It puts it in the buffer and sends ACK 3.',
+  'q.sr-finestra-receiver.1.a2':
+    'It discards it and replies ACK ≤1: everything up to 1 has arrived.',
+  'q.sr-finestra-receiver.1.a3': 'It discards it without replying.',
+  'q.sr-finestra-receiver.1.why':
+    '3 is outside the receive window, which holds only 2, so it does not go into the buffer. ACK ≤1 tells the sender nothing new: it already has ACK 1 and ignores it.',
+  'q.sr-finestra-receiver.2':
+    'The sender has received only ACKs 0 and 1. Frame 2’s timer is about to expire. What happens?',
+  'q.sr-finestra-receiver.2.a1':
+    'At 2’s timeout, 2, 3, 4 and 5 leave again together, as in Go-Back-N.',
+  'q.sr-finestra-receiver.2.a2': 'Only 2 leaves again: 3, 4 and 5 are in the receiver’s buffer.',
+  'q.sr-finestra-receiver.2.a3':
+    'The timers of 2, 3, 4 and 5 expire one after the other and each frame leaves again on its own.',
+  'q.sr-finestra-receiver.2.why':
+    'In Selective Repeat every frame has its own timer. The receiver discarded 3, 4 and 5 without acknowledging them, so they all expire: four timeouts and four retransmissions. With Wr = 4 it would have kept them in its buffer.',
+  'q.saw-jitter.1':
+    'Frame 0 arrived and its ACK is on its way, slowed down by jitter. The sender’s timer (3.5 s) is about to expire. What happens?',
+  'q.saw-jitter.1.a1':
+    'The timer expires and the sender retransmits frame 0, although it had already arrived.',
+  'q.saw-jitter.1.a2': 'The sender notices that the ACK is on its way and waits.',
+  'q.saw-jitter.1.a3': 'The receiver delivers frame 0 a second time.',
+  'q.saw-jitter.1.why':
+    'The sender cannot see what is on the channel: it only knows that the ACK has not arrived yet. A timeout too close to the round-trip time causes useless retransmissions.',
+  'q.saw-jitter.2':
+    'The receiver discarded the copy of frame 0 and repeated ACK 0. The sender already had ACK 0 and now expects ACK 1. What will it do when the repeated ACK 0 arrives?',
+  'q.saw-jitter.2.a1': 'It retransmits frame 1.',
+  'q.saw-jitter.2.a2': 'It ignores it: frame 0 is already acknowledged.',
+  'q.saw-jitter.2.a3': 'It retransmits frame 0 again.',
+  'q.saw-jitter.2.why':
+    'An ACK for a frame already acknowledged carries no new information and the sender ignores it. The damage of the early timeout remains: one extra frame and one extra ACK on the channel.',
+  'q.adv-riordino.1':
+    'Go-Back-N: frame 4 was delayed by the channel and 5 will arrive before it. What does the receiver do with 5?',
+  'q.adv-riordino.1.a1': 'It discards it and repeats ACK 3.',
+  'q.adv-riordino.1.a2': 'It puts it in the buffer and sends ACK 5.',
+  'q.adv-riordino.1.a3': 'It delivers it at once.',
+  'q.adv-riordino.1.why':
+    'The Go-Back-N receiver accepts only the frame it expects, 4: it discards 5 although nothing was lost. The sender will have to retransmit it together with the other discarded frames.',
+  'q.adv-riordino.2':
+    'Selective Repeat, with the same delays: frame 4 was delayed by the channel and 5 will arrive before it. What does the receiver do with 5?',
+  'q.adv-riordino.2.a1': 'It discards it and repeats ACK 3.',
+  'q.adv-riordino.2.a2': 'It puts it in the buffer and sends ACK 5.',
+  'q.adv-riordino.2.a3': 'It delivers it at once.',
+  'q.adv-riordino.2.why':
+    'The Selective Repeat receiver keeps 5 in its buffer and acknowledges it; when 4 arrives it delivers 4, 5 and 6 together. This time the delay costs no retransmission.',
+  'q.adv-copie.1':
+    'Frame 0 has already been delivered, but the channel made a copy of it, which is about to arrive. What does the receiver do?',
+  'q.adv-copie.1.a1': 'It delivers it again.',
+  'q.adv-copie.1.a2': 'It discards it and repeats ACK 0.',
+  'q.adv-copie.1.a3': 'It keeps it in the buffer as a new frame.',
+  'q.adv-copie.1.why':
+    'The receiver now expects frames 2…5: seq 0 belongs to a frame already received. It discards it and repeats ACK 0, in case the first one was lost.',
+  'q.adv-copie.2':
+    'A second ACK 0 is about to reach the sender: the one the receiver repeated for the copy. Frame 0 is already acknowledged. What does the sender do?',
+  'q.adv-copie.2.a1': 'It ignores it.',
+  'q.adv-copie.2.a2': 'It retransmits frame 0.',
+  'q.adv-copie.2.a3': 'It moves the window forward by one more place.',
+  'q.adv-copie.2.why':
+    'ACK 0 acknowledges nothing new, so the sender ignores it. Copies cost only some bandwidth: no data is delivered twice.',
+  'q.sr-giro.1':
+    'k = 3, Ws = Wr = 4. The receiver delivered frames 0…6 and its window is now 7 0 1 2. Frame 0, retransmitted at 4.3 s and heavily delayed by the channel, is about to arrive. What does the receiver do?',
+  'q.sr-giro.1.a1': 'It discards it: it is a copy of frame 0, already delivered.',
+  'q.sr-giro.1.a2': 'It discards it because it is outside the window.',
+  'q.sr-giro.1.a3': 'It keeps it in the buffer as frame #8, which has the same number 0.',
+  'q.sr-giro.1.why':
+    'Seq 0 is inside the window 7 0 1 2: for the receiver it is frame #8. When 7 arrives it delivers them together: wrong delivery. The limit Ws ≤ 2^(k−1) is not enough if the channel holds a frame back for so long.',
   'ex.tcp-tahoe-reno.title': 'TCP 9 · Tahoe versus Reno, same loss',
   'ex.tcp-tahoe-reno.text':
     'New: a direct comparison between restarting from 1 and halving cwnd.\nSeen before: TCP 7 (Tahoe), TCP 8 (Reno).\nNo bottleneck: only segment 1200 is lost, deleted on purpose. The sender notices from the 3 duplicate ACKs, when cwnd has already reached 13. With Reno: ssthresh = 6.5, fast recovery and, at the first new ACK, congestion avoidance from 6.5. Note Delivered at the pause, then choose Tahoe in the Congestion control menu: the simulation restarts with the same loss, but cwnd goes back to 1 and climbs again in slow start. At the pause Tahoe has delivered fewer segments.',
@@ -1166,4 +1331,150 @@ export const en: Messages = {
   'stats.errors.tip.tcp':
     'Messages delivered wrongly: an old segment mistaken for a new one. With TCP’s 32-bit numbers it would take a full 4 GB wrap, so it does not happen here.',
   'legend.f.cum': 'Cumulative ACK (Wr < Ws): acknowledges every frame up to the given number',
+  // ---- glossario (F10): gruppi, termini e definizioni, nell’ordine di glossary.ts ----
+  'ph.tab.glossary': 'Glossary',
+  'gl.intro':
+    'The terms used by the simulator, in the guide and in the log. With TCP “frame” becomes “segment”.',
+  'gl.group.basic': 'Frames, ACKs and sequence numbers',
+  'gl.frame': 'Frame',
+  'gl.frame.def':
+    'Unit of data that the sender transmits in Stop-and-Wait, Go-Back-N and Selective Repeat: it carries a sequence number and a message. In the log, DATA 3 (#5) is the frame with sequence number 3 that carries message #5.',
+  'gl.segment': 'Segment',
+  'gl.segment.def':
+    'In TCP the unit that travels is called a segment. Its sequence number is that of its first byte: with 100-byte segments, DATA 300 is the fourth segment.',
+  'gl.message': 'Message (#n)',
+  'gl.message.def':
+    'The data that the upper layer hands to the sender. #n is its progressive number: the simulator uses it to check deliveries, but it does not travel in the frame.',
+  'gl.seq': 'Sequence number (k bits)',
+  'gl.seq.def':
+    'Number written in the frame to recognise it. With k bits it goes from 0 to 2^{k} − 1 and then starts again from 0, so different frames carry the same number. TCP numbers bytes, with 32 bits.',
+  'gl.ack': 'ACK, acknowledge',
+  'gl.ack.def':
+    'Reply from the receiver that tells the sender that a frame has arrived. To acknowledge a frame means to send its ACK; an acknowledged frame no longer needs to be retransmitted.',
+  'gl.cumulative': 'Cumulative ACK',
+  'gl.cumulative.def':
+    'ACK that also acknowledges all the previous frames. In Go-Back-N, ACK 4 means “everything up to 4 has arrived”; in TCP, ACK 400 means “all the bytes before 400 have arrived, I expect 400”.',
+  'gl.dup': 'Duplicate ACK (dup)',
+  'gl.dup.def':
+    'ACK equal to one already sent: the receiver repeats it when an out-of-order frame or a duplicate arrives. In TCP three duplicate ACKs trigger the fast retransmit.',
+  'gl.timer': 'Timer, timeout',
+  'gl.timer.def':
+    'The sender starts a timer when it transmits. If the ACK does not arrive before it expires (timeout), it retransmits. Go-Back-N and TCP have a single timer, Selective Repeat one per frame.',
+  'gl.retx': 'Retransmission',
+  'gl.retx.def':
+    'New transmission of a frame already sent, after a timeout or a fast retransmit. In the diagram it has a dashed outline.',
+  'gl.delivery': 'Delivery',
+  'gl.delivery.def':
+    'The receiver passes the messages to the upper layer, in order and only once. A wrong delivery (red box) is a message delivered in place of another: an old frame mistaken for a new one.',
+  'gl.group.fate': 'What happens to a frame',
+  'gl.lost': 'Lost',
+  'gl.lost.def':
+    'The channel does not deliver it, at random, according to the loss probability. Counter Lost.',
+  'gl.deleted': 'Deleted',
+  'gl.deleted.def':
+    'Removed on purpose, with a click or a tap, or by the recorded actions of an example. Counter Deleted.',
+  'gl.discarded': 'Discarded',
+  'gl.discarded.def':
+    'Arrived, but thrown away by whoever receives it: by the receiver if it is out of order (Go-Back-N), a duplicate or outside the window, by the router queue if it is full (Discarded by router).',
+  'gl.ignored': 'Ignored',
+  'gl.ignored.def':
+    'ACK that reaches the sender but acknowledges nothing new: the sender takes no notice of it.',
+  'gl.copy': 'Copy (duplication)',
+  'gl.copy.def':
+    'With the advanced channel the same frame or ACK may arrive twice. The copy has a dotted outline.',
+  'gl.reorder': 'Reordering',
+  'gl.reorder.def':
+    'With the advanced channel a frame may be delayed and arrive after frames that left later.',
+  'gl.jitter': 'Jitter',
+  'gl.jitter.def': 'Random variation of the travel time: each frame takes a little more or less.',
+  'gl.group.window': 'Windows, times and efficiency',
+  'gl.ws': 'Send window (Ws)',
+  'gl.ws.def':
+    'How many frames the sender may have sent without having their ACK yet. It is the outline above the row of sender boxes.',
+  'gl.wr': 'Receive window (Wr)',
+  'gl.wr.def':
+    'Which sequence numbers the receiver accepts. In Go-Back-N it accepts only the expected frame; in Selective Repeat the frames inside the window but out of order go into the buffer.',
+  'gl.vars': 'base, next, expected',
+  'gl.vars.def':
+    'Protocol variables: base is the oldest unacknowledged frame, next the first one to send, expected the frame the receiver is waiting for.',
+  'gl.buffer': 'Buffer',
+  'gl.buffer.def':
+    'Receiver memory for frames that arrived out of order, waiting for the missing ones. Go-Back-N has none.',
+  'gl.limit': 'Largest safe window',
+  'gl.limit.def':
+    'With k bits: Ws ≤ 2^{k} − 1 in Go-Back-N, Ws + Wr ≤ 2^{k} in Selective Repeat. Beyond that, an old frame can be mistaken for a new one with the same number. The limit holds if the channel does not change the order.',
+  'gl.ttx': 'Transmission time (T_{tx})',
+  'gl.ttx.def':
+    'Time to push the whole frame out of the sender: frame size divided by transmission rate. The simulator uses it as the unit of measure.',
+  'gl.a': 'Distance a',
+  'gl.a.def':
+    'Propagation time divided by transmission time, a = T_{prop} / T_{tx}: how many frames fit in a row on the channel. Parameter Distance.',
+  'gl.u': 'Utilization (U)',
+  'gl.u.def':
+    'Fraction of the time in which the sender transmits. Without losses U = Ws / (1 + 2a), at most 100 %; for Stop-and-Wait, Ws = 1.',
+  'gl.eff': 'Useful efficiency',
+  'gl.eff.def':
+    'Like utilization, but counting only delivered frames: retransmissions occupy the channel without carrying new data.',
+  'gl.group.tcp': 'Reliable TCP',
+  'gl.mss': 'MSS',
+  'gl.mss.def':
+    'Maximum Segment Size: the largest number of data bytes in a segment (100 here, usually 1460 on the Internet).',
+  'gl.tcpvars': 'snd_una, snd_nxt, rcv_nxt',
+  'gl.tcpvars.def':
+    'snd_una is the first unacknowledged byte, snd_nxt the next one to send; rcv_nxt is the next byte the receiver expects, that is the ACK number.',
+  'gl.rtt': 'RTT',
+  'gl.rtt.def':
+    'Round-Trip Time: time between sending a segment and the arrival of its ACK. TCP measures it continuously.',
+  'gl.rto': 'RTO',
+  'gl.rto.def':
+    'Retransmission TimeOut: the TCP timeout, computed from RTT measurements (RTO = SRTT + 4·RTTVAR). It doubles at each timeout (backoff). Karn’s algorithm: retransmitted segments give no measurements.',
+  'gl.fastRetx': 'Fast retransmit',
+  'gl.fastRetx.def':
+    'At the third duplicate ACK the sender retransmits the missing segment at once, without waiting for the timeout.',
+  'gl.sack': 'SACK',
+  'gl.sack.def':
+    'Selective acknowledgements (RFC 2018): the ACK also lists up to 3 blocks of bytes already received beyond the gap, so the sender sees all the gaps.',
+  'gl.dack': 'Delayed ACK',
+  'gl.dack.def':
+    'The receiver waits for a second in-order segment and acknowledges both together, but only for a fixed time: the ACKs are halved.',
+  'gl.group.tcpcc': 'TCP: flow and congestion',
+  'gl.rwnd': 'rwnd, zero window',
+  'gl.rwnd.def':
+    'Receive window: the free space in the receiver buffer, announced in every ACK (flow control). With rwnd = 0 the sender stops.',
+  'gl.persist': 'Persist timer, probe',
+  'gl.persist.def':
+    'With rwnd = 0 the sender sends a probe from time to time, because the ACK that reopens the window could be lost.',
+  'gl.cwnd': 'cwnd',
+  'gl.cwnd.def':
+    'Congestion window: the sender’s estimate of how much traffic the network can take (congestion control). The sender sends at most Ws = min(cwnd, rwnd) segments.',
+  'gl.slowStart': 'Slow start, ssthresh',
+  'gl.slowStart.def':
+    'cwnd starts at 1 segment and grows by 1 for each new ACK, that is it doubles every RTT, up to the threshold ssthresh. At each loss ssthresh = cwnd/2.',
+  'gl.ca': 'Congestion avoidance',
+  'gl.ca.def': 'Above ssthresh cwnd grows by about 1 segment per RTT.',
+  'gl.fastRecovery': 'Fast recovery',
+  'gl.fastRecovery.def':
+    'After the fast retransmit, Reno sets cwnd to ssthresh + 3 and grows it by 1 for every further duplicate ACK; at the first new ACK it resumes from ssthresh.',
+  'gl.variants': 'Tahoe, Reno, NewReno',
+  'gl.variants.def':
+    'Congestion algorithms. Tahoe restarts from cwnd = 1 at every loss; Reno does fast recovery after 3 duplicate ACKs; NewReno stays in fast recovery even with several losses in the same window.',
+  'gl.router': 'Router buffer',
+  'gl.router.def':
+    'The queue of the bottleneck between sender and receiver: it accepts a limited number of segments and discards the others. This way congestion arises from the traffic itself.',
+  'gl.group.tcpconn': 'TCP: connection',
+  'gl.syn': 'SYN, SYN-ACK',
+  'gl.syn.def':
+    'Connection opening in three steps: the client sends a SYN, the server replies with a SYN-ACK, the client acknowledges it with an ACK.',
+  'gl.isn': 'ISN, relative numbers',
+  'gl.isn.def':
+    'Initial Sequence Number: the starting number, chosen at random. The simulator shows relative numbers, like Wireshark: the SYN is 0 and data start from 1.',
+  'gl.fin': 'FIN',
+  'gl.fin.def':
+    'Segment with which a station says it has finished sending. Each side sends its own FIN and waits for it to be acknowledged.',
+  'gl.timeWait': 'TIME_WAIT, MSL',
+  'gl.timeWait.def':
+    'After the last ACK the client waits 2·MSL (twice the maximum lifetime of a segment in the network): if that ACK is lost, it can repeat it.',
+  'gl.rst': 'RST',
+  'gl.rst.def':
+    'Reply of a station to a segment that arrives when the connection is already closed.',
 };

@@ -6,6 +6,7 @@ import {
   linkFigures,
   REAL_CASES,
 } from './distance';
+import { checkAnswer, EXERCISES } from './exercises';
 import { formatPercent } from './format';
 import {
   dimension,
@@ -85,6 +86,61 @@ export interface DistanceHelpInput {
   ttx: string;
   n: number;
   u: string;
+  /** "Prova nel simulatore" di un esercizio: apre i parametri del suo link. */
+  onTry: (hash: string) => void;
+}
+
+/**
+ * Esercizi (F10): testo, casella con la verifica, soluzione a scomparsa e link al simulatore.
+ * La casella accetta virgola o punto; Invio verifica.
+ */
+function exerciseList(t: Tr, onTry: (hash: string) => void): HTMLElement {
+  const ol = document.createElement('ol');
+  ol.className = 'xr-list';
+  EXERCISES.forEach((ex, i) => {
+    const li = document.createElement('li');
+    li.className = 'xr';
+    const form = document.createElement('form');
+    form.className = 'xr-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.autocomplete = 'off';
+    input.className = 'xr-input';
+    input.id = `xr-${ex.id}`;
+    input.setAttribute('aria-label', t('xr.answer.aria', { n: i + 1 }));
+    const label = html('label', t('xr.answer'));
+    label.htmlFor = input.id;
+    const check = document.createElement('button');
+    check.type = 'submit';
+    check.className = 'btn-small';
+    check.textContent = t('xr.check');
+    const feedback = document.createElement('span');
+    feedback.className = 'xr-feedback';
+    feedback.setAttribute('aria-live', 'polite');
+    form.append(label, input);
+    if (ex.unit) form.append(html('span', ex.unit, 'xr-unit'));
+    form.append(check, feedback);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const result = checkAnswer(ex, input.value);
+      feedback.textContent = t(`xr.${result}`);
+      feedback.dataset.result = result;
+    });
+    const solution = document.createElement('details');
+    solution.append(
+      html('summary', t('xr.solution')),
+      html('p', t(`xr.${ex.id}.why` as MessageKey)),
+    );
+    const tryIt = document.createElement('button');
+    tryIt.type = 'button';
+    tryIt.className = 'btn-small xr-try';
+    tryIt.textContent = t('xr.try');
+    tryIt.addEventListener('click', () => onTry(ex.hash));
+    li.append(html('p', t(`xr.${ex.id}` as MessageKey)), form, solution, tryIt);
+    ol.append(li);
+  });
+  return ol;
 }
 
 /** Contenuto della finestra "?" accanto alla distanza. */
@@ -152,5 +208,6 @@ export function buildDistanceHelp(t: Tr, input: DistanceHelpInput): HTMLElement[
       list(['dh.hyp.v', 'dh.hyp.l', 'dh.hyp.ack', 'dh.hyp.proc', 'dh.hyp.loss']),
     ),
     section('dh.cases.title', wrap, html('p', t('dh.cases.note'), 'dh-note')),
+    section('xr.title', html('p', t('xr.intro')), exerciseList(t, input.onTry)),
   ];
 }

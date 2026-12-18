@@ -55,7 +55,7 @@ import { PalettePicker } from './palette-picker';
 import { buildLegend } from './legend';
 import { buildDistanceHelp } from './distance-help';
 import { buildProtocolHelp } from './protocol-help';
-import { EXAMPLES, exampleById, exampleText, exampleTitle } from './examples';
+import { EXAMPLES, exampleById, exampleText, exampleTitle, PATH } from './examples';
 import { DiagramModel } from './diagram-model';
 import { CwndModel, CwndView, exportCwnd } from './cwnd-chart';
 import {
@@ -524,13 +524,21 @@ export class App {
   private loadExample(id: string): void {
     const ex = exampleById(id);
     if (!ex) return;
-    const next = decodeState('#' + ex.hash);
+    this.loadLink(ex.hash, id);
+  }
+
+  /**
+   * Apre i parametri di un link (esempio o esercizio), con palette, lingua e velocità in uso.
+   * Senza esempio si chiude il riquadro "Cosa osservare".
+   */
+  private loadLink(hash: string, example?: string): void {
+    const next = decodeState('#' + hash);
     this.ui = {
       ...next,
       palette: this.ui.palette,
       lang: this.ui.lang,
       speed: this.ui.speed,
-      example: id,
+      ...(example ? { example } : {}),
       ...(this.ui.questions ? { questions: true } : {}),
     };
     $<HTMLSelectElement>('protocol').value = this.ui.config.protocol;
@@ -550,6 +558,23 @@ export class App {
     $('example-body').dataset.i18n = exampleText(ex.id);
     $('example-title').textContent = this.t(exampleTitle(ex.id));
     this.renderLesson();
+    this.renderPath();
+  }
+
+  /** Percorso guidato (F10): posizione dell'esempio aperto e pulsanti per il precedente e il successivo. */
+  private renderPath(): void {
+    const i = PATH.indexOf(this.ui.example ?? '');
+    if (i < 0) return;
+    $('path-position').textContent = this.t('path.position', { n: i + 1, total: PATH.length });
+    for (const [id, to, key] of [
+      ['path-prev', PATH[i - 1], 'path.prev.aria'],
+      ['path-next', PATH[i + 1], 'path.next.aria'],
+    ] as const) {
+      const b = $<HTMLButtonElement>(id);
+      b.disabled = to === undefined;
+      if (to) b.setAttribute('aria-label', this.t(key, { title: this.t(exampleTitle(to)) }));
+      else b.removeAttribute('aria-label');
+    }
   }
 
   // ---- modalità lezione (F7) -----------------------------------------------------
@@ -587,15 +612,19 @@ export class App {
 
   /**
    * Interruttore, domanda aperta e riepilogo. Con le domande il testo dell'esempio, che racconta
-   * che cosa succede, lascia il posto a un'introduzione fino alla fine.
+   * che cosa succede, lascia il posto a un'introduzione fino alla fine: la pausa finale o, negli
+   * esempi senza (quelli in cui si cambiano i parametri), la chiusura dell'ultima domanda.
    */
   private renderLesson(): void {
     const ex = exampleById(this.ui.example);
     $('lesson-toggle-box').hidden = !ex?.questions?.length;
     $<HTMLInputElement>('lesson-toggle').checked = !!this.ui.questions;
     const l = this.lesson;
+    const done =
+      this.exampleDone ||
+      (ex?.stopAt === undefined && !!l && !l.current && l.nextAt() === undefined);
     if (ex) {
-      const key = l && !this.exampleDone ? 'lesson.intro' : exampleText(ex.id);
+      const key = l && !done ? 'lesson.intro' : exampleText(ex.id);
       $('example-body').dataset.i18n = key;
       $('example-body').textContent = this.t(key);
     }
@@ -640,7 +669,7 @@ export class App {
       $('lesson-continue').hidden = !answered;
     }
     const summary = $('lesson-summary');
-    summary.hidden = !(l && this.exampleDone && l.asked > 0);
+    summary.hidden = !(l && done && l.asked > 0);
     if (l)
       summary.textContent = this.t(l.right === 1 ? 'lesson.summary.one' : 'lesson.summary', {
         right: l.right,
@@ -700,6 +729,18 @@ export class App {
       menu.value = '';
       this.loadExample(id);
     });
+    for (const [id, step] of [
+      ['path-prev', -1],
+      ['path-next', 1],
+    ] as const)
+      $(id).addEventListener('click', () => {
+        const to = PATH[PATH.indexOf(this.ui.example ?? '') + step];
+        if (!to) return;
+        this.loadExample(to);
+        // all'inizio o alla fine del percorso il pulsante si disattiva: il fuoco passa all'altro
+        const here = $<HTMLButtonElement>(id);
+        (here.disabled ? $(step < 0 ? 'path-next' : 'path-prev') : here).focus();
+      });
     $('example-close').addEventListener('click', () => {
       this.ui.example = undefined;
       this.stopAt = undefined;
@@ -2012,6 +2053,7 @@ export class App {
     this.setPlaying(this.playing);
     this.palettePicker.update(this.ui.palette, (k) => this.t(k));
     this.renderLesson();
+    this.renderPath();
   }
 
   /**
@@ -2071,6 +2113,10 @@ export class App {
         ttx: formatSeconds(c.channel.transmissionTime, lang),
         n: c.window,
         u: formatPercent(theoreticalUtilization(c.window, a), lang),
+        onTry: (hash) => {
+          $<HTMLDialogElement>('distance-help').close();
+          this.loadLink(hash);
+        },
       }),
     );
     const dialog = $<HTMLDialogElement>('distance-help');

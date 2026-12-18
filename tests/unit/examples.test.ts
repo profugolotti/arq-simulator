@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isWrapRisk, Simulation } from '../../src/core';
-import { EXAMPLES, TRY_EXAMPLES, exampleById, exampleTitle } from '../../src/ui/examples';
+import { EXAMPLES, PATH, TRY_EXAMPLES, exampleById, exampleTitle } from '../../src/ui/examples';
 import { en } from '../../src/ui/i18n/en';
 import { it as itText } from '../../src/ui/i18n/it';
 import { decodeState } from '../../src/ui/url-state';
@@ -454,5 +454,27 @@ describe('esempi TCP', () => {
     expect(probe).toBeDefined();
     expect(open!.t).toBeGreaterThan(probe!.t);
     expect(stats(sim).timeouts).toBe(0);
+  });
+});
+
+describe('percorso guidato', () => {
+  it('passa per ogni esempio una volta: i tre protocolli, il canale avanzato, le tappe di TCP', () => {
+    expect([...PATH].sort()).toEqual(EXAMPLES.map((e) => e.id).sort());
+    const kind = (id: string) => {
+      const e = exampleById(id)!;
+      return e.advanced ? 'adv' : e.protocol === 'tcp' ? 'tcp' : 'arq';
+    };
+    // a blocchi, in quest'ordine
+    const blocks = PATH.map(kind).filter((k, i, a) => k !== a[i - 1]);
+    expect(blocks).toEqual(['arq', 'adv', 'tcp']);
+    // dentro ogni blocco l'ordine del menu (per TCP, quello delle tappe)
+    const menuOrder = (ids: string[]) =>
+      [...ids].sort(
+        (x, y) => EXAMPLES.findIndex((e) => e.id === x) - EXAMPLES.findIndex((e) => e.id === y),
+      );
+    for (const k of ['arq', 'adv', 'tcp']) {
+      const ids = PATH.filter((id) => kind(id) === k);
+      expect(ids).toEqual(menuOrder(ids));
+    }
   });
 });

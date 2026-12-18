@@ -78,11 +78,19 @@ npm run build        # sito statico in dist/
   meccanismo o un parametro e dice che cosa è già stato visto. La spiegazione delle tecniche ha tre
   schede TCP: "TCP affidabile" (tappe 1–5), "TCP: flusso e congestione" (tappe 6–11) e
   "TCP: connessione" (tappe 12–14).
-- **Modalità lezione**: in 17 esempi (frame perso in Stop-and-Wait, perdita in Go-Back-N e in
-  Selective Repeat, le 14 tappe TCP) l'interruttore **Con le domande** del riquadro "Cosa
+- **Modalità lezione**: in tutti i 28 esempi l'interruttore **Con le domande** del riquadro "Cosa
   osservare" ferma la simulazione nei momenti chiave e chiede che cosa succederà, con tre risposte
   e una spiegazione; poi la simulazione mostra che cosa succede davvero. A fine esempio compare il
-  numero di risposte giuste (non salvato). Il link dello scenario lo ricorda (`dom=1`).
+  numero di risposte giuste (non salvato). Il link dello scenario lo ricorda (`dom=1`). Negli
+  esempi di confronto (Go-Back-N contro Selective Repeat) c'è una domanda per ciascun protocollo.
+- **Percorso guidato**: i pulsanti "Precedente" e "Successivo" del riquadro "Cosa osservare"
+  portano da un esempio all'altro, nell'ordine Stop-and-Wait, Go-Back-N, Selective Repeat, canale
+  avanzato, tappe TCP ("Esempio 5 di 28").
+- **Glossario**: l'ultima scheda della spiegazione delle tecniche definisce i termini del
+  simulatore (frame e segmento, perso, eliminato e scartato, Ws e Wr, cwnd…), in IT e in EN.
+- **Esercizi** con soluzione numerica sull'utilizzo e sui bit di sequenza, in fondo alla
+  spiegazione della distanza: si verifica la risposta, si apre la soluzione e con "Prova nel
+  simulatore" si controlla il risultato con U teorico e Utilizzo misurato.
 - Le finestre hanno lo stesso nome in tutti i protocolli: **Ws** quella del sender, **Wr** quella
   del receiver. In Stop-and-Wait e Go-Back-N Wr = 1 è fisso; con **Selective Repeat** si sceglie
   (da 1 a Ws) e la regola diventa Ws + Wr ≤ 2^k, mentre un frame fuori finestra riceve un ACK
