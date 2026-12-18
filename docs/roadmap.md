@@ -953,6 +953,13 @@ esercizi; niente schede stampabili.
   soluzione a scomparsa e "Prova nel simulatore" con i parametri del caso. Un test ricalcola ogni
   risposta dai parametri del suo link.
 
+**Caricamento (18/12/2026, su richiesta dell'utente).** Prima l'HTML grezzo compariva per circa
+mezzo secondo: sfondo bianco, valori iniziali sbagliati, pannelli vuoti. Ora l'app resta nascosta
+finché non è pronta e compare in dissolvenza. Con un caricamento lento (oltre 300 ms) si vede una
+schermata animata, solo CSS: un frame DATA va dal sender al receiver e torna l'ACK; con "riduci
+animazioni" resta ferma. La schermata ha sempre i colori della palette predefinita. Dividere il
+JavaScript (389 KB) resta un'idea per dopo.
+
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
 - **Utilizzo U = 1/(1+2a)**: con propagazione e L/R fissi il rapporto a è costante. Va deciso se

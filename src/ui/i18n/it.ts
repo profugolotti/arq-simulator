@@ -1,5 +1,7 @@
 /** Testi in italiano: è il dizionario di riferimento, le altre lingue devono avere le stesse chiavi. */
 export const it = {
+  'boot.error':
+    'Il simulatore non è partito. Ricarica la pagina; se l’errore resta, prova un altro browser.',
   'app.title': 'Simulatore ARQ',
   'protocol.label': 'Protocollo',
   'protocol.saw': 'Stop-and-Wait',

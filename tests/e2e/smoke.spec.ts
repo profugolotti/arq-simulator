@@ -161,6 +161,8 @@ test('muovere un cursore durante la simulazione non invia frame extra', async ({
 test('i frame si gestiscono da tastiera', async ({ page }) => {
   await page.goto('/#p=sr');
   const frame = page.locator('.flight[role=button]').first();
+  // finché l'app è nascosta dal caricamento il fuoco non si può dare: si aspetta che compaia
+  await expect(frame).toBeVisible();
   await frame.focus();
   await page.keyboard.press('Delete');
   await expect(stat(page, 'Eliminati')).toHaveText('1');
@@ -280,6 +282,24 @@ test('distanza in frame: il "?" apre la spiegazione, il timeout si adegua', asyn
   );
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+test('caricamento: l’app compare quando è pronta; senza codice resta la schermata animata', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveClass(/booting/);
+  await expect(page.locator('#boot')).toBeHidden();
+  await expect(page.locator('.app')).not.toHaveAttribute('aria-busy');
+  await expect(page.getByRole('heading', { name: 'Simulatore ARQ' })).toBeVisible();
+  // un'altra scheda, senza il controllo degli errori della console: il codice non arriva
+  const other = await page.context().newPage();
+  await other.route('**/*.js', (r) => r.abort());
+  await other.goto('/');
+  await expect(other.locator('#boot')).toBeVisible();
+  await expect(other.locator('.boot-data')).toBeVisible();
+  await expect(other.locator('.app')).toBeHidden();
+  await other.close();
 });
 
 test('esercizi: verifica con la virgola, soluzione, prova nel simulatore', async ({ page }) => {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="it">
+<html lang="it" class="booting">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,7 +11,25 @@
     <title>Simulatore ARQ</title>
   </head>
   <body>
-    <div class="app">
+    <!-- Caricamento: si vede solo se il codice tarda (src/main.ts toglie "booting"). Niente
+         testo da tradurre: la lingua si conosce solo dopo, dal link. -->
+    <div id="boot" class="boot" aria-hidden="true">
+      <svg class="boot-art" viewBox="0 0 260 100">
+        <line class="boot-link" x1="66" y1="50" x2="194" y2="50" />
+        <rect class="boot-station" x="18" y="26" width="48" height="48" rx="8" />
+        <rect class="boot-station boot-receiver" x="194" y="26" width="48" height="48" rx="8" />
+        <rect class="boot-data" x="72" y="40" width="30" height="20" rx="5" />
+        <rect class="boot-ack" x="170" y="43" width="18" height="14" rx="4" />
+      </svg>
+      <p class="boot-title">ARQ</p>
+      <p id="boot-error" class="boot-error" role="alert" hidden></p>
+    </div>
+    <noscript>
+      <p class="boot-noscript">
+        Il Simulatore ARQ funziona solo con JavaScript attivo. · ARQ Simulator needs JavaScript.
+      </p>
+    </noscript>
+    <div class="app" aria-busy="true">
       <header class="toolbar">
         <h1 data-i18n="app.title">Simulatore ARQ</h1>
 

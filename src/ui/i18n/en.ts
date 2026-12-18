@@ -1,6 +1,8 @@
 import type { Messages } from './it';
 
 export const en: Messages = {
+  'boot.error':
+    'The simulator did not start. Reload the page; if the error persists, try another browser.',
   'app.title': 'ARQ Simulator',
   'protocol.label': 'Protocol',
   'protocol.saw': 'Stop-and-Wait',

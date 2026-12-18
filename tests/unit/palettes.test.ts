@@ -58,3 +58,21 @@ describe('cssVariables', () => {
     expect(cssVariables(palettes.rame)['--data-border']).toBe('#1D3341');
   });
 });
+
+describe('colori prima del codice (schermata di caricamento)', () => {
+  it('le variabili di :root in styles.css sono quelle della palette predefinita', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { decodeState } = await import('../../src/ui/url-state');
+    const css = readFileSync(new URL('../../src/ui/styles.css', import.meta.url), 'utf8');
+    const root = /:root\s*\{([^}]*)\}/.exec(css)![1]!;
+    const declared = Object.fromEntries(
+      [...root.matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [
+        m[1],
+        m[2]!.toUpperCase(),
+      ]),
+    );
+    expect(Object.keys(declared).length).toBeGreaterThan(0);
+    const expected = cssVariables(palettes[decodeState('').palette]);
+    for (const [k, v] of Object.entries(declared)) expect(v, k).toBe(expected[k]);
+  });
+});
