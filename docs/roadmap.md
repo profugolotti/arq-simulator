@@ -1,17 +1,17 @@
 # Roadmap
 
-| Fase    | Contenuto                                                                                                                                                                                                                                                                            | Stato           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
-| **F1**  | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata   |
-| **F2**  | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata   |
-| **F3**  | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | ✅ completata   |
-| **F4**  | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | ✅ completata   |
-| **F5**  | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata   |
-| **F6**  | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata   |
-| **F7**  | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata   |
-| **F8**  | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata   |
-| **F9**  | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata   |
-| **F10** | Rifinitura: glossario e coerenza dei nomi (IT/EN), prova in Firefox, apparato didattico                                                                                                                                                                                              | passi 1–3 fatti |
+| Fase    | Contenuto                                                                                                                                                                                                                                                                            | Stato         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| **F1**  | Motore: scheduler, RNG con seme, canale (ritardo, L/R, perdite, guasti, drop/accelera); Stop-and-Wait, GBN, SR con k bit; test di scenario e di proprietà; CI                                                                                                                        | ✅ completata |
+| **F2**  | UI SVG a finestra scorrevole con timer; controlli (play/pausa, passo, velocità ×0.25–×4); click sui frame per eliminare/accelerare; legenda; log eventi; i18n IT/EN; accessibilità (ARIA, riduzione movimento, alto contrasto); smoke test Playwright; pubblicazione su GitHub Pages | ✅ completata |
+| **F3**  | Diagramma spazio-tempo esportabile in SVG; pannello metriche (throughput, utilizzo U = 1/(1+2a), ritrasmissioni); scenari salvabili/importabili (JSON con seme e guasti)                                                                                                             | ✅ completata |
+| **F4**  | Canale avanzato: riordino, duplicazione, jitter                                                                                                                                                                                                                                      | ✅ completata |
+| **F5**  | TCP minimo: snd_una/snd_nxt, ACK cumulativi, 3 dupACK → fast retransmit, RTO Jacobson/Karels + Karn, rwnd, cwnd Tahoe/Reno con grafico                                                                                                                                               | ✅ completata |
+| **F6**  | Didattica: percorso a tappe verso TCP (9 esempi numerati), finestra del receiver per SR, spiegazioni in riquadro, guida TCP in due schede                                                                                                                                            | ✅ completata |
+| **F7**  | NewReno (fast recovery completa) e modalità lezione con domande "cosa succede adesso?"; SACK rinviato                                                                                                                                                                                | ✅ completata |
+| **F8**  | SACK (RFC 2018, recupero semplificato dall'RFC 6675) ed esempio TCP 11                                                                                                                                                                                                               | ✅ completata |
+| **F9**  | Connessione TCP: apertura e chiusura (SYN, FIN, TIME_WAIT), numeri relativi, ACK ritardato; esempi TCP 12–14                                                                                                                                                                         | ✅ completata |
+| **F10** | Rifinitura: glossario e coerenza dei nomi (IT/EN), prova in Firefox, apparato didattico                                                                                                                                                                                              | ✅ completata |
 
 ## Decisioni di F2 (13/12/2026)
 
@@ -959,6 +959,9 @@ finché non è pronta e compare in dissolvenza. Con un caricamento lento (oltre 
 schermata animata, solo CSS: un frame DATA va dal sender al receiver e torna l'ACK; con "riduci
 animazioni" resta ferma. La schermata ha sempre i colori della palette predefinita. Dividere il
 JavaScript (389 KB) resta un'idea per dopo.
+
+**F10 completata (18/12/2026).** Giro visivo finale (4 palette × IT/EN × Chrome/Firefox) fatto
+dall'utente.
 
 ## Spunti per F3 (discussi il 13/12/2026, vedi sopra)
 
